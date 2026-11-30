@@ -1056,6 +1056,12 @@ Il capitolo 7 ne tiene la memoria e i numeri.
      - All'avvio non si riapre piu' l'ultimo volume letto: si comincia dalla
        libreria (o dagli ultimi letti). "Riapri l'ultimo volume all'avvio"
        nelle impostazioni (Settings::resume_last, spento di serie).
+     - Ricerca: si cerca sempre anche fra i tag (gia' lo faceva per i
+       volumi), e cercando nella libreria i tag che rispondono stanno in una
+       riga in testa (sections.rs: found_tags), senza passare dalla vista dei
+       tag. La tendina dei suggerimenti c'e' in ogni vista (anche fra i tag)
+       e dalla prima lettera, con serie, tag e volumi (suggest.rs: Target);
+       un volume suggerito si apre (open_suggestion da' il comando).
   5. Distribuzione (capitolo 5).
 
   Da decidere tu, quando vuoi:

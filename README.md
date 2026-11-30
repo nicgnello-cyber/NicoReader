@@ -129,9 +129,11 @@ it had a fingerprint is recognized by its file name, if the library has only
 one like it. A click on a tag takes you to the library, among the other volumes
 that have it ("this character is also in..."). The shelves icon in the
 library bar shows all the tags, by kind; and the search finds a volume by its
-tags too: as you type ("acti"), a drop-down lists the matching tags
-(Action...), with their kind and how many volumes have them; a click, or ↓
-and Enter, takes you to their volumes. To search one kind only, put it in
+tags too, in every view: the matching tags sit in a row above the volumes
+found. As you type ("acti"), from the first letter, a drop-down suggests
+series, tags (Action..., with their kind) and volumes that match, with how
+many volumes they have; a click, or ↓ and Enter, opens the series, takes you
+to the tag's volumes or opens the volume. To search one kind only, put it in
 front with a colon: `character:wolverine`, `genre:crime`, `author: moebius`
 (`tag:` searches every kind). A reading list opens in its own order, even
 across different series.

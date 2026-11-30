@@ -272,8 +272,17 @@ impl Shelf {
         draw_icon(l, Icon::Search, (sx + 9.0 * s).round(), cy, s, MUTED_F);
         if self.search.is_empty() {
             l.texts.push(
-                Text::new(t("Scrivi per cercare", "Type to search"), Face::Sans, 13.5 * s, MUTED)
-                    .on_baseline(sx + 26.0 * s, cy + 5.0 * s),
+                fit(
+                    m,
+                    Text::new(
+                        t("Cerca titoli, serie, autori e tag", "Search titles, series, authors and tags"),
+                        Face::Sans,
+                        13.5 * s,
+                        MUTED,
+                    ),
+                    sw - 34.0 * s,
+                )
+                .on_baseline(sx + 26.0 * s, cy + 5.0 * s),
             );
             return;
         }

@@ -147,6 +147,11 @@ fn librerie_a_caso() {
         }
     }
 }
+/// I volumi trovati, senza la riga dei tag che rispondono.
+fn volumes(sections: Vec<Section>) -> Vec<Tile> {
+    sections.into_iter().flat_map(|s| s.tiles).filter(|t| matches!(t, Tile::Volume(_))).collect()
+}
+
 fn library() -> (Vec<Entry>, Vec<Status>, Vec<u64>) {
     let entries = vec![
         entry("Acqua Alta", None),
@@ -538,11 +543,14 @@ fn la_ricerca_trova_anche_i_tag() {
     let d = data(&e, &st, &at);
     let view = (1920.0, 1080.0);
     let mut shelf = Shelf::default();
-    let found = |shelf: &Shelf| -> Vec<Tile> { shelf.sections(&d).into_iter().flat_map(|s| s.tiles).collect() };
+    let found = |shelf: &Shelf| -> Vec<Tile> { volumes(shelf.sections(&d)) };
     for c in "wolver".chars() {
         shelf.key(Key::Char(c), &d, view, 1.0);
     }
     assert_eq!(found(&shelf), [Tile::Volume(2)], "il personaggio, senza badare alle maiuscole");
+    // e in testa, in una riga, il tag stesso: si cerca fra i tag senza andarci
+    let first = &shelf.sections(&d)[0];
+    assert!(first.one_row && matches!(&first.tiles[..], [Tile::Group { name, .. }] if name == "Wolverine"));
     shelf.search = "rilegg".into();
     assert_eq!(found(&shelf), [Tile::Volume(3)], "un'etichetta, anche a meta'");
 }
@@ -560,7 +568,7 @@ fn la_ricerca_suggerisce_i_tag() {
     let view = (1920.0, 1080.0);
     let mut shelf = Shelf::default();
     shelf.key(Key::Char('a'), &d, view, 1.0);
-    assert!(shelf.suggestions(&d).is_empty(), "con una lettera sola niente tendina");
+    assert!(!shelf.suggestions(&d).is_empty(), "gia' con una lettera");
     for c in "zio".chars() {
         shelf.key(Key::Char(c), &d, view, 1.0);
     }
@@ -580,9 +588,9 @@ fn la_ricerca_suggerisce_i_tag() {
     assert_eq!(shelf.group, Some((GroupKind::Tag, "Azioni da rileggere".to_owned())));
     assert!(shelf.search.is_empty() && shelf.suggestions(&d).is_empty());
     assert_eq!(shelf.sections(&d)[0].tiles, [Tile::Volume(3)]);
-    // fra i tag la tendina non serve: la ricerca li filtra gia'
+    // anche fra i tag, e in ogni vista
     shelf.search = "azio".into();
-    assert!(shelf.suggestions(&d).is_empty());
+    assert_eq!(shelf.suggestions(&d).len(), 3);
     // con un clic su una riga
     let mut shelf = Shelf { search: "azio".into(), ..Shelf::default() };
     let layers = shelf.layers(&d, view, 1.0, &mut fumetto_render::Estimate);
@@ -590,6 +598,31 @@ fn la_ricerca_suggerisce_i_tag() {
     shelf.click(&d, view, 1.0, row.x + 4.0, row.y + 4.0);
     assert_eq!(shelf.group, Some((GroupKind::Genre, "Azione".to_owned())));
     assert_eq!(shelf.sections(&d)[0].tiles.len(), 2, "i due volumi di Azione, scritta in due modi");
+}
+
+/// Nella tendina anche le serie e i volumi: una serie si apre, un volume
+/// si legge.
+#[test]
+fn la_ricerca_suggerisce_serie_e_volumi() {
+    use super::suggest::Target;
+    let (e, st, at) = library();
+    let d = data(&e, &st, &at);
+    let mut shelf = Shelf { search: "nebbia".into(), ..Shelf::default() };
+    let found: Vec<(Target, String)> = shelf.suggestions(&d).into_iter().map(|s| (s.target, s.name)).collect();
+    // la serie, e non i suoi volumi uno per uno
+    assert_eq!(found, [(Target::Series, "Nebbia sul Porto".to_owned())]);
+    assert_eq!(shelf.open_suggestion(shelf.suggestions(&d).remove(0)), None);
+    assert_eq!(shelf.series.as_deref(), Some("Nebbia sul Porto"));
+    // un volume senza serie: Invio lo apre
+    let mut shelf = Shelf { search: "acq".into(), ..Shelf::default() };
+    let first = shelf.suggestions(&d).remove(0);
+    assert_eq!(first.target, Target::Volume(e[0].path.clone()));
+    let view = (1920.0, 1080.0);
+    shelf.key(Key::Down, &d, view, 1.0);
+    assert_eq!(shelf.key(Key::Enter, &d, view, 1.0), Handled::Yes(Some(Command::Open(e[0].path.clone()))));
+    // anche dalla vista dei tag
+    let shelf = Shelf { groups: true, search: "orb".into(), ..Shelf::default() };
+    assert_eq!(shelf.suggestions(&d)[0].target, Target::Series);
 }
 
 #[test]
@@ -613,7 +646,7 @@ fn la_ricerca_in_una_categoria() {
     // "Wolverine" anche in un'altra categoria: non risponde a "personaggio:"
     e[1].groups.push(Group::new(GroupKind::Tag, "Wolverine da rileggere", None));
     let d = data(&e, &st, &at);
-    let found = |shelf: &Shelf| -> Vec<Tile> { shelf.sections(&d).into_iter().flat_map(|s| s.tiles).collect() };
+    let found = |shelf: &Shelf| -> Vec<Tile> { volumes(shelf.sections(&d)) };
     let mut shelf = Shelf { search: "personaggio:wolv".into(), ..Shelf::default() };
     assert_eq!(found(&shelf), [Tile::Volume(0)]);
     assert!(shelf.server_search().is_empty(), "ai server non si chiede: cercano per titolo");
@@ -655,7 +688,7 @@ fn la_ricerca_con_piu_condizioni() {
     let d = data(&e, &st, &at);
     let found = |search: &str| -> Vec<Tile> {
         let shelf = Shelf { search: search.into(), ..Shelf::default() };
-        shelf.sections(&d).into_iter().flat_map(|s| s.tiles).collect()
+        volumes(shelf.sections(&d))
     };
     assert_eq!(found("personaggio:wolverine").len(), 3);
     assert_eq!(found("personaggio:wolverine autore:claremont").len(), 3, "senza virgolette basta contenerlo");
@@ -787,7 +820,7 @@ fn le_ricerche_salvate_stanno_fra_i_tag() {
     // aperta, rifa' la ricerca nella libreria intera
     assert_eq!(shelf.choose(&d, tile), None);
     assert!(!shelf.groups && shelf.search == "personaggio:wolverine");
-    assert_eq!(shelf.sections(&d).into_iter().flat_map(|s| s.tiles).count(), 2);
+    assert_eq!(volumes(shelf.sections(&d)).len(), 2);
     // nella barra il segno: gia' salvata, un clic la toglie; un'altra si chiede il nome
     let bar = BarGeo::new(&d, view.0, 1.0, true);
     let (x, y) = (bar.search_x + bar.search_w - 36.0, 20.0);
