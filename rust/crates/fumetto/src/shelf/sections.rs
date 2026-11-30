@@ -36,7 +36,8 @@ impl Shelf {
             return sections;
         }
         if self.filter != Filter::All || !query.is_empty() {
-            return self.found_sections(d, visible, !query.is_empty());
+            let tags = found_tags(d, self.filter, &query);
+            return tags.into_iter().chain(self.found_sections(d, visible, !query.is_empty())).collect();
         }
         let mut sections: Vec<Section> = reading_row(d, &visible).into_iter().collect();
         let n = d.library_len();
@@ -352,6 +353,45 @@ pub(super) const KINDS: [GroupKind; 11] = [
 
 pub(super) fn groups_title() -> &'static str {
     t("Tag", "Tags")
+}
+
+/// Cercando nella libreria: in testa, in una riga, i tag che rispondono
+/// (i piu' grandi prima). Si cerca fra i tag senza passare dalla loro vista.
+fn found_tags(d: &ShelfData, filter: Filter, query: &Query) -> Option<Section> {
+    let positive: Vec<_> = query.terms.iter().filter(|t| !t.negated && !t.text.is_empty()).collect();
+    if positive.is_empty() {
+        return None;
+    }
+    let mut groups: BTreeMap<(GroupKind, String), (&str, Vec<usize>)> = BTreeMap::new();
+    for (i, e) in d.entries[..d.library_len()].iter().enumerate() {
+        if !filter.keeps(d.status[i]) || !query.matches(e) {
+            continue;
+        }
+        for g in e.groups.iter().filter(|g| positive.iter().any(|t| t.takes(g))) {
+            let (_, members) = groups.entry((g.kind, g.name.to_lowercase())).or_insert((g.name.as_str(), Vec::new()));
+            if members.last() != Some(&i) {
+                members.push(i);
+            }
+        }
+    }
+    if groups.is_empty() {
+        return None;
+    }
+    let mut tiles: Vec<Tile> = groups
+        .into_iter()
+        .map(|((kind, _), (name, mut members))| {
+            sort_members(d, &mut members, kind, name);
+            let (cover, done) = cover_and_done(d, &members);
+            Tile::Group { kind, name: name.to_owned(), cover, count: members.len(), done }
+        })
+        .collect();
+    let count = |t: &Tile| match t {
+        Tile::Group { count, .. } => *count,
+        _ => 0,
+    };
+    tiles.sort_by(|a, b| count(b).cmp(&count(a)).then_with(|| natural_cmp(tile_name(d, a), tile_name(d, b))));
+    let title = format!("{} \u{00b7} {}", t("Tag", "Tags"), tiles.len());
+    Some(Section { title, tiles, one_row: true })
 }
 
 pub(super) fn group_sections(d: &ShelfData, filter: Filter, query: &Query) -> Vec<Section> {

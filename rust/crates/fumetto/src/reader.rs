@@ -85,6 +85,8 @@ pub enum Action {
     Close,
     /// Indietro: dalla lettura alla libreria. Non esce mai dall'app.
     Back,
+    /// La Home: si chiude il volume e la libreria.
+    Home,
     Quit,
     /// Gira le pagine di un quarto di giro: in senso orario (`true`) o no.
     Rotate(bool),
@@ -465,6 +467,7 @@ impl Reader {
             | Action::ToggleLibrary
             | Action::AddLibraryFolder
             | Action::Back
+            | Action::Home
             | Action::Quit
             | Action::ToggleThumbs
             | Action::ToggleSlideshow

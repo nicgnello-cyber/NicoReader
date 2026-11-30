@@ -70,12 +70,19 @@ The code also builds for Linux ARM64, but there are no packages for it yet.
 
 ## Using it
 
-Open a volume from the menu (right click), with Ctrl+O (Cmd+O on a Mac), from
-the library, or by double-clicking the file. With no volume, it resumes the
-last one you read. Ctrl+, opens the settings (keys included). **Esc** (or
-the mouse's back button) goes back: from reading to the library, from a
-series to the library; it never closes the app, which closes with **Ctrl+Q**
-(Cmd+Q on a Mac). On Windows the
+NicoReader always starts from the **Home** page: buttons for the library,
+the tags, opening a file or a folder, adding a folder or a server to the
+library, the settings; and below, "Keep reading" with the volumes you read
+last. The little house at the top left (in the reader and in the library)
+takes you back Home, and so does closing a volume or Esc from the library.
+To reopen the last volume at launch instead, turn on "Reopen the last
+volume at launch" in the settings.
+
+Open a volume from Home, with Ctrl+O (Cmd+O on a Mac), from the library, or
+by double-clicking the file. Ctrl+, opens the settings (keys included).
+**Esc** (or the mouse's back button) goes back: from reading to the library,
+from a series to the library, from the library to Home; it never closes the
+app, which closes with **Ctrl+Q** (Cmd+Q on a Mac). On Windows the
 volumes you read last are also in the jump list: right click the NicoReader
 icon on the taskbar.
 
@@ -122,13 +129,17 @@ volumes have them) and Enter adds it; the × removes it. The tags you add are
 kept in `correzioni.json`, in the data folder: the volume's file is never
 touched. If you move or rename it outside NicoReader (to another library
 folder), the next scan recognizes it by its fingerprint (size, start and end
-of the file, in `impronte.json`): tags, corrections, reading position and
-bookmarks follow it. A click on a tag takes you to the library, among the other volumes
+of the file, in `impronte.json`, taken as soon as you tag or open it): tags,
+corrections, reading position and bookmarks follow it. A volume moved before
+it had a fingerprint is recognized by its file name, if the library has only
+one like it. A click on a tag takes you to the library, among the other volumes
 that have it ("this character is also in..."). The shelves icon in the
 library bar shows all the tags, by kind; and the search finds a volume by its
-tags too: as you type ("acti"), a drop-down lists the matching tags
-(Action...), with their kind and how many volumes have them; a click, or ↓
-and Enter, takes you to their volumes. To search one kind only, put it in
+tags too, in every view: the matching tags sit in a row above the volumes
+found. As you type ("acti"), from the first letter, a drop-down suggests
+series, tags (Action..., with their kind) and volumes that match, with how
+many volumes they have; a click, or ↓ and Enter, opens the series, takes you
+to the tag's volumes or opens the volume. To search one kind only, put it in
 front with a colon: `character:wolverine`, `genre:crime`, `author: moebius`
 (`tag:` searches every kind). A reading list opens in its own order, even
 across different series.
@@ -245,13 +256,13 @@ every `v*` tag, and for pull requests that touch the code.
 To publish a new version, with the Download links following it
 automatically: raise `version` in `rust/Cargo.toml`, merge, then create the
 tag, either from the GitHub website (Releases → Draft a new release → tag
-`v0.5.2`, create on publish → Publish release) or with
+`v0.5.3`, create on publish → Publish release) or with
 
-    git tag v0.5.2
-    git push origin v0.5.2
+    git tag v0.5.3
+    git push origin v0.5.3
 
 Actions builds the packages for every system and publishes them in the
-`v0.5.2` Release, under the version-less names the links use (it stops if the
+`v0.5.3` Release, under the version-less names the links use (it stops if the
 tag doesn't match the version in Cargo.toml), with the notes from
 `.github/note-release.md` if the Release has none. To rewrite only the notes
 of the current version: Run workflow with "note" checked.

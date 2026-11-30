@@ -5,10 +5,11 @@ use super::*;
 use std::collections::BTreeSet;
 
 impl App {
-    /// La libreria e' a schermo: aperta sopra un volume, o nessun volume e
-    /// delle cartelle da mostrare.
+    /// La libreria e' a schermo: la si e' aperta (dalla Home o sopra un
+    /// volume) e ha qualcosa da mostrare. Senza volume e senza libreria
+    /// aperta c'e' la Home.
     pub(super) fn shelf_shown(&self) -> bool {
-        self.library_open || (self.book.is_none() && self.has_library())
+        self.library_open && self.has_library()
     }
 
     /// La libreria ha qualcosa da mostrare: delle cartelle o dei server.
@@ -108,6 +109,22 @@ impl App {
         }
         self.refresh_shelf();
         self.changed();
+    }
+
+    /// Prende in sottofondo l'impronta di questi volumi (vedi
+    /// fumetto_core::moved), appena se ne ricorda qualcosa: spostati subito
+    /// dopo, anche prima di un'altra scansione, si riconoscono lo stesso.
+    pub(super) fn remember_prints(&self, paths: Vec<PathBuf>) {
+        let paths: Vec<PathBuf> = paths.into_iter().filter(|p| !remote::is_remote(p)).collect();
+        if paths.is_empty() {
+            return;
+        }
+        let prints = self.prints.clone();
+        let _ = std::thread::Builder::new().name("impronte".into()).spawn(move || {
+            if let Ok(mut prints) = prints.lock() {
+                prints.remember(&paths);
+            }
+        });
     }
 
     /// Volumi spostati o rinominati fuori dall'app: correzioni, tag, punto
@@ -223,7 +240,7 @@ impl App {
                 self.settings.servers.push(server);
                 remote::set_servers(&self.settings.servers);
                 self.save_settings();
-                self.library_open = self.book.is_some();
+                self.library_open = true;
                 self.rescan();
                 let note = format!("{}: {}", t("Server aggiunto", "Server added"), fumetto_core::lingua::volumes(n));
                 self.ui.toast(note, Instant::now());
@@ -270,6 +287,7 @@ impl App {
         let rtl = edit.right_to_left;
         match self.edits.set(path, edit) {
             Ok(()) => {
+                self.remember_prints(vec![path.to_path_buf()]);
                 self.ui.form_done(Ok(()));
                 self.apply_edits();
                 self.refresh_shelf();

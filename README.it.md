@@ -67,12 +67,19 @@ pacchetti.
 
 ## Usarlo
 
-Si apre un volume dal menu (tasto destro), con Ctrl+O (Cmd+O sul Mac), dalla
-libreria o con doppio clic sul file. Senza volume riprende l'ultimo letto.
-Ctrl+, apre le impostazioni (anche i tasti). **Esc** (o il tasto
-"indietro" del mouse) torna indietro: dalla lettura alla libreria, da una
-serie alla libreria; non chiude mai l'app, che si chiude con **Ctrl+Q**
-(Cmd+Q sul Mac). Su Windows gli ultimi volumi
+NicoReader parte sempre dalla **Home**: i tasti per la libreria, i tag,
+aprire un file o una cartella, aggiungere una cartella o un server alla
+libreria, le impostazioni; e sotto "Continua a leggere", con gli ultimi
+volumi letti. Alla Home si torna dalla casetta in alto a sinistra (nel
+lettore e nella libreria), chiudendo un volume, o con Esc dalla libreria.
+Per riaprire invece l'ultimo letto all'avvio c'è "Riapri l'ultimo volume
+all'avvio" nelle impostazioni.
+
+Si apre un volume dalla Home, con Ctrl+O (Cmd+O sul Mac), dalla libreria o
+con doppio clic sul file. Ctrl+, apre le impostazioni (anche i tasti).
+**Esc** (o il tasto "indietro" del mouse) torna indietro: dalla lettura alla
+libreria, da una serie alla libreria, dalla libreria alla Home; non chiude
+mai l'app, che si chiude con **Ctrl+Q** (Cmd+Q sul Mac). Su Windows gli ultimi volumi
 letti sono anche nella jump list: tasto destro sull'icona di NicoReader nella
 barra delle applicazioni.
 
@@ -122,13 +129,18 @@ con quanti volumi li hanno) e Invio lo aggiunge; la × lo toglie. I tag messi
 a mano stanno in `correzioni.json`, nella cartella dei dati: il file del
 volume non si tocca. Se lo sposti o lo rinomini fuori da NicoReader (in
 un'altra cartella della libreria), alla scansione dopo lo si riconosce
-dalla sua impronta (misura, inizio e fine del file, in `impronte.json`):
-tag, correzioni, punto di lettura e segnalibri lo seguono. Un clic su un tag porta in libreria fra gli altri volumi
+dalla sua impronta (misura, inizio e fine del file, in `impronte.json`,
+presa appena gli dai un tag o lo apri): tag, correzioni, punto di lettura e
+segnalibri lo seguono. Un volume spostato prima che l'impronta ci fosse si
+riconosce dal nome del file, se nella libreria ce n'è uno solo così. Un clic su un tag porta in libreria fra gli altri volumi
 che ce l'hanno ("questo personaggio c'e' anche in..."). L'icona degli
 scaffali nella barra della libreria mostra tutti i tag, per categoria; e la
-ricerca trova un volume anche dai suoi tag: mentre si scrive ("azio"), sotto
-si apre una tendina con i tag che rispondono (Azione...), con la categoria e
-quanti volumi li hanno; un clic, o ↓ e Invio, porta fra i loro volumi. Per
+ricerca cerca sempre anche fra i tag, in ogni vista: i tag che rispondono
+stanno in una riga in testa ai volumi trovati. Mentre si scrive ("azio"),
+già dalla prima lettera, sotto si apre una tendina di suggerimenti: le
+serie, i tag (Azione..., con la categoria) e i volumi che rispondono, con
+quanti volumi hanno; un clic, o ↓ e Invio, apre la serie, porta fra i
+volumi del tag o apre il volume. Per
 cercare in una categoria sola la si scrive davanti, con i due punti:
 `personaggio:wolverine`, `genere:giallo`, `autore: moebius` (`tag:` cerca in
 tutte). Una lista di lettura si apre nel suo ordine, anche fra serie diverse.
@@ -246,13 +258,13 @@ e per le pull request che toccano il codice.
 
 Una nuova versione, con i link di "Scarica" che la seguono da soli: si alza
 `version` in `rust/Cargo.toml`, e dopo il merge si crea il tag, dal sito di
-GitHub (Releases -> Draft a new release -> tag `v0.5.2`, "create on publish"
+GitHub (Releases -> Draft a new release -> tag `v0.5.3`, "create on publish"
 -> Publish release) oppure con
 
-    git tag v0.5.2
-    git push origin v0.5.2
+    git tag v0.5.3
+    git push origin v0.5.3
 
-Actions fa i pacchetti di tutti i sistemi e li pubblica nella Release `v0.5.2`,
+Actions fa i pacchetti di tutti i sistemi e li pubblica nella Release `v0.5.3`,
 con i nomi senza versione dei link (se il tag non e' la versione di
 Cargo.toml si ferma), e con le note di `.github/note-release.md` se la
 Release non ne ha. Per riscrivere solo le note della versione attuale: Run

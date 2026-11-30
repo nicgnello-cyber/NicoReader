@@ -49,6 +49,7 @@ impl App {
             // quelli interni li ha gia' fatti l'interfaccia
             Command::Series(_)
             | Command::Pick(_)
+            | Command::OpenTags
             | Command::Group(..)
             | Command::Folder(_)
             | Command::SortMenu(..)
@@ -146,6 +147,10 @@ impl App {
             }
             Pref::Webtoon(on) => {
                 s.webtoon = on;
+                self.save_settings();
+            }
+            Pref::ResumeLast(on) => {
+                s.resume_last = on;
                 self.save_settings();
             }
             Pref::CheckUpdates(on) => {

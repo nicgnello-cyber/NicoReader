@@ -11,6 +11,13 @@
 //! percorso nuovo. Se l'impronta e' di due volumi spariti, o di due nuovi
 //! (copie identiche), non si indovina: si lascia com'e'.
 //!
+//! L'impronta si prende appena si ricorda qualcosa di un volume (un tag,
+//! una correzione, la lettura: `remember`), non solo alla scansione: un
+//! volume taggato e subito spostato si riconosce lo stesso. Uno sparito
+//! senza impronta (spostato prima che l'app la prendesse) si riconosce dal
+//! nome del file, se nella libreria c'e' un solo volume nuovo con quel nome
+//! e nessun altro sparito si chiamava cosi'.
+//!
 //! Le impronte stanno in `impronte.json`, accanto ai progressi. Si legge
 //! solo l'inizio e la fine di un file, e solo quando la sua impronta manca o
 //! il file e' cambiato (misura o data diverse); un volume nuovo si legge
@@ -117,6 +124,26 @@ impl Prints {
         crate::write_atomic(file, &json)
     }
 
+    /// Prende l'impronta di questi volumi (a cui si e' appena dato un tag,
+    /// una correzione, una lettura), se manca o il file e' cambiato.
+    pub fn remember(&mut self, paths: &[PathBuf]) {
+        let mut changed = false;
+        for path in paths {
+            let k = key(path);
+            let Some((size, modified)) = stat(path) else { continue };
+            if self.map.get(&k).is_some_and(|p| p.size == size && p.modified == modified) {
+                continue;
+            }
+            if let Some(print) = print_of(path) {
+                self.map.insert(k, print);
+                changed = true;
+            }
+        }
+        if changed {
+            let _ = self.save();
+        }
+    }
+
     /// Dopo una scansione: `known` sono le chiavi dei volumi di cui si
     /// ricorda qualcosa (correzioni, tag, letture), `found` i volumi trovati
     /// adesso nella libreria. Tiene aggiornate le impronte e restituisce i
@@ -149,31 +176,45 @@ impl Prints {
     }
 
     /// Gli spariti (ricordati, non trovati, non piu' su disco) e i nuovi
-    /// (trovati, senza niente di ricordato) con la stessa impronta, uno a uno.
+    /// (trovati, senza niente di ricordato), uno a uno: con la stessa
+    /// impronta, o (per uno sparito senza impronta) con lo stesso nome.
     fn match_moved(&self, known: &BTreeSet<String>, found: &HashMap<String, &PathBuf>) -> Vec<(PathBuf, PathBuf)> {
-        let gone: Vec<(&String, &Print)> = known
+        let gone: Vec<(&String, Option<&Print>)> = known
             .iter()
-            .filter(|k| !found.contains_key(*k))
-            .filter_map(|k| self.map.get(k).map(|p| (k, p)))
-            .filter(|(k, _)| !Path::new(k.as_str()).exists())
+            .filter(|k| !found.contains_key(*k) && !Path::new(k.as_str()).exists())
+            .map(|k| (k, self.map.get(k)))
             .collect();
         if gone.is_empty() {
             return Vec::new();
         }
+        let fresh: Vec<&PathBuf> = found.iter().filter(|(k, _)| !known.contains(*k)).map(|(_, p)| *p).collect();
         // dei nuovi si legge solo chi ha la misura di uno sparito
-        let sizes: HashSet<u64> = gone.iter().map(|(_, p)| p.size).collect();
-        let arrived: Vec<(&PathBuf, Print)> = found
+        let sizes: HashSet<u64> = gone.iter().filter_map(|(_, p)| p.map(|p| p.size)).collect();
+        let printed: Vec<(&PathBuf, Print)> = fresh
             .iter()
-            .filter(|(k, _)| !known.contains(*k))
-            .filter(|(_, p)| stat(p).is_some_and(|(size, _)| sizes.contains(&size)))
-            .filter_map(|(_, p)| print_of(p).map(|print| (*p, print)))
+            .filter(|p| stat(p).is_some_and(|(size, _)| sizes.contains(&size)))
+            .filter_map(|p| print_of(p).map(|print| (*p, print)))
             .collect();
         let mut moves = Vec::new();
-        for (old, print) in &gone {
-            let twins = gone.iter().filter(|(_, p)| p.same_content(print)).count();
-            let mut news = arrived.iter().filter(|(_, p)| p.same_content(print));
+        let mut taken: HashSet<&PathBuf> = HashSet::new();
+        for (old, print) in gone.iter().filter_map(|(k, p)| p.map(|p| (k, p))) {
+            let twins = gone.iter().filter(|(_, p)| p.is_some_and(|p| p.same_content(print))).count();
+            let mut news = printed.iter().filter(|(_, p)| p.same_content(print));
             if let (1, Some((new, _)), None) = (twins, news.next(), news.next()) {
                 moves.push((PathBuf::from(old.as_str()), (*new).clone()));
+                taken.insert(*new);
+            }
+        }
+        // senza impronta: il nome del file, se non c'e' dubbio
+        let name = |p: &Path| p.file_name().map(|n| n.to_os_string());
+        let unprinted: Vec<&String> = gone.iter().filter(|(_, p)| p.is_none()).map(|(k, _)| *k).collect();
+        for old in &unprinted {
+            let wanted = name(Path::new(old.as_str()));
+            let twins = unprinted.iter().filter(|k| name(Path::new(k.as_str())) == wanted).count();
+            let mut news = fresh.iter().filter(|p| !taken.contains(*p) && name(p) == wanted);
+            if let (1, Some(new), None) = (twins, news.next(), news.next()) {
+                moves.push((PathBuf::from(old.as_str()), (*new).clone()));
+                taken.insert(*new);
             }
         }
         moves.sort();
@@ -270,5 +311,65 @@ mod tests {
         volume(&small, 6, 1000);
         assert!(print_of(&small).is_some_and(|p| p.size == 1000));
         assert!(print_of(&d).is_none(), "una cartella non ha impronta");
+    }
+
+    /// Tutto il giro, come nell'app: un tag, la scansione, il volume
+    /// spostato in un'altra cartella della libreria, la scansione dopo.
+    #[test]
+    fn i_tag_seguono_un_volume_spostato_fra_le_cartelle() {
+        use crate::edits::{Edits, VolumeEdit};
+        use crate::library::{Group, GroupKind, scan};
+        let d = dir("giro");
+        let lib = d.join("libreria");
+        let (old, new) = (lib.join("Serie A").join("Volume 1.cbz"), lib.join("Serie B").join("Volume 1.cbz"));
+        std::fs::create_dir_all(old.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(new.parent().unwrap()).unwrap();
+        volume(&old, 11, 90_000);
+        let roots = vec![lib.clone()];
+        let paths = |entries: &[crate::library::Entry]| entries.iter().map(|e| e.path.clone()).collect::<Vec<_>>();
+        let mut edits = Edits::in_memory();
+        let tag = Group::new(GroupKind::Tag, "preferiti", None);
+        let first = scan(&roots);
+        assert_eq!(first.len(), 1, "il volume e' nella libreria");
+        edits.set(&first[0].path, VolumeEdit { tags: vec![tag.clone()], ..VolumeEdit::default() }).unwrap();
+        let mut prints = Prints::in_memory();
+        let known = |edits: &Edits| edits.keys().cloned().collect::<BTreeSet<_>>();
+        assert!(prints.relink(&known(&edits), &paths(&first)).is_empty());
+        std::fs::rename(&old, &new).unwrap();
+        let mut second = scan(&roots);
+        let moves = prints.relink(&known(&edits), &paths(&second));
+        assert_eq!(moves.len(), 1, "riconosciuto");
+        edits.moved(&moves).unwrap();
+        edits.apply(&mut second);
+        assert!(second[0].groups.iter().any(|g| g.same(&tag)), "il tag e' rimasto: {:?}", second[0].groups);
+    }
+
+    /// Spostato prima che si prendesse l'impronta: lo si riconosce dal nome,
+    /// se non c'e' dubbio. Con `remember`, anche se lo si rinomina.
+    #[test]
+    fn senza_impronta_conta_il_nome_e_remember_la_prende_subito() {
+        let d = dir("nome");
+        let (old, new) = (d.join("A").join("Dylan 12.cbz"), d.join("B").join("Dylan 12.cbz"));
+        for p in [&old, &new] {
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        }
+        volume(&old, 21, 50_000);
+        let known = known(&[&old]);
+        std::fs::rename(&old, &new).unwrap();
+        let mut prints = Prints::in_memory();
+        assert_eq!(prints.relink(&known, std::slice::from_ref(&new)), [(PathBuf::from(key(&old)), new.clone())]);
+        // due nuovi con quel nome (in due cartelle): non si indovina
+        let other = d.join("C").join("Dylan 12.cbz");
+        std::fs::create_dir_all(other.parent().unwrap()).unwrap();
+        volume(&other, 22, 50_000);
+        assert!(prints.relink(&known, &[new.clone(), other.clone()]).is_empty());
+        // con l'impronta presa al tag, anche rinominato
+        let tagged = d.join("A").join("Zagor 3.cbz");
+        volume(&tagged, 23, 70_000);
+        prints.remember(std::slice::from_ref(&tagged));
+        let renamed = d.join("B").join("Zagor - Il ritorno.cbz");
+        std::fs::rename(&tagged, &renamed).unwrap();
+        let known = self::known(&[&tagged]);
+        assert_eq!(prints.relink(&known, std::slice::from_ref(&renamed)), [(PathBuf::from(key(&tagged)), renamed)]);
     }
 }

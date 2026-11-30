@@ -70,11 +70,13 @@ impl Ui {
             self.poke(now);
             return !was || hover_changed;
         }
+        let button = home_button_at(ctx, x, y).map(|(i, _)| i);
         let hover = welcome_hit(ctx, x, y);
-        let changed = hover != self.selected;
+        let changed = hover.is_some() && hover != self.selected || button != self.home_hover;
         if hover.is_some() {
             self.selected = hover;
         }
+        self.home_hover = button;
         changed
     }
 
@@ -118,14 +120,12 @@ impl Ui {
             let handled = self.shelf.click(d, ctx.view, ctx.scale, x, y);
             return self.after_shelf(handled, ctx);
         }
+        // la Home: un tasto fa la sua cosa, un ultimo letto si riapre
         if ctx.book.is_none() {
-            if welcome_cta_hit(ctx, y) {
-                return Handled::Yes(Some(Command::Act(Action::AddLibraryFolder)));
+            if let Some((_, cmd)) = home_button_at(ctx, x, y) {
+                return Handled::Yes(self.internal(Some(cmd), ctx));
             }
-            return Handled::Yes(Some(match welcome_hit(ctx, x, y) {
-                Some(i) => Command::Open(ctx.recent[i].path.clone()),
-                None => Command::Act(Action::Open),
-            }));
+            return Handled::Yes(welcome_hit(ctx, x, y).map(|i| Command::Open(ctx.recent[i].path.clone())));
         }
         Handled::No
     }

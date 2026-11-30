@@ -93,15 +93,14 @@ impl Shelf {
                 Handled::Yes(None)
             }
             Some(Hit::Return) => Handled::Yes(Some(Command::Act(Action::ToggleLibrary))),
+            Some(Hit::Home) => Handled::Yes(Some(Command::Act(Action::Home))),
             Some(Hit::Back) => {
                 self.back(d);
                 Handled::Yes(None)
             }
             Some(Hit::Suggestion(i)) => {
-                if let Some(sug) = self.suggestions(d).into_iter().nth(i) {
-                    self.open_suggestion(sug);
-                }
-                Handled::Yes(None)
+                let sug = self.suggestions(d).into_iter().nth(i);
+                Handled::Yes(sug.and_then(|sug| self.open_suggestion(sug)))
             }
             Some(Hit::SaveSearch) => {
                 let query = self.search.trim().to_owned();
@@ -163,10 +162,7 @@ impl Shelf {
             }
             Key::Enter if self.suggested.is_some_and(|i| i < tags) => {
                 let picked = self.suggested.and_then(|i| self.suggestions(d).into_iter().nth(i));
-                if let Some(sug) = picked {
-                    self.open_suggestion(sug);
-                }
-                return Handled::Yes(None);
+                return Handled::Yes(picked.and_then(|sug| self.open_suggestion(sug)));
             }
             _ => {}
         }
@@ -204,7 +200,8 @@ impl Shelf {
                 } else if d.reading {
                     return Handled::Yes(Some(Command::Act(Action::ToggleLibrary)));
                 } else {
-                    return Handled::Yes(None);
+                    // in cima alla libreria, senza un volume: si torna alla Home
+                    return Handled::Yes(Some(Command::Act(Action::Home)));
                 }
             }
             Key::Backspace => {

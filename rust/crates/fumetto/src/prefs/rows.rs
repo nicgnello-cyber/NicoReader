@@ -66,6 +66,11 @@ fn reading_rows(settings: &Settings) -> Vec<Row> {
             more: Pref::Slideshow((secs + 1).min(120)),
         },
         toggle(
+            t("Riapri l'ultimo volume all'avvio", "Reopen the last volume at launch"),
+            settings.resume_last,
+            Pref::ResumeLast,
+        ),
+        toggle(
             t("Avvisa delle versioni nuove", "Tell me about new versions"),
             settings.check_updates,
             Pref::CheckUpdates,

@@ -38,6 +38,20 @@ fn l_avviso_delle_versioni_nuove_si_spegne() {
 }
 
 #[test]
+fn l_ultimo_volume_non_si_riapre_di_serie() {
+    let (p, mut st, km) = open(Tab::Reading);
+    let toggle = |p: &Prefs, st: &Settings| {
+        p.rows(&View::of(st, &km)).into_iter().find_map(|r| match r {
+            Row::Toggle { on, pref: pref @ Pref::ResumeLast(_), .. } => Some((on, pref)),
+            _ => None,
+        })
+    };
+    assert_eq!(toggle(&p, &st), Some((false, Pref::ResumeLast(true))), "spento di serie");
+    st.resume_last = true;
+    assert_eq!(toggle(&p, &st), Some((true, Pref::ResumeLast(false))));
+}
+
+#[test]
 fn con_la_tastiera() {
     let (mut p, st, km) = open(Tab::Image);
     p.key(Key::Down, &View::of(&st, &km), VIEW, 1.0); // luminosita'

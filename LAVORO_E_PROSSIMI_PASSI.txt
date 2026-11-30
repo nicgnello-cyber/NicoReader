@@ -1,5 +1,5 @@
 NICOREADER (prima: Fumetto) - lettore di fumetti, manga e webtoon
-Stato del progetto al 27 novembre 2026 (versione 0.5.2)
+Stato del progetto al 30 novembre 2026 (versione 0.5.3)
 =====================================================================
 
 Dal 27 settembre il programma si chiama NicoReader e il progetto e'
@@ -1043,6 +1043,36 @@ Il capitolo 7 ne tiene la memoria e i numeri.
        stesso volume (Edits::moved, Progress::moved). Copie identiche: non
        si indovina. Le cartelle-volume non hanno impronta. Vale per gli
        spostamenti dopo che l'app ha visto il file almeno una volta.
+  5e. [x] Tag che restano davvero, la Home, la ricerca, versione 0.5.3
+       (30 novembre).
+     - Versione 0.5.3: la PR 44 (questa voce).
+     - I tag si perdevano ancora spostando i volumi: l'impronta si prendeva
+       solo alla scansione, e un volume taggato (o letto) e spostato prima
+       della scansione dopo non ne aveva. Ora la prende subito
+       (Prints::remember, in sottofondo: App::remember_prints) quando si
+       cambiano tag o dati e quando si apre un volume. Uno sparito senza
+       impronta (anche da prima della 0.5.2, i dati vecchi restano sotto il
+       percorso di prima) si riconosce dal nome del file, se fra i nuovi ce
+       n'e' uno solo con quel nome e fra gli spariti senza impronta pure.
+       Prova completa con la scansione vera (moved.rs, tests).
+     - All'avvio non si riapre piu' l'ultimo volume letto: si comincia dalla
+       libreria (o dagli ultimi letti). "Riapri l'ultimo volume all'avvio"
+       nelle impostazioni (Settings::resume_last, spento di serie).
+     - Ricerca: si cerca sempre anche fra i tag (gia' lo faceva per i
+       volumi), e cercando nella libreria i tag che rispondono stanno in una
+       riga in testa (sections.rs: found_tags), senza passare dalla vista dei
+       tag. La tendina dei suggerimenti c'e' in ogni vista (anche fra i tag)
+       e dalla prima lettera, con serie, tag e volumi (suggest.rs: Target);
+       un volume suggerito si apre (open_suggestion da' il comando).
+     - La Home: si parte sempre da li' (ui/welcome.rs, che era la galleria
+       vuota). Tasti sempre nello stesso posto (Libreria, Tag, Apri file,
+       Apri cartella, Aggiungi cartella, Aggiungi server, Impostazioni) e
+       sotto "Continua a leggere". La libreria si vede solo se la si apre
+       (shelf_shown: library_open e ha qualcosa); Action::Home (la casetta
+       a sinistra nella barra del lettore, al posto di "Apri", e in quella
+       della libreria) chiude volume e libreria; Esc in cima alla libreria
+       porta alla Home. Niente piu' finestra "Apri" al primo avvio
+       (ask_open tolto).
   5. Distribuzione (capitolo 5).
 
   Da decidere tu, quando vuoi:

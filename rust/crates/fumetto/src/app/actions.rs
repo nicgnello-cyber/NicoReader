@@ -61,6 +61,7 @@ impl App {
             Action::ToggleHud => self.toggle_hud(),
             Action::ToggleLibrary => self.toggle_library(),
             Action::Back => self.back(),
+            Action::Home => self.go_home(),
             Action::AddLibraryFolder => self.ask_library_folder(),
             Action::AskPage => {
                 if let Some(r) = &self.reader {
@@ -141,11 +142,12 @@ impl App {
         self.changed();
     }
 
-    /// Esc nel lettore: si torna alla libreria. Senza libreria non c'e'
-    /// dove tornare: si resta, e si dice come uscire (Esc non chiude l'app).
+    /// Esc nel lettore: si torna alla libreria, o alla Home se non c'e'.
+    /// Dalla Home non c'e' dove tornare: si resta, e si dice come uscire
+    /// (Esc non chiude l'app).
     fn back(&mut self) {
-        if self.book.is_some() && !self.shelf_shown() && self.has_library() {
-            return self.toggle_library();
+        if self.book.is_some() && !self.shelf_shown() {
+            return if self.has_library() { self.toggle_library() } else { self.go_home() };
         }
         let quit = self.keymap.label(Bind::Quit);
         let note = if quit.is_empty() {
@@ -159,19 +161,32 @@ impl App {
         self.request_redraw();
     }
 
-    /// La libreria, o di nuovo il volume. Senza un volume aperto la libreria
-    /// e' gia' li' (se ci sono cartelle; se no, si chiede quale aggiungere).
+    /// La libreria, o di nuovo cio' che c'era sotto (il volume, o la Home).
+    /// Senza cartelle ne' server, si chiede quale cartella aggiungere.
     fn toggle_library(&mut self) {
-        if self.book.is_some() {
-            self.library_open = !self.library_open;
+        if !self.has_library() {
+            self.library_open = false;
+            self.ask_library_folder();
+            return;
         }
-        if self.shelf_shown() {
+        self.library_open = !self.library_open;
+        if self.library_open {
             self.refresh_shelf();
             self.rescan();
-        } else if self.book.is_none() {
-            self.ask_library_folder();
         }
         self.ui.reset();
+        self.changed();
+    }
+
+    /// La Home, da dove si parte: il volume aperto si chiude (si ricorda
+    /// dove si era: si riprende da "Continua a leggere"), la libreria e le
+    /// miniature si chiudono.
+    fn go_home(&mut self) {
+        self.thumbs_open = false;
+        self.library_open = false;
+        self.close_book();
+        self.ui.reset();
+        self.refresh_recent();
         self.changed();
     }
 

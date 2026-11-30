@@ -175,6 +175,8 @@ pub enum Hit {
     Sort,
     /// Un pezzo del percorso, per risalire (indice in `Shelf::crumbs`).
     Crumb(usize),
+    /// La casa: la Home.
+    Home,
     Return,
     Back,
     /// Un tag della tendina della ricerca.
@@ -476,6 +478,13 @@ impl Shelf {
 
     pub fn enter_series(&mut self, name: String) {
         self.series = Some(name);
+        self.reset_view();
+    }
+
+    /// L'elenco di tutti i tag, da capo (dalla Home).
+    pub fn show_tags(&mut self) {
+        (self.groups, self.group, self.series) = (true, None, None);
+        self.search.clear();
         self.reset_view();
     }
 

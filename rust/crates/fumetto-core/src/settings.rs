@@ -40,6 +40,9 @@ pub struct Settings {
     pub keys: BTreeMap<String, Vec<String>>,
     /// Chiedere a GitHub, a ogni avvio, se c'e' una versione nuova.
     pub check_updates: bool,
+    /// All'avvio senza un volume da aprire, riaprire l'ultimo letto. Spento
+    /// di serie: si comincia dalla libreria (o dagli ultimi letti).
+    pub resume_last: bool,
     /// L'ultima versione nuova gia' proposta: non la si ripropone.
     pub update_offered: String,
     /// La versione dell'ultimo avvio: se e' cambiata, NicoReader e' stato
@@ -100,6 +103,7 @@ impl Default for Settings {
             lens_size: 150.0,
             keys: BTreeMap::new(),
             check_updates: true,
+            resume_last: false,
             update_offered: String::new(),
             last_version: String::new(),
             library_folders: false,

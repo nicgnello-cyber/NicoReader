@@ -352,13 +352,37 @@ fn la_barra_di_lettura_non_si_sovrappone() {
 }
 
 #[test]
-fn nella_galleria_vuota_un_clic_apre() {
+fn nella_home_un_clic_riapre_un_ultimo_letto() {
     let recent = [Recent { path: "a.cbz".into(), title: "A".into(), place: "letto".into() }];
     let mut ui = Ui::new();
     let c = ctx(None, &recent);
     let y = super::welcome::welcome_rows_top(&c) + 10.0;
     assert_eq!(ui.click(960.0, y, &c), Handled::Yes(Some(Command::Open("a.cbz".into()))));
-    assert_eq!(ui.click(960.0, 20.0, &c), Handled::Yes(Some(Command::Act(Action::Open))));
+    // nel vuoto non succede niente: ci sono i tasti
+    assert_eq!(ui.click(960.0, 20.0, &c), Handled::Yes(None));
+}
+
+/// La Home ha i suoi tasti, sempre: la libreria, i tag (la libreria
+/// sull'elenco dei tag), aprire, aggiungere, le impostazioni.
+#[test]
+fn i_tasti_della_home() {
+    let mut ui = Ui::new();
+    let c = ctx(None, &[]);
+    let press = |ui: &mut Ui, label: &str| {
+        let mut m = fumetto_render::Estimate;
+        let layer = super::welcome::welcome(&c, None, None, &mut m);
+        let text = layer.texts.iter().find(|t| t.text == label).unwrap_or_else(|| panic!("{label}"));
+        ui.click(text.x + 10.0, text.y - 5.0, &c)
+    };
+    assert_eq!(press(&mut ui, "Library"), Handled::Yes(Some(Command::Act(Action::ToggleLibrary))));
+    assert_eq!(press(&mut ui, "Open file\u{2026}"), Handled::Yes(Some(Command::Act(Action::Open))));
+    assert_eq!(press(&mut ui, "Settings"), Handled::Yes(Some(Command::Act(Action::ToggleSettings))));
+    // i tag: la libreria, ma sull'elenco dei tag
+    assert_eq!(press(&mut ui, "Tags"), Handled::Yes(Some(Command::Act(Action::ToggleLibrary))));
+    assert!(ui.shelf.groups);
+    // aggiungere un server: il modulo, qui
+    assert_eq!(press(&mut ui, "Add a server\u{2026}"), Handled::Yes(None));
+    assert!(ui.modal());
 }
 
 #[test]
@@ -369,14 +393,14 @@ fn gli_ultimi_letti_stanno_sopra_i_tasti() {
     let tall = ctx(None, &recent);
     assert_eq!(super::recent_shown(&tall), 6, "al massimo sei");
     assert_eq!(super::welcome_covers(&tall).len(), 6, "ognuno con la sua copertina");
-    let short = Context { view: (1100.0, 700.0), scale: 1.5, ..ctx(None, &recent) };
+    let short = Context { view: (1100.0, 900.0), scale: 1.5, ..ctx(None, &recent) };
     let n = super::recent_shown(&short);
-    assert!(n < 6, "in una finestra bassa, meno righe");
+    assert!(n > 0 && n < 6, "in una finestra bassa, meno righe: {n}");
     let last = super::welcome::welcome_rows_top(&short) + n as f32 * super::WELCOME_ROW * 1.5;
-    assert!(last <= 700.0 - 56.0 * 1.5, "l'ultima finisce sopra i tasti in fondo");
+    assert!(last <= 900.0 - 64.0 * 1.5, "l'ultima finisce sopra i tasti in fondo");
     // le frecce scelgono solo fra quelli mostrati
     let mut ui = Ui::new();
-    for _ in 0..n {
+    for _ in 0..=n {
         ui.key(Key::Down, &short);
     }
     assert_eq!(ui.selected, Some(0), "dopo l'ultimo si torna al primo");
