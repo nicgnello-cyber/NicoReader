@@ -64,6 +64,7 @@ impl App {
         });
         match &saved {
             Ok(()) => {
+                self.remember_prints(paths.to_vec());
                 if self.tag_undo.len() == UNDO_KEPT {
                     self.tag_undo.remove(0);
                 }

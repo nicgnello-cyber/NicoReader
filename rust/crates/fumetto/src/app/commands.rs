@@ -148,6 +148,10 @@ impl App {
                 s.webtoon = on;
                 self.save_settings();
             }
+            Pref::ResumeLast(on) => {
+                s.resume_last = on;
+                self.save_settings();
+            }
             Pref::CheckUpdates(on) => {
                 s.check_updates = on;
                 self.save_settings();

@@ -68,7 +68,9 @@ pacchetti.
 ## Usarlo
 
 Si apre un volume dal menu (tasto destro), con Ctrl+O (Cmd+O sul Mac), dalla
-libreria o con doppio clic sul file. Senza volume riprende l'ultimo letto.
+libreria o con doppio clic sul file. Avviato senza un volume, si apre sulla
+libreria (o sugli ultimi letti); per riaprire l'ultimo letto c'è
+"Riapri l'ultimo volume all'avvio" nelle impostazioni.
 Ctrl+, apre le impostazioni (anche i tasti). **Esc** (o il tasto
 "indietro" del mouse) torna indietro: dalla lettura alla libreria, da una
 serie alla libreria; non chiude mai l'app, che si chiude con **Ctrl+Q**
@@ -122,8 +124,10 @@ con quanti volumi li hanno) e Invio lo aggiunge; la × lo toglie. I tag messi
 a mano stanno in `correzioni.json`, nella cartella dei dati: il file del
 volume non si tocca. Se lo sposti o lo rinomini fuori da NicoReader (in
 un'altra cartella della libreria), alla scansione dopo lo si riconosce
-dalla sua impronta (misura, inizio e fine del file, in `impronte.json`):
-tag, correzioni, punto di lettura e segnalibri lo seguono. Un clic su un tag porta in libreria fra gli altri volumi
+dalla sua impronta (misura, inizio e fine del file, in `impronte.json`,
+presa appena gli dai un tag o lo apri): tag, correzioni, punto di lettura e
+segnalibri lo seguono. Un volume spostato prima che l'impronta ci fosse si
+riconosce dal nome del file, se nella libreria ce n'è uno solo così. Un clic su un tag porta in libreria fra gli altri volumi
 che ce l'hanno ("questo personaggio c'e' anche in..."). L'icona degli
 scaffali nella barra della libreria mostra tutti i tag, per categoria; e la
 ricerca trova un volume anche dai suoi tag: mentre si scrive ("azio"), sotto

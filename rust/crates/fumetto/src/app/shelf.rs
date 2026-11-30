@@ -110,6 +110,22 @@ impl App {
         self.changed();
     }
 
+    /// Prende in sottofondo l'impronta di questi volumi (vedi
+    /// fumetto_core::moved), appena se ne ricorda qualcosa: spostati subito
+    /// dopo, anche prima di un'altra scansione, si riconoscono lo stesso.
+    pub(super) fn remember_prints(&self, paths: Vec<PathBuf>) {
+        let paths: Vec<PathBuf> = paths.into_iter().filter(|p| !remote::is_remote(p)).collect();
+        if paths.is_empty() {
+            return;
+        }
+        let prints = self.prints.clone();
+        let _ = std::thread::Builder::new().name("impronte".into()).spawn(move || {
+            if let Ok(mut prints) = prints.lock() {
+                prints.remember(&paths);
+            }
+        });
+    }
+
     /// Volumi spostati o rinominati fuori dall'app: correzioni, tag, punto
     /// di lettura e segnalibri passano al percorso nuovo.
     fn follow_moved(&mut self, moved: &[(PathBuf, PathBuf)]) {
@@ -270,6 +286,7 @@ impl App {
         let rtl = edit.right_to_left;
         match self.edits.set(path, edit) {
             Ok(()) => {
+                self.remember_prints(vec![path.to_path_buf()]);
                 self.ui.form_done(Ok(()));
                 self.apply_edits();
                 self.refresh_shelf();

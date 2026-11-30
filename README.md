@@ -71,8 +71,9 @@ The code also builds for Linux ARM64, but there are no packages for it yet.
 ## Using it
 
 Open a volume from the menu (right click), with Ctrl+O (Cmd+O on a Mac), from
-the library, or by double-clicking the file. With no volume, it resumes the
-last one you read. Ctrl+, opens the settings (keys included). **Esc** (or
+the library, or by double-clicking the file. Started without a volume, it
+opens on the library (or the last ones you read); to reopen the last one
+read, turn on "Reopen the last volume at launch" in the settings. Ctrl+, opens the settings (keys included). **Esc** (or
 the mouse's back button) goes back: from reading to the library, from a
 series to the library; it never closes the app, which closes with **Ctrl+Q**
 (Cmd+Q on a Mac). On Windows the
@@ -122,8 +123,10 @@ volumes have them) and Enter adds it; the × removes it. The tags you add are
 kept in `correzioni.json`, in the data folder: the volume's file is never
 touched. If you move or rename it outside NicoReader (to another library
 folder), the next scan recognizes it by its fingerprint (size, start and end
-of the file, in `impronte.json`): tags, corrections, reading position and
-bookmarks follow it. A click on a tag takes you to the library, among the other volumes
+of the file, in `impronte.json`, taken as soon as you tag or open it): tags,
+corrections, reading position and bookmarks follow it. A volume moved before
+it had a fingerprint is recognized by its file name, if the library has only
+one like it. A click on a tag takes you to the library, among the other volumes
 that have it ("this character is also in..."). The shelves icon in the
 library bar shows all the tags, by kind; and the search finds a volume by its
 tags too: as you type ("acti"), a drop-down lists the matching tags

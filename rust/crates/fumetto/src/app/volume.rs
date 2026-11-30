@@ -188,6 +188,8 @@ impl App {
         self.cpu_pages.clear();
         self.generation = self.loader.set_book(Some(book.clone()));
         self.book = Some(book);
+        // aperto: se ne ricordera' la lettura, e la si segue se lo si sposta
+        self.remember_prints(self.book.iter().map(|b| b.path.clone()).collect());
         self.library_open = false;
         self.fit_view();
         self.changed();
