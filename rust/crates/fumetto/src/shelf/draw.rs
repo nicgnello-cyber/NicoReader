@@ -224,7 +224,7 @@ impl Shelf {
         let geo = BarGeo::new(d, vw, s, !self.search.is_empty());
         if geo.logo {
             l.texts.push(
-                Text::new("NicoReader", Face::Serif, 24.0 * s, INK).on_baseline((24.0 * s).round(), cy + 8.0 * s),
+                Text::new("NicoReader", Face::Serif, 24.0 * s, INK).on_baseline((LOGO_X * s).round(), cy + 8.0 * s),
             );
         }
         self.draw_filters(&mut l, d, &geo, h, s);
@@ -337,6 +337,7 @@ impl Shelf {
             Hit::Browse if self.browsing() => t("Torna alle serie", "Back to the series").to_owned(),
             Hit::Browse => t("Per cartelle, come su disco", "By folder, as on disk").to_owned(),
             Hit::Sort => format!("{}: {}", t("Ordine", "Order"), sort_label(self.sort).to_lowercase()),
+            Hit::Home => "Home".to_owned(),
             _ => t("Torna alla lettura   \u{00b7}   Esc", "Back to reading   \u{00b7}   Esc").to_owned(),
         }
     }
@@ -409,7 +410,13 @@ pub(super) struct BarGeo {
     /// Solo se qualche volume fa parte di un gruppo.
     pub(super) groups_x: Option<f32>,
     pub(super) return_x: Option<f32>,
+    /// La casa, a sinistra: sempre.
+    pub(super) home_x: f32,
 }
+
+/// Dove comincia il nome, dopo la casa; dove comincia il resto senza il nome.
+const LOGO_X: f32 = 60.0;
+const AFTER_HOME: f32 = 60.0;
 
 /// Come stringere la barra quando la finestra si stringe, un passo dopo
 /// l'altro: prima filtri e ricerca piu' stretti, poi via il nome, poi via i
@@ -458,6 +465,7 @@ impl BarGeo {
             sort_x,
             groups_x,
             return_x,
+            home_x: (14.0 * s).round(),
         };
         geo.place_middle(vw, r - 16.0 * s, s, searching);
         geo
@@ -476,7 +484,7 @@ impl BarGeo {
         } else {
             // quanto resta ai filtri, da dove cominciano
             let room = |q: &Squeeze| {
-                let left = if q.logo { 150.0 * s } else { 24.0 * s };
+                let left = if q.logo { (LOGO_X + 126.0) * s } else { AFTER_HOME * s };
                 let search = if q.search_icon { icon_w } else { search_min };
                 (left, right - search - gap - left)
             };
@@ -490,13 +498,13 @@ impl BarGeo {
         self.tabs = if self.tab_w > 0.0 { (0..4).map(|k| x0 + k as f32 * self.tab_w).collect() } else { Vec::new() };
         if self.search_icon && searching {
             // mentre si cerca, il testo prende il posto dei filtri
-            let left = if self.tab_w > 0.0 { x0 } else { 24.0 * s };
+            let left = if self.tab_w > 0.0 { x0 } else { AFTER_HOME * s };
             (self.tabs, self.search_icon, self.search_x, self.search_w) =
                 (Vec::new(), false, left, (right - left).max(0.0));
             return;
         }
         // senza filtri (una finestra strettissima) la ricerca comincia dal margine
-        let tabs_end = if self.tabs.is_empty() { 24.0 * s - gap } else { x0 + self.tab_w * 4.0 };
+        let tabs_end = if self.tabs.is_empty() { AFTER_HOME * s - gap } else { x0 + self.tab_w * 4.0 };
         let room = (right - (tabs_end + gap)).max(0.0);
         self.search_w =
             if self.search_icon { if room >= icon_w { icon_w } else { 0.0 } } else { (250.0 * s).round().min(room) };
@@ -506,6 +514,7 @@ impl BarGeo {
     /// I tasti che ci sono, con la loro icona e dove stanno.
     pub(super) fn buttons(&self) -> impl Iterator<Item = (Hit, Icon, f32)> + use<> {
         [
+            (Hit::Home, Icon::Home, Some(self.home_x)),
             (Hit::Groups, Icon::Shelf, self.groups_x),
             (Hit::Browse, Icon::Tree, self.browse_x),
             (Hit::Sort, Icon::Sort, self.sort_x),

@@ -5,10 +5,11 @@ use super::*;
 use std::collections::BTreeSet;
 
 impl App {
-    /// La libreria e' a schermo: aperta sopra un volume, o nessun volume e
-    /// delle cartelle da mostrare.
+    /// La libreria e' a schermo: la si e' aperta (dalla Home o sopra un
+    /// volume) e ha qualcosa da mostrare. Senza volume e senza libreria
+    /// aperta c'e' la Home.
     pub(super) fn shelf_shown(&self) -> bool {
-        self.library_open || (self.book.is_none() && self.has_library())
+        self.library_open && self.has_library()
     }
 
     /// La libreria ha qualcosa da mostrare: delle cartelle o dei server.
@@ -239,7 +240,7 @@ impl App {
                 self.settings.servers.push(server);
                 remote::set_servers(&self.settings.servers);
                 self.save_settings();
-                self.library_open = self.book.is_some();
+                self.library_open = true;
                 self.rescan();
                 let note = format!("{}: {}", t("Server aggiunto", "Server added"), fumetto_core::lingua::volumes(n));
                 self.ui.toast(note, Instant::now());

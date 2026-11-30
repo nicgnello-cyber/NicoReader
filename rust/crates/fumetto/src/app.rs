@@ -358,9 +358,6 @@ pub struct App {
     dialog: bool,
     /// Avvisi da mostrare, uno alla volta, appena la finestra e' visibile.
     notices: VecDeque<String>,
-    /// All'avvio, niente da leggere: appena si vede la finestra, si chiede
-    /// cosa aprire.
-    pub ask_open: bool,
     /// Il volume da riprendere a finestra aperta, se intanto non se ne e'
     /// chiesto un altro (macOS: dal Finder).
     pub resume_later: Option<PathBuf>,
@@ -522,7 +519,6 @@ impl App {
             title: String::new(),
             dialog: false,
             notices: VecDeque::new(),
-            ask_open: false,
             resume_later: None,
             update_offer: None,
             updating: false,

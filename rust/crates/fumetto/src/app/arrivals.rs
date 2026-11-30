@@ -16,6 +16,10 @@ impl App {
             self.settings.library.push(path);
             self.save_settings();
         }
+        // aggiunta una cartella, la si vede
+        self.library_open = true;
+        self.ui.reset();
+        self.refresh_shelf();
         self.rescan();
         self.changed();
     }

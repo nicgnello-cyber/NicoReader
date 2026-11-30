@@ -3,8 +3,8 @@
 //! La galleria nera: esiste solo la tavola, resa in luce lineare.
 //!
 //!   fumetto <volume>            apre un archivio (CBZ, CBR, CB7, CBT), un PDF, un EPUB, una cartella o un'immagine
-//!   fumetto                     la libreria, o gli ultimi letti (riapre l'ultimo se
-//!                               lo si e' chiesto nelle impostazioni)
+//!   fumetto                     la Home (riapre l'ultimo letto se lo si e' chiesto
+//!                               nelle impostazioni)
 //!   fumetto <volume> --prova    legge da solo per mezzo minuto e stampa le misure
 //!
 //! Tasti: frecce, spazio, pagina su/giu' o clic ai lati per sfogliare; Inizio e
@@ -83,12 +83,9 @@ fn main() {
     let crashed = crash::last_crash(&data_dir()).filter(|_| !prova);
     let (settings, settings_path) = settings(prova, own_dir, crashed.is_some());
     // l'ultimo letto si riapre solo se lo si e' chiesto nelle impostazioni:
-    // di serie si comincia dalla libreria, o dagli ultimi letti
+    // di serie si comincia dalla Home
     let reopen = settings.resume_last && !prova && crashed.is_none();
     let volume = asked.clone().or_else(|| if reopen { resume(&progress) } else { None });
-    // la prima volta la galleria e' vuota: si chiede subito cosa aprire.
-    // Dopo, la galleria mostra gli ultimi letti e si sceglie da li'
-    let first_time = progress.recent().is_empty();
     let script = prova.then(script::Script::new);
     let mut app =
         app::App::new(event_loop.create_proxy(), progress, settings, settings_path, cache_dir(), started, script);
@@ -109,10 +106,11 @@ fn main() {
             _ => volume,
         }
     };
+    // senza volume si parte dalla Home: da li' si apre, si va in libreria, si aggiunge
     match volume {
         Some(path) if asked.is_none() => app.resume(&path),
         Some(path) => app.open(&path),
-        None => app.ask_open = !prova && first_time,
+        None => {}
     }
     if let Err(e) = event_loop.run_app(&mut app) {
         eprintln!("{e}");

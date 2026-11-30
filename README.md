@@ -70,13 +70,19 @@ The code also builds for Linux ARM64, but there are no packages for it yet.
 
 ## Using it
 
-Open a volume from the menu (right click), with Ctrl+O (Cmd+O on a Mac), from
-the library, or by double-clicking the file. Started without a volume, it
-opens on the library (or the last ones you read); to reopen the last one
-read, turn on "Reopen the last volume at launch" in the settings. Ctrl+, opens the settings (keys included). **Esc** (or
-the mouse's back button) goes back: from reading to the library, from a
-series to the library; it never closes the app, which closes with **Ctrl+Q**
-(Cmd+Q on a Mac). On Windows the
+NicoReader always starts from the **Home** page: buttons for the library,
+the tags, opening a file or a folder, adding a folder or a server to the
+library, the settings; and below, "Keep reading" with the volumes you read
+last. The little house at the top left (in the reader and in the library)
+takes you back Home, and so does closing a volume or Esc from the library.
+To reopen the last volume at launch instead, turn on "Reopen the last
+volume at launch" in the settings.
+
+Open a volume from Home, with Ctrl+O (Cmd+O on a Mac), from the library, or
+by double-clicking the file. Ctrl+, opens the settings (keys included).
+**Esc** (or the mouse's back button) goes back: from reading to the library,
+from a series to the library, from the library to Home; it never closes the
+app, which closes with **Ctrl+Q** (Cmd+Q on a Mac). On Windows the
 volumes you read last are also in the jump list: right click the NicoReader
 icon on the taskbar.
 

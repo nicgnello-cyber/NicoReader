@@ -5,8 +5,8 @@ use super::*;
 
 impl App {
     /// macOS: apre il primo dei volumi arrivati dal Finder (la finestra e'
-    /// una), al posto di quello da riprendere e della richiesta di cosa
-    /// aprire. Arrivati prima della finestra, li prende `resumed`.
+    /// una), al posto di quello da riprendere. Arrivati prima della
+    /// finestra, li prende `resumed`.
     #[cfg(target_os = "macos")]
     pub(super) fn open_from_finder(&mut self) {
         if self.window.is_none() {
@@ -14,7 +14,6 @@ impl App {
         }
         let Some(path) = crate::finder::take().into_iter().next() else { return };
         self.resume_later = None;
-        self.ask_open = false;
         self.open(&path);
     }
 
@@ -341,8 +340,8 @@ impl App {
         self.notices.push_back(text);
     }
 
-    /// Mostra cio' che aspetta, prima gli avvisi e poi la richiesta di cosa
-    /// aprire: solo a finestra visibile, e un dialogo alla volta.
+    /// Mostra cio' che aspetta, prima gli avvisi e poi la proposta di una
+    /// versione nuova: solo a finestra visibile, e un dialogo alla volta.
     pub(super) fn show_pending(&mut self) {
         if !self.visible() {
             return;
@@ -364,8 +363,6 @@ impl App {
         if let Some(text) = self.notices.pop_front() {
             dialog::error(window, text, self.proxy.clone());
             self.dialog = true;
-        } else if std::mem::take(&mut self.ask_open) {
-            self.ask(false);
         } else if let Some(release) = self.update_offer.take() {
             self.offer_update(release);
         }

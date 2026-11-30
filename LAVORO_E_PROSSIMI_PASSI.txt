@@ -1062,6 +1062,15 @@ Il capitolo 7 ne tiene la memoria e i numeri.
        tag. La tendina dei suggerimenti c'e' in ogni vista (anche fra i tag)
        e dalla prima lettera, con serie, tag e volumi (suggest.rs: Target);
        un volume suggerito si apre (open_suggestion da' il comando).
+     - La Home: si parte sempre da li' (ui/welcome.rs, che era la galleria
+       vuota). Tasti sempre nello stesso posto (Libreria, Tag, Apri file,
+       Apri cartella, Aggiungi cartella, Aggiungi server, Impostazioni) e
+       sotto "Continua a leggere". La libreria si vede solo se la si apre
+       (shelf_shown: library_open e ha qualcosa); Action::Home (la casetta
+       a sinistra nella barra del lettore, al posto di "Apri", e in quella
+       della libreria) chiude volume e libreria; Esc in cima alla libreria
+       porta alla Home. Niente piu' finestra "Apri" al primo avvio
+       (ask_open tolto).
   5. Distribuzione (capitolo 5).
 
   Da decidere tu, quando vuoi:

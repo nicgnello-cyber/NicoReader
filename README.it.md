@@ -67,14 +67,19 @@ pacchetti.
 
 ## Usarlo
 
-Si apre un volume dal menu (tasto destro), con Ctrl+O (Cmd+O sul Mac), dalla
-libreria o con doppio clic sul file. Avviato senza un volume, si apre sulla
-libreria (o sugli ultimi letti); per riaprire l'ultimo letto c'è
-"Riapri l'ultimo volume all'avvio" nelle impostazioni.
-Ctrl+, apre le impostazioni (anche i tasti). **Esc** (o il tasto
-"indietro" del mouse) torna indietro: dalla lettura alla libreria, da una
-serie alla libreria; non chiude mai l'app, che si chiude con **Ctrl+Q**
-(Cmd+Q sul Mac). Su Windows gli ultimi volumi
+NicoReader parte sempre dalla **Home**: i tasti per la libreria, i tag,
+aprire un file o una cartella, aggiungere una cartella o un server alla
+libreria, le impostazioni; e sotto "Continua a leggere", con gli ultimi
+volumi letti. Alla Home si torna dalla casetta in alto a sinistra (nel
+lettore e nella libreria), chiudendo un volume, o con Esc dalla libreria.
+Per riaprire invece l'ultimo letto all'avvio c'è "Riapri l'ultimo volume
+all'avvio" nelle impostazioni.
+
+Si apre un volume dalla Home, con Ctrl+O (Cmd+O sul Mac), dalla libreria o
+con doppio clic sul file. Ctrl+, apre le impostazioni (anche i tasti).
+**Esc** (o il tasto "indietro" del mouse) torna indietro: dalla lettura alla
+libreria, da una serie alla libreria, dalla libreria alla Home; non chiude
+mai l'app, che si chiude con **Ctrl+Q** (Cmd+Q sul Mac). Su Windows gli ultimi volumi
 letti sono anche nella jump list: tasto destro sull'icona di NicoReader nella
 barra delle applicazioni.
 

@@ -49,6 +49,7 @@ impl App {
             // quelli interni li ha gia' fatti l'interfaccia
             Command::Series(_)
             | Command::Pick(_)
+            | Command::OpenTags
             | Command::Group(..)
             | Command::Folder(_)
             | Command::SortMenu(..)

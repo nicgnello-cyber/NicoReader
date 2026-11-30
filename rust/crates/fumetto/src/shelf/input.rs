@@ -93,6 +93,7 @@ impl Shelf {
                 Handled::Yes(None)
             }
             Some(Hit::Return) => Handled::Yes(Some(Command::Act(Action::ToggleLibrary))),
+            Some(Hit::Home) => Handled::Yes(Some(Command::Act(Action::Home))),
             Some(Hit::Back) => {
                 self.back(d);
                 Handled::Yes(None)
@@ -199,7 +200,8 @@ impl Shelf {
                 } else if d.reading {
                     return Handled::Yes(Some(Command::Act(Action::ToggleLibrary)));
                 } else {
-                    return Handled::Yes(None);
+                    // in cima alla libreria, senza un volume: si torna alla Home
+                    return Handled::Yes(Some(Command::Act(Action::Home)));
                 }
             }
             Key::Backspace => {

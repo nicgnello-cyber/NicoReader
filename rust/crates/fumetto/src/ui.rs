@@ -54,7 +54,7 @@ pub(crate) use style::{
 use tags::TagsForm;
 pub use tags::{Reach, TagScope, TagsOf};
 pub use welcome::welcome_covers;
-use welcome::{recent_shown, welcome, welcome_cta_hit, welcome_hit};
+use welcome::{home_button_at, recent_shown, welcome, welcome_hit};
 
 /// Quanto resta la didascalia dopo l'ultimo movimento del mouse.
 const CAPTION_HOLD: Duration = Duration::from_millis(2400);
@@ -196,6 +196,8 @@ pub enum Command {
     /// Interni all'interfaccia: aprire una serie, un gruppo o una cartella,
     /// il menu delle cartelle, il modulo per aggiungere un server.
     Series(String),
+    /// Dalla Home: la libreria, sull'elenco dei tag.
+    OpenTags,
     /// Scegliere questi volumi in libreria, o lasciarli se lo sono gia'.
     Pick(Vec<PathBuf>),
     /// Il modulo per il nome nuovo di un tag.
@@ -312,8 +314,10 @@ pub struct Ui {
     /// di un volume, il nome nuovo di un tag.
     form: Option<Form>,
     pointer: (f32, f32),
-    /// Nella galleria vuota: l'ultimo letto scelto con le frecce.
+    /// Nella Home: l'ultimo letto scelto con le frecce.
     selected: Option<usize>,
+    /// Nella Home: il tasto sotto il mouse.
+    home_hover: Option<usize>,
     /// Il tasto della barra sotto il mouse.
     hover: Option<Hover>,
     /// La libreria: filtri, ricerca, serie aperta, scorrimento.
@@ -531,6 +535,10 @@ impl Ui {
                 self.shelf.toggle_pick(paths);
                 None
             }
+            Command::OpenTags => {
+                self.shelf.show_tags();
+                Some(Command::Act(Action::ToggleLibrary))
+            }
             Command::Group(kind, name) => {
                 self.shelf.enter_group(kind, name);
                 None
@@ -648,7 +656,7 @@ impl Ui {
                 scene.layers.push(goto(ctx, g, m));
             }
         } else {
-            scene.layers.push(welcome(ctx, self.selected, m));
+            scene.layers.push(welcome(ctx, self.selected, self.home_hover, m));
         }
         if let Some(p) = &self.prefs {
             // il foglio scivola dentro da destra

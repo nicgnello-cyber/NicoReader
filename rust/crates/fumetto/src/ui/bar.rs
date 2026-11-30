@@ -8,6 +8,8 @@ pub(crate) enum Icon {
     Search,
     Close,
     Open,
+    /// Una casetta: la Home.
+    Home,
     Gallery,
     Prev,
     Next,
@@ -139,20 +141,20 @@ impl Button {
     }
 }
 
-/// A sinistra: aprire, la libreria, le miniature.
+/// A sinistra: la Home, la libreria, le miniature.
 fn left_buttons(ctx: &Context) -> Vec<Button> {
     let s = ctx.scale;
     let btn = BTN * s;
     [
-        (Icon::Open, Action::Open, t("Apri", "Open"), Bind::Open),
-        (Icon::Gallery, Action::ToggleLibrary, t("Libreria", "Library"), Bind::Library),
-        (Icon::Thumbs, Action::ToggleThumbs, t("Miniature", "Thumbnails"), Bind::Thumbs),
+        (Icon::Home, Action::Home, "Home".to_owned()),
+        (Icon::Gallery, Action::ToggleLibrary, tip(t("Libreria", "Library"), &ctx.keys.label(Bind::Library))),
+        (Icon::Thumbs, Action::ToggleThumbs, tip(t("Miniature", "Thumbnails"), &ctx.keys.label(Bind::Thumbs))),
     ]
     .into_iter()
     .enumerate()
-    .map(|(i, (icon, action, what, bind))| {
+    .map(|(i, (icon, action, tip))| {
         let x = 10.0 * s + i as f32 * (btn + 2.0 * s);
-        Button::icon(icon, x, btn, act(action), false, tip(what, &ctx.keys.label(bind)))
+        Button::icon(icon, x, btn, act(action), false, tip)
     })
     .collect()
 }
@@ -431,6 +433,11 @@ pub(crate) fn draw_icon(l: &mut Layer, icon: Icon, cx: f32, cy: f32, s: f32, col
         Icon::Open => {
             boxes.push((-8.0, -4.0, 16.0, 11.0));
             line(&[(-7.5, -4.0), (-7.5, -7.0), (-2.5, -7.0), (-0.5, -4.0)]);
+        }
+        // un tetto e la casa sotto
+        Icon::Home => {
+            line(&[(-8.0, -0.5), (0.0, -8.0), (8.0, -0.5)]);
+            boxes.push((-5.5, -2.5, 11.0, 9.5));
         }
         Icon::Gallery => {
             boxes.extend([(-7.0, -7.0, 6.0, 6.0), (1.0, -7.0, 6.0, 6.0), (-7.0, 1.0, 6.0, 6.0), (1.0, 1.0, 6.0, 6.0)])
