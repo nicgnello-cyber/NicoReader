@@ -1,0 +1,40 @@
+# Gli scatti dell'interfaccia (rust/scatti.sh): l'app vera disegnata fuori
+# schermo su una libreria di prova, in PNG. Servono a guardare un cambiamento
+# grafico senza aprire l'app, e a confrontare prima e dopo. Finiscono negli
+# "Artifacts" dell'esecuzione, da scaricare.
+#
+# Quando: a mano (Actions -> Scatti -> Run workflow) e per le pull request che
+# toccano il codice. La scheda video e' lavapipe, quella fatta di processore
+# di Mesa: lenta, ma disegna come le altre.
+name: Scatti
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "rust/**"
+      - ".github/workflows/scatti.yml"
+
+jobs:
+  scatti:
+    name: Scatti dell'interfaccia
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - run: sudo apt-get update && sudo apt-get install -y nasm mesa-vulkan-drivers
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          key: scatti
+
+      - run: ./rust/scatti.sh 1600 1000 1
+        env:
+          WGPU_BACKEND: vulkan
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scatti
+          path: rust/scatti/*.png
+          if-no-files-found: error

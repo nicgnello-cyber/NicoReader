@@ -234,18 +234,10 @@ fn bar_shots(s: &mut Shelves) -> Result<(), String> {
     s.shot("libreria-menu-cella", &|ui, ctx| ui.open_menu(100.0 * k, 300.0 * k, ctx))
 }
 
-/// I moduli: un server (dal menu, come lo apre chi legge), un errore, la
-/// password di un PDF, i dati di un volume.
+/// I moduli: un server, un errore, la password di un PDF, i dati di un volume.
 fn form_shots(s: &mut Shelves, root: &Path) -> Result<(), String> {
-    let server_form = |ui: &mut Ui, ctx: &Context| {
-        ui.open_menu(ctx.view.0 * 0.6, ctx.view.1 * 0.8, ctx);
-        for _ in 0..4 {
-            ui.key(Key::Down, ctx);
-        }
-        ui.key(Key::Enter, ctx);
-    };
     s.shot("modulo-server", &|ui, ctx| {
-        server_form(ui, ctx);
+        ui.ask_server();
         type_in(ui, ctx, "casa:25600");
         ui.key(Key::Tab, ctx);
         type_in(ui, ctx, "nico");
@@ -253,7 +245,7 @@ fn form_shots(s: &mut Shelves, root: &Path) -> Result<(), String> {
         type_in(ui, ctx, "segreta");
     })?;
     s.shot("modulo-errore", &|ui, ctx| {
-        server_form(ui, ctx);
+        ui.ask_server();
         ui.key(Key::Enter, ctx);
     })?;
     s.shot("modulo-pdf", &|ui, ctx| {

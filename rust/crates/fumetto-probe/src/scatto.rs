@@ -1,6 +1,6 @@
 //! Scatti dell'interfaccia vera, fuori schermo: le pagine di un volume vero,
 //! preparate come le prepara l'app, e sopra la didascalia, "vai a pagina", il
-//! menu, la galleria vuota. Per guardare il risultato senza aprire finestre
+//! menu, la Home. Per guardare il risultato senza aprire finestre
 //! (e senza disturbare chi sta usando il computer).
 
 use std::collections::HashMap;
@@ -42,7 +42,7 @@ pub fn run(
     let mut studio = Studio::new(book, &renderer, overlay, out, size, scale, neighbours(volume));
     reading_shots(&mut studio)?;
     miniature(&studio.book, &renderer, &mut studio.overlay, out, size, scale, studio.start)?;
-    gallery(&mut studio)
+    home(&mut studio)
 }
 
 /// Cio' che serve agli scatti di lettura: il volume e chi ne prepara le
@@ -377,8 +377,9 @@ fn settings_shots(studio: &mut Studio, now: Instant, unchanged: &dyn Fn(&mut Rea
     })
 }
 
-/// La galleria vuota: nessun volume, gli ultimi letti, uno scelto.
-fn gallery(studio: &mut Studio) -> Result<(), String> {
+/// La Home: nessun volume aperto, gli ultimi letti, il secondo scelto con le
+/// frecce.
+fn home(studio: &mut Studio) -> Result<(), String> {
     let (size, view) = (studio.size, studio.view());
     let ctx = Context {
         view,
@@ -415,11 +416,11 @@ fn gallery(studio: &mut Studio) -> Result<(), String> {
     let overlay = &mut studio.overlay;
     let rgba = studio.renderer.render_to_rgba(size, &placements, |encoder, target| {
         if let Err(e) = overlay.draw(encoder, target, size, &scene) {
-            eprintln!("galleria: {e}");
+            eprintln!("home: {e}");
         }
     });
-    crate::save(&studio.out.join("galleria.png"), &rgba, size.0, size.1)?;
-    println!("galleria.png");
+    crate::save(&studio.out.join("home.png"), &rgba, size.0, size.1)?;
+    println!("home.png");
     Ok(())
 }
 

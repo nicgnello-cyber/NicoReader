@@ -358,6 +358,14 @@ impl Ui {
         self.form = Some(Form::volume(form::VolumeData { path, name, initial, existing, right_to_left }));
     }
 
+    /// Il modulo per aggiungere un server OPDS (indirizzo, nome, password).
+    pub fn ask_server(&mut self) {
+        self.menu = None;
+        self.goto = None;
+        self.prefs = None;
+        self.form = Some(Form::server());
+    }
+
     /// Chiede la password di un PDF protetto, per aprirlo.
     pub fn ask_password(&mut self, path: PathBuf, title: String) {
         self.menu = None;
@@ -564,10 +572,7 @@ impl Ui {
                 None
             }
             Command::AskServer => {
-                self.menu = None;
-                self.goto = None;
-                self.prefs = None;
-                self.form = Some(Form::server());
+                self.ask_server();
                 None
             }
             Command::AskRenameTag(kind, name) => {
