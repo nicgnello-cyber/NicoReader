@@ -69,7 +69,7 @@ impl Shelf {
         l.rects.push(Rect::new(x, y, w, h, ACCENT).radius(h / 2.0).stroke(s.round().max(1.0)));
         let n = self.picked.len();
         let count = if italian() {
-            format!("{n} {} ", if n == 1 { "volume selezionato" } else { "volumi selezionati" })
+            format!("{n} {}", if n == 1 { "volume selezionato" } else { "volumi selezionati" })
         } else {
             format!("{n} volume{} selected", if n == 1 { "" } else { "s" })
         };

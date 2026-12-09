@@ -111,7 +111,8 @@ fn folder_menu(path: &Path) -> Vec<Row> {
 /// ha ne' l'una ne' l'altro), la copia da leggere senza rete.
 fn volume_menu(d: &ShelfData, i: usize) -> Vec<Row> {
     let path = &d.entries[i].path;
-    let mut rows = vec![Row::plain(t("Leggi", "Read"), Command::Open(path.clone())), Row::Sep];
+    // come le altre celle, il menu dice di cosa e'
+    let mut rows = vec![Row::Head("Volume"), Row::plain(t("Leggi", "Read"), Command::Open(path.clone())), Row::Sep];
     if d.status[i] != Status::Done {
         rows.push(Row::plain(t("Segna come letto", "Mark as read"), Command::MarkRead(path.clone(), true)));
     }

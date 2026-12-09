@@ -27,6 +27,13 @@ impl Shelf {
                 return Some(Hit::Back);
             }
         }
+        if lay.placed.is_empty() {
+            return self
+                .empty_buttons(d, &g)
+                .iter()
+                .position(|([bx, by, bw, bh], ..)| x >= *bx && x < bx + bw && y >= *by && y < by + bh)
+                .map(Hit::Empty);
+        }
         lay.placed
             .iter()
             .position(|p| x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + g.row_h - 12.0 * s)
@@ -91,6 +98,10 @@ impl Shelf {
                     self.reset_view();
                 }
                 Handled::Yes(None)
+            }
+            Some(Hit::Empty(k)) => {
+                let g = Geo::new(view, s);
+                Handled::Yes(self.empty_buttons(d, &g).into_iter().nth(k).map(|(.., cmd)| cmd))
             }
             Some(Hit::Return) => Handled::Yes(Some(Command::Act(Action::ToggleLibrary))),
             Some(Hit::Home) => Handled::Yes(Some(Command::Act(Action::Home))),
@@ -183,6 +194,10 @@ impl Shelf {
             Key::End => {
                 (self.scroll, self.selected) = (self.max_scroll(d, &g), n.checked_sub(1));
                 self.glide.stop();
+            }
+            // la libreria vuota: Invio fa il primo dei suoi tasti (aggiungere una cartella)
+            Key::Enter if lay.placed.is_empty() => {
+                return Handled::Yes(self.empty_buttons(d, &g).into_iter().next().map(|(.., cmd)| cmd));
             }
             Key::Enter => {
                 let tile = self.selected.and_then(|k| lay.placed.into_iter().nth(k)).map(|p| p.tile);

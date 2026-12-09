@@ -24,7 +24,7 @@ impl Shelf {
         }
         // mentre il server cerca, lo dice gia' il titolo della sua sezione
         if lay.placed.is_empty() && !(d.searching && !self.search.is_empty()) {
-            self.draw_empty(&mut l, d, &g);
+            self.draw_empty(&mut l, d, &g, m);
         }
         let mut layers = vec![l, self.bar(d, &g, m)];
         layers.extend(self.pick_bar(&g, m));
@@ -48,11 +48,14 @@ impl Shelf {
             // da dove si torna: un tasto, non solo una scritta (anche Esc, Backspace, il tasto indietro del mouse)
             let (to, here) = self.back_and_here(d);
             let on = self.hover == Some(Hit::Back);
+            // prima si taglia la scritta, poi il tasto le sta attorno: misurare
+            // e arrotondare il tasto prima la tagliava anche quando ci stava
             let label = caps(&format!("\u{2039}   {to}"), size::LABEL * s, if on { INK } else { MUTED });
-            let (w, h) = ((m.width(&label) + 28.0 * s).min(BACK_W * s).round(), (28.0 * s).round());
+            let label = fit(m, label, (BACK_W - 28.0) * s);
+            let (w, h) = ((m.width(&label) + 28.0 * s).ceil(), (28.0 * s).round());
             let (x, y) = ((g.pad - 14.0 * s).round(), (base - 18.5 * s).round());
             l.rects.push(Rect::new(x, y, w, h, if on { FILL_STRONG } else { FILL_SOFT }).radius(h / 2.0));
-            l.texts.push(fit(m, label, w - 28.0 * s).on_baseline(g.pad, base));
+            l.texts.push(label.on_baseline(g.pad, base));
             here
         };
         l.texts.push(
@@ -80,17 +83,22 @@ impl Shelf {
     fn draw_trail(&self, l: &mut Layer, d: &ShelfData, pad: f32, base: f32, s: f32, m: &mut dyn Measure) -> Vec<Crumb> {
         let mut crumbs = Vec::new();
         let mut x = pad;
+        // fra un pezzo e l'altro il segno; dopo l'ultimo no: sotto c'e' il nome
+        // della cartella in cui si e'
+        let sep = caps("   \u{203a}   ", size::LABEL * s, MUTED);
+        let sep_w = m.width(&sep);
         for (k, (name, to)) in self.trail(d).into_iter().enumerate() {
+            if k > 0 {
+                l.texts.push(sep.clone().on_baseline(x, base));
+                x += sep_w;
+            }
             let label = if k == 0 { format!("\u{2039}   {name}") } else { name };
             let color = if self.hover == Some(Hit::Crumb(k)) { INK } else { MUTED };
             let text = caps(&label, size::LABEL * s, color);
             let w = m.width(&text);
             l.texts.push(text.on_baseline(x, base));
             crumbs.push(Crumb { x0: x - 6.0 * s, x1: x + w + 6.0 * s, to });
-            let sep = caps("   \u{203a}   ", size::LABEL * s, MUTED);
-            let sep_w = m.width(&sep);
-            l.texts.push(sep.on_baseline(x + w, base));
-            x += w + sep_w;
+            x += w;
         }
         crumbs
     }
@@ -179,26 +187,107 @@ impl Shelf {
         }
     }
 
-    /// Niente da mostrare: perche'.
-    fn draw_empty(&self, l: &mut Layer, d: &ShelfData, g: &Geo) {
-        let text = if d.scanning {
-            t("Cerco i fumetti\u{2026}", "Looking for comics\u{2026}")
-        } else if !self.search.is_empty() || self.filter != Filter::All {
-            t("Nessun risultato", "Nothing found")
-        } else if self.groups {
-            t("Nessun tag: aggiungine dal lettore", "No tags yet: add some while reading")
-        } else {
-            t("Nessun fumetto in queste cartelle", "No comics in these folders")
-        };
+    /// Niente da mostrare: perche', in una riga sotto cosa vuol dire, e se la
+    /// libreria e' vuota i tasti per riempirla.
+    fn draw_empty(&self, l: &mut Layer, d: &ShelfData, g: &Geo, m: &mut dyn Measure) {
+        let s = g.s;
+        let empty = self.empty(d);
+        let base = empty_base(g);
         l.texts.push(
-            Text::new(text, Face::Serif, size::HEAD * g.s, MUTED)
+            Text::new(empty.title, Face::Serif, size::HEAD * s, INK)
                 .boxed(g.view.0, Align::Center)
-                .on_baseline(0.0, g.top + (g.view.1 - g.top) * 0.42),
+                .on_baseline(0.0, base),
         );
+        if let Some(note) = empty.note {
+            let wide = (560.0 * s).min(g.view.0 - 2.0 * g.pad);
+            l.texts.push(
+                Text::new(note, Face::Sans, size::BODY * s, MUTED)
+                    .boxed(wide, Align::Center)
+                    .on_baseline((g.view.0 - wide) / 2.0, base + 34.0 * s),
+            );
+        }
+        for (k, (frame, label, _)) in self.empty_buttons(d, g).into_iter().enumerate() {
+            ui::button(l, m, label, frame, self.hover == Some(Hit::Empty(k)), s);
+        }
+    }
+
+    /// Cosa dice la libreria quando non ha niente da mostrare.
+    pub(super) fn empty(&self, d: &ShelfData) -> Empty {
+        let says = |title: &str, note: Option<String>| Empty { title: title.to_owned(), note, actions: Vec::new() };
+        let query = self.search.trim();
+        if d.scanning {
+            return says(t("Cerco i fumetti\u{2026}", "Looking for comics\u{2026}"), None);
+        }
+        if !query.is_empty() {
+            let note = match self.filter {
+                Filter::All if italian() => {
+                    format!("Nessun titolo, serie, autore o tag contiene \u{201c}{query}\u{201d}")
+                }
+                Filter::All => format!("No title, series, author or tag matches \u{201c}{query}\u{201d}"),
+                f if italian() => format!("Cercando solo fra \u{201c}{}\u{201d}", f.label()),
+                f => format!("Searching only in \u{201c}{}\u{201d}", f.label()),
+            };
+            return says(t("Nessun risultato", "Nothing found"), Some(note));
+        }
+        match self.filter {
+            Filter::Reading => return says(t("Niente in lettura", "Nothing in progress"), None),
+            Filter::New => return says(t("Niente da leggere", "Nothing left to read"), None),
+            Filter::Done => return says(t("Niente di letto, per ora", "Nothing read yet"), None),
+            Filter::All => {}
+        }
+        if self.groups {
+            let note = t(
+                "Si aggiungono dal lettore, o scegliendo dei volumi con Ctrl+clic",
+                "Add them while reading, or pick volumes with Ctrl+click",
+            );
+            return says(t("Nessun tag, per ora", "No tags yet"), Some(note.to_owned()));
+        }
+        let (title, note) = if d.roots.is_empty() {
+            (
+                t("La libreria \u{e8} vuota", "Your library is empty"),
+                t(
+                    "Aggiungi la cartella dei tuoi fumetti (anche con sottocartelle), o un server OPDS",
+                    "Add the folder with your comics (subfolders too), or an OPDS server",
+                ),
+            )
+        } else {
+            (
+                t("Nessun fumetto in queste cartelle", "No comics in these folders"),
+                t("Aggiungi un\u{2019}altra cartella, o un server OPDS", "Add another folder, or an OPDS server"),
+            )
+        };
+        Empty {
+            title: title.to_owned(),
+            note: Some(note.to_owned()),
+            actions: vec![
+                (t("Aggiungi una cartella\u{2026}", "Add a folder\u{2026}"), Command::Act(Action::AddLibraryFolder)),
+                (t("Aggiungi un server\u{2026}", "Add a server\u{2026}"), Command::AskServer),
+            ],
+        }
+    }
+
+    /// I tasti sotto "la libreria e' vuota", in pixel, con la scritta e il
+    /// comando; nessuno se c'e' qualcosa da mostrare.
+    pub(super) fn empty_buttons(&self, d: &ShelfData, g: &Geo) -> Vec<([f32; 4], &'static str, Command)> {
+        if !self.layout(d, g).placed.is_empty() {
+            return Vec::new();
+        }
+        let actions = self.empty(d).actions;
+        let s = g.s;
+        let (bw, bh, gap) = ((ui::BUTTON.0 * s).round(), (ui::BUTTON.1 * s).round(), (ui::BUTTON.2 * s).round());
+        let n = actions.len() as f32;
+        let x0 = ((g.view.0 - (n * bw + (n - 1.0) * gap)) / 2.0).round();
+        let y = (empty_base(g) + 72.0 * s).round();
+        actions
+            .into_iter()
+            .enumerate()
+            .map(|(k, (label, cmd))| ([x0 + k as f32 * (bw + gap), y, bw, bh], label, cmd))
+            .collect()
     }
 
     /// Il titolo di un volume nella sua cella: fuori dalla sua serie, se il
-    /// titolo non la dice ("Volume 1" dalla scheda), la serie davanti. Per
+    /// titolo non la dice ("Volume 1" dalla scheda), la serie davanti; dentro,
+    /// senza la serie se il titolo comincia con lei ("Vol. 3"). Per
     /// cartelle, senza le cartelle dei capitoli ("Vol 1 · Ch 2" dentro Vol 1
     /// e' "Ch 2"): si vedono gia' nel percorso.
     fn volume_title(&self, e: &Entry) -> String {
@@ -207,7 +296,11 @@ impl Shelf {
             return if e.title.ends_with(&format!(" \u{00b7} {own}")) { own } else { e.title.clone() };
         }
         match &e.series {
-            Some(series) if self.series.is_none() && !e.title.to_lowercase().contains(&series.to_lowercase()) => {
+            // dentro la serie il suo nome sta gia' in alto: "Vol. 3", non "Saga v03"
+            Some(series) if self.series.is_some() => {
+                fumetto_core::comicinfo::in_series(&e.title, series).unwrap_or_else(|| e.title.clone())
+            }
+            Some(series) if !e.title.to_lowercase().contains(&series.to_lowercase()) => {
                 format!("{series}: {}", e.title)
             }
             _ => e.title.clone(),
@@ -275,7 +368,7 @@ impl Shelf {
                 fit(
                     m,
                     Text::new(
-                        t("Cerca titoli, serie, autori e tag", "Search titles, series, authors and tags"),
+                        t("Cerca titoli, autori, tag", "Search titles, authors, tags"),
                         Face::Sans,
                         size::BODY * s,
                         MUTED,
@@ -377,9 +470,28 @@ fn draw_progress(l: &mut Layer, status: Status, x: f32, y: f32, w: f32, s: f32) 
     }
 }
 
-/// "12 volumi · 3 letti".
+/// Cosa dice la libreria quando non ha niente da mostrare: il titolo, una
+/// riga sotto, i tasti per rimediare (con il loro comando).
+pub(super) struct Empty {
+    pub(super) title: String,
+    pub(super) note: Option<String>,
+    pub(super) actions: Vec<(&'static str, Command)>,
+}
+
+/// La linea del titolo della libreria vuota, poco sopra il centro.
+fn empty_base(g: &Geo) -> f32 {
+    (g.top + (g.view.1 - g.top) * 0.4).round()
+}
+
+/// "12 volumi · 3 letti"; "12 volumi" se nessuno e' letto, "12 volumi · tutti
+/// letti" se lo sono tutti (uno solo, letto: "1 volume · letto").
 fn volumes_read(n: usize, done: usize) -> String {
-    format!("{} \u{00b7} {done} {}", volumes(n), t("letti", "read"))
+    match done {
+        0 => volumes(n),
+        _ if done >= n && n == 1 => format!("{} \u{00b7} {}", volumes(n), t("letto", "read")),
+        _ if done >= n => format!("{} \u{00b7} {}", volumes(n), t("tutti letti", "all read")),
+        _ => format!("{} \u{00b7} {done} {}", volumes(n), t("letti", "read")),
+    }
 }
 
 fn meta_of(s: Status) -> String {
@@ -515,7 +627,7 @@ impl BarGeo {
     pub(super) fn buttons(&self) -> impl Iterator<Item = (Hit, Icon, f32)> + use<> {
         [
             (Hit::Home, Icon::Home, Some(self.home_x)),
-            (Hit::Groups, Icon::Shelf, self.groups_x),
+            (Hit::Groups, Icon::Tag, self.groups_x),
             (Hit::Browse, Icon::Tree, self.browse_x),
             (Hit::Sort, Icon::Sort, self.sort_x),
             (Hit::Folders, Icon::Open, self.folders_x),

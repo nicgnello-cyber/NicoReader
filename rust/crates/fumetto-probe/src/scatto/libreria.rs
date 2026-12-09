@@ -33,6 +33,14 @@ pub fn libreria(
             ui.shelf.enter_series(series);
             ui.shelf.filter = Filter::Reading;
         }
+    })?;
+    // come la vede chi la apre la prima volta: nessuna cartella, nessun volume
+    s.lib = Library { entries: Vec::new(), status: Vec::new(), read_at: Vec::new(), roots: Vec::new() };
+    s.shot("libreria-vuota", &|_, _| {})?;
+    s.shot("libreria-vuota-sopra-un-tasto", &|ui, ctx| {
+        let (vw, vh, top) = (ctx.view.0, ctx.view.1, fumetto::ui::hud_height(ctx.scale));
+        // il primo tasto: a sinistra del centro, sotto il titolo
+        ui.motion(vw / 2.0 - 90.0 * ctx.scale, top + (vh - top) * 0.4 + 95.0 * ctx.scale, ctx, Instant::now());
     })
 }
 

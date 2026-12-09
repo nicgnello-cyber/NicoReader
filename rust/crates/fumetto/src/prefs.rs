@@ -6,6 +6,9 @@
 //! dell'interfaccia, qui si decide cosa sta dove e cosa fanno tasti e clic;
 //! le scelte escono come [`Pref`] e le applica (e salva) l'app.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use fumetto_core::Settings;
 use fumetto_core::lingua::{italian, t};
 use fumetto_render::{Align, Face, Layer, Measure, Rect, Text};
@@ -13,8 +16,8 @@ use fumetto_render::{Align, Face, Layer, Measure, Rect, Text};
 use crate::keys::{Bind, Combo, Keymap};
 use crate::reader::Action;
 use crate::ui::{
-    ACCENT, Command, FILL_HOVER, HAIR, Handled, INK, INK_F, Icon, Key, MUTED, MUTED_F, SURFACE, SURFACE_SOLID, TICK,
-    alpha, caps, draw_icon, fit, radius, rgb, size,
+    ACCENT, Command, FILL_HOVER, FILL_SOFT, FILL_STRONG, HAIR, Handled, INK, INK_F, Icon, Key, MUTED, MUTED_F, SURFACE,
+    SURFACE_SOLID, TICK, alpha, caps, draw_icon, fade, fit, radius, rgb, size,
 };
 
 mod draw;
@@ -165,13 +168,14 @@ enum Row {
 }
 
 impl Row {
-    fn height(&self) -> f32 {
+    /// L'altezza in punti; di una nota, con le sue `lines` righe.
+    fn height(&self, lines: usize) -> f32 {
         match self {
             Row::Head(_) => 44.0,
             Row::Slider { .. } => 66.0,
             Row::Toggle { .. } | Row::Stepper { .. } | Row::Button { .. } => 46.0,
             Row::Key { .. } => 38.0,
-            Row::Note(_) => 56.0,
+            Row::Note(_) => 40.0 + NOTE_LINE * lines.saturating_sub(1) as f32,
         }
     }
 
@@ -192,6 +196,8 @@ enum Hit {
 }
 
 const WIDTH: f32 = 440.0;
+/// Da una riga all'altra di una nota, in punti.
+const NOTE_LINE: f32 = 16.0;
 /// Dove cominciano le righe, sotto titolo e sezioni.
 const HEADER: f32 = 124.0;
 
@@ -237,6 +243,9 @@ pub struct Prefs {
     capture: Option<Bind>,
     /// La regolazione che si sta trascinando.
     drag: Option<Slider>,
+    /// Quante righe prende ogni nota, misurate disegnando: le note di una
+    /// riga non lasciano il vuoto di due. Finche' non si e' disegnato, due.
+    note_lines: RefCell<HashMap<&'static str, usize>>,
 }
 
 impl Prefs {
@@ -266,19 +275,28 @@ impl Prefs {
     }
 
     /// La cima di ogni riga, in pixel della finestra (gia' scorse).
+    /// L'altezza di una riga, in punti (di una nota, con le righe misurate).
+    fn row_h(&self, row: &Row) -> f32 {
+        let lines = match row {
+            Row::Note(text) => self.note_lines.borrow().get(text).copied().unwrap_or(2),
+            _ => 1,
+        };
+        row.height(lines)
+    }
+
     fn tops(&self, rows: &[Row], g: &Geo) -> Vec<f32> {
         let mut at = HEADER * g.s - self.scroll;
         rows.iter()
             .map(|r| {
                 let top = at;
-                at += r.height() * g.s;
+                at += self.row_h(r) * g.s;
                 top
             })
             .collect()
     }
 
     fn max_scroll(&self, rows: &[Row], g: &Geo) -> f32 {
-        let content: f32 = rows.iter().map(Row::height).sum::<f32>() * g.s;
+        let content: f32 = rows.iter().map(|r| self.row_h(r)).sum::<f32>() * g.s;
         (content + 40.0 * g.s - (g.view.1 - HEADER * g.s)).max(0.0)
     }
 
@@ -299,7 +317,7 @@ impl Prefs {
             return tab.map(|i| Hit::Tab(Tab::ALL[i]));
         }
         let tops = self.tops(rows, g);
-        let i = tops.iter().zip(rows).position(|(&top, r)| y >= top && y < top + r.height() * s)?;
+        let i = tops.iter().zip(rows).position(|(&top, r)| y >= top && y < top + self.row_h(r) * s)?;
         if let Row::Stepper { .. } = rows[i] {
             let right = g.x + g.w - g.pad;
             if x >= right - 28.0 * s {
@@ -454,7 +472,7 @@ impl Prefs {
     fn reveal_selected(&mut self, rows: &[Row], g: &Geo) {
         let Some(i) = self.selected else { return };
         let top = self.tops(rows, g)[i];
-        let h = rows[i].height() * g.s;
+        let h = self.row_h(&rows[i]) * g.s;
         let (lo, hi) = (HEADER * g.s, g.view.1 - 16.0 * g.s);
         let delta = if top < lo {
             top - lo

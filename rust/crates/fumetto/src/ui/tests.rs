@@ -236,7 +236,7 @@ fn i_segnalibri_nel_menu() {
     let jumps: Vec<&Command> = rows
         .iter()
         .filter_map(|r| match r {
-            Row::Recent { cmd: cmd @ Command::Act(Action::GoTo(_)), .. } => Some(cmd),
+            Row::Mark { cmd: cmd @ Command::Act(Action::GoTo(_)), .. } => Some(cmd),
             _ => None,
         })
         .collect();

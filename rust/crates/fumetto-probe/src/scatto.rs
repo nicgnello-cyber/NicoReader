@@ -12,6 +12,7 @@ use fumetto::keys::Keymap;
 use fumetto::reader::{Action, Item, Pages, Reader, Zoom};
 use fumetto::thumbs::{Thumbs, ThumbsData};
 use fumetto::ui::{self, BookInfo, Context, Key, Recent, Ui};
+use fumetto_core::lingua::t;
 use fumetto_core::{Book, Fit, Loaded, Loader, Settings, Target, decode_page, to_screen};
 use fumetto_render::{Adjust, GpuImage, OFFSCREEN_FORMAT, Overlay, Pass, Placement, Renderer, wgpu};
 
@@ -248,7 +249,7 @@ fn reading_shots(studio: &mut Studio) -> Result<(), String> {
         // il mouse sopra "doppia pagina": si vede il suo nome
         let x = ctx.view.0 - 350.0 * ctx.scale;
         ui.motion(x, 20.0, ctx, now);
-        ui.toast("Doppia pagina", now);
+        ui.toast(t("Doppia pagina", "Two pages"), now);
     })?;
     let to_width = |r: &mut Reader| {
         r.act(Action::ZoomTo(Zoom::Width), now);
@@ -263,7 +264,7 @@ fn reading_shots(studio: &mut Studio) -> Result<(), String> {
     })?;
     studio.shot("lettura-doppia", Look::bare(), &double, &|ui, _| {
         ui.poke(now);
-        ui.toast("Doppia pagina", now);
+        ui.toast(t("Doppia pagina", "Two pages"), now);
     })?;
     let strip = |r: &mut Reader| {
         r.act(Action::ToggleStrip, now);
@@ -280,7 +281,7 @@ fn reading_shots(studio: &mut Studio) -> Result<(), String> {
     };
     studio.shot("segnalibro", Look::bare(), &mark, &|ui, _| {
         ui.poke(now);
-        ui.toast("Pagina segnata", now);
+        ui.toast(t("Pagina segnata", "Page bookmarked"), now);
     })?;
     studio.shot("tag", Look::bar(), &unchanged, &|ui, ctx| {
         // un volume con qualche tag, una libreria che ne conosce altri, e
@@ -520,7 +521,7 @@ fn neighbours(volume: &Path) -> Vec<Recent> {
         .enumerate()
         .map(|(i, path)| Recent {
             title: fumetto_core::title_of(&path),
-            place: if i % 3 == 2 { "letto".into() } else { format!("{} / {}", 12 + i * 31, 180 + i * 7) },
+            place: if i % 3 == 2 { t("letto", "read").into() } else { format!("{} / {}", 12 + i * 31, 180 + i * 7) },
             path,
         })
         .collect()

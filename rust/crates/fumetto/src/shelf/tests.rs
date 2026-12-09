@@ -828,3 +828,30 @@ fn le_ricerche_salvate_stanno_fra_i_tag() {
     shelf.search = "tipo:manga ".into();
     assert_eq!(shelf.click(&d, view, 1.0, x, y), Handled::Yes(Some(Command::AskSaveSearch("tipo:manga".into()))));
 }
+
+#[test]
+fn la_libreria_vuota_dice_cosa_fare() {
+    let d = data(&[], &[], &[]);
+    let view = (1600.0, 1000.0);
+    let mut shelf = Shelf::default();
+    let g = Geo::new(view, 1.0);
+    let buttons = shelf.empty_buttons(&d, &g);
+    let commands: Vec<&Command> = buttons.iter().map(|(.., cmd)| cmd).collect();
+    assert_eq!(commands, [&Command::Act(Action::AddLibraryFolder), &Command::AskServer]);
+    // i tasti stanno al centro, uno accanto all'altro
+    let ([x0, y, w, h], [x1, ..]) = (buttons[0].0, buttons[1].0);
+    assert!((x0 + (x1 + w) - view.0).abs() <= 1.0, "centrati: {x0} {x1}");
+    let at = (x1 + w / 2.0, y + h / 2.0);
+    assert_eq!(shelf.click(&d, view, 1.0, at.0, at.1), Handled::Yes(Some(Command::AskServer)));
+    assert_eq!(shelf.key(Key::Enter, &d, view, 1.0), Handled::Yes(Some(Command::Act(Action::AddLibraryFolder))));
+    // cercando, o fra i tag, niente tasti: non c'e' niente da aggiungere
+    shelf.search = "zzqx".into();
+    assert!(shelf.empty_buttons(&d, &g).is_empty());
+    assert!(shelf.empty(&d).note.is_some_and(|n| n.contains("\u{201c}zzqx\u{201d}")));
+    shelf.search.clear();
+    shelf.groups = true;
+    assert!(shelf.empty_buttons(&d, &g).is_empty());
+    // con dei volumi, nessuno
+    let (e, st, at) = library();
+    assert!(Shelf::default().empty_buttons(&data(&e, &st, &at), &g).is_empty());
+}

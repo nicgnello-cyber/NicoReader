@@ -10,7 +10,8 @@ pub(crate) enum Icon {
     Open,
     /// Una casetta: la Home.
     Home,
-    Gallery,
+    /// Una griglia: le miniature delle pagine.
+    Grid,
     Prev,
     Next,
     Single,
@@ -22,9 +23,11 @@ pub(crate) enum Icon {
     Plus,
     Full,
     FullExit,
-    Thumbs,
     Bookmark,
+    /// Dei dorsi su una mensola: la libreria.
     Shelf,
+    /// Un cartellino: i tag.
+    Tag,
     /// Le cartelle una dentro l'altra: la vista per cartelle.
     Tree,
     /// Righe sempre piu' corte: l'ordine.
@@ -147,8 +150,8 @@ fn left_buttons(ctx: &Context) -> Vec<Button> {
     let btn = BTN * s;
     [
         (Icon::Home, Action::Home, "Home".to_owned()),
-        (Icon::Gallery, Action::ToggleLibrary, tip(t("Libreria", "Library"), &ctx.keys.label(Bind::Library))),
-        (Icon::Thumbs, Action::ToggleThumbs, tip(t("Miniature", "Thumbnails"), &ctx.keys.label(Bind::Thumbs))),
+        (Icon::Shelf, Action::ToggleLibrary, tip(t("Libreria", "Library"), &ctx.keys.label(Bind::Library))),
+        (Icon::Grid, Action::ToggleThumbs, tip(t("Miniature", "Thumbnails"), &ctx.keys.label(Bind::Thumbs))),
     ]
     .into_iter()
     .enumerate()
@@ -436,7 +439,7 @@ pub(crate) fn draw_icon(l: &mut Layer, icon: Icon, cx: f32, cy: f32, s: f32, col
             line(&[(-8.0, -0.5), (0.0, -8.0), (8.0, -0.5)]);
             boxes.push((-5.5, -2.5, 11.0, 9.5));
         }
-        Icon::Gallery => {
+        Icon::Grid => {
             boxes.extend([(-7.0, -7.0, 6.0, 6.0), (1.0, -7.0, 6.0, 6.0), (-7.0, 1.0, 6.0, 6.0), (1.0, 1.0, 6.0, 6.0)])
         }
         Icon::Prev => line(&[(3.0, -6.0), (-3.0, 0.0), (3.0, 6.0)]),
@@ -469,7 +472,6 @@ pub(crate) fn draw_icon(l: &mut Layer, icon: Icon, cx: f32, cy: f32, s: f32, col
         }
         Icon::Down => line(&[(-3.5, -1.75), (0.0, 1.75), (3.5, -1.75)]),
         // tre pagine in fila, come un provino
-        Icon::Thumbs => boxes.extend([(-8.5, -5.5, 4.5, 11.0), (-2.25, -5.5, 4.5, 11.0), (4.0, -5.5, 4.5, 11.0)]),
         // un nastrino con la coda a V
         Icon::Bookmark => line(&[(-4.5, -7.5), (4.5, -7.5), (4.5, 7.5), (0.0, 3.5), (-4.5, 7.5), (-4.5, -7.5)]),
         // due dorsi dritti e uno appoggiato, su una mensola
@@ -477,6 +479,11 @@ pub(crate) fn draw_icon(l: &mut Layer, icon: Icon, cx: f32, cy: f32, s: f32, col
             boxes.extend([(-8.0, -5.0, 4.0, 11.0), (-3.0, -7.5, 4.0, 13.5)]);
             line(&[(2.0, 6.0), (5.5, -6.0), (8.8, -5.0), (5.6, 6.0)]);
             line(&[(-9.5, 7.75), (9.5, 7.75)]);
+        }
+        // la punta a sinistra, con il buco per il filo
+        Icon::Tag => {
+            line(&[(-8.5, 0.0), (-3.5, -6.0), (8.0, -6.0), (8.0, 6.0), (-3.5, 6.0), (-8.5, 0.0)]);
+            ring = Some((-4.75, -1.25, 2.5));
         }
         Icon::Sort => {
             line(&[(-8.0, -5.5), (8.0, -5.5)]);

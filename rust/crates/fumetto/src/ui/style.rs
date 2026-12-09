@@ -6,7 +6,7 @@
 //! Chi disegna usa questi valori, non numeri suoi: cosi' menu, tendine,
 //! moduli, libreria e Home si somigliano, e cambiarne uno li cambia tutti.
 
-use fumetto_render::{Face, Layer, Measure, Rect, Text};
+use fumetto_render::{Align, Face, Layer, Measure, Rect, Text};
 
 pub(crate) const INK: [u8; 4] = [0xED, 0xE8, 0xDF, 0xFF];
 pub(crate) const MUTED: [u8; 4] = [0x9D, 0x97, 0x8B, 0xFF];
@@ -108,6 +108,21 @@ pub(crate) fn panel(l: &mut Layer, [x, y, w, h]: [f32; 4], r: f32, s: f32) {
     l.rects.push(Rect::new(x, y + 8.0 * s, w, h, SHADOW).radius(r).blur(20.0 * s));
     l.rects.push(Rect::new(x, y, w, h, OUTLINE).radius(r));
     l.rects.push(Rect::new(x + s, y + s, w - 2.0 * s, h - 2.0 * s, SURFACE).radius((r - s).max(0.0)));
+}
+
+/// Un tasto con la scritta (la Home, la libreria vuota), in punti:
+/// larghezza, altezza, spazio fra due tasti.
+pub(crate) const BUTTON: (f32, f32, f32) = (184.0, 46.0, 12.0);
+
+/// Un tasto con la scritta in (`x`, `y`), largo `w` e alto `h` pixel: velato,
+/// con il filo; sotto il mouse o scelto con le frecce (`on`), piu' chiaro.
+/// Tutti uguali: il rosso lacca resta per cio' che e' scelto.
+pub(crate) fn button(l: &mut Layer, m: &mut dyn Measure, label: &str, [x, y, w, h]: [f32; 4], on: bool, s: f32) {
+    l.rects.push(Rect::new(x, y, w, h, if on { FILL_STRONG } else { FILL_SOFT }).radius(radius::MEDIUM * s));
+    l.rects.push(Rect::new(x, y, w, h, HAIR).radius(radius::MEDIUM * s).stroke(s.round().max(1.0)));
+    let color = if on { INK } else { fade(INK, 0.85) };
+    let text = Text::new(label, Face::Sans, size::LEAD * s, color).weight(500);
+    l.texts.push(fit(m, text, w - 20.0 * s).boxed(w, Align::Center).on_baseline(x, y + h / 2.0 + 5.0 * s));
 }
 
 /// Maiuscolo spaziato, per le etichette.

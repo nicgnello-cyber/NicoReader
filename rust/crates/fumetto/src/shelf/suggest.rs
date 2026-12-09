@@ -207,6 +207,9 @@ impl Shelf {
 fn drop_geo(d: &ShelfData, shelf: &Shelf, view: (f32, f32), s: f32) -> DropGeo {
     let bar = BarGeo::new(d, view.0, s, !shelf.search.is_empty());
     let w = (380.0 * s).max(bar.search_w).min(view.0 - 16.0 * s).round();
-    let x = (bar.search_x + bar.search_w - w).clamp(8.0 * s, (view.0 - w - 8.0 * s).max(8.0 * s)).round();
+    // i suggerimenti cominciano dove comincia cio' che si scrive (26 punti
+    // dentro il campo, 14 dentro la tendina); se a destra non c'e' posto, si
+    // spostano a sinistra
+    let x = (bar.search_x + 12.0 * s).clamp(8.0 * s, (view.0 - w - 8.0 * s).max(8.0 * s)).round();
     DropGeo { x, y: (ui::hud_height(s) + 6.0 * s).round(), w, row: (36.0 * s).round(), head: (30.0 * s).round() }
 }

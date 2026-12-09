@@ -51,8 +51,8 @@ use menu::{Menu, main_rows};
 use motion::{Motion, Part, appear, veil};
 use panels::{caption, goto, lens_ring, ruler, to_u8, toast_only};
 pub(crate) use style::{
-    ACCENT, ACCENT_TEXT, BLACK, FILL_HOVER, FILL_SOFT, FILL_STRONG, HAIR, INK, INK_F, MUTED, MUTED_F, OUTLINE, PLATE,
-    SURFACE, SURFACE_SOLID, TICK, alpha, caps, fade, fit, panel, radius, rgb, size,
+    ACCENT, ACCENT_TEXT, BLACK, BUTTON, FILL_HOVER, FILL_SOFT, FILL_STRONG, HAIR, INK, INK_F, MUTED, MUTED_F, OUTLINE,
+    PLATE, SURFACE, SURFACE_SOLID, TICK, alpha, button, caps, fade, fit, panel, radius, rgb, size,
 };
 use tags::TagsForm;
 pub use tags::{Reach, TagScope, TagsOf};

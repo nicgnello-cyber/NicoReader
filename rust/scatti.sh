@@ -12,8 +12,11 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-prova=$(mktemp -d)
-trap 'rm -rf "$prova"' EXIT
+# la cartella della libreria si vede nel percorso della vista per cartelle:
+# un nome vero, non quello a caso della cartella temporanea
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+prova="$tmp/Fumetti"
 rm -rf scatti
 cargo run -q -p fumetto-strumenti -- libreria-di-prova "$prova"
 cargo run -q -p fumetto-probe -- scatto "$prova/Nebbia sul Porto/Nebbia sul Porto v02.cbz" scatti "$@"

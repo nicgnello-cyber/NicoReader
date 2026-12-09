@@ -81,6 +81,37 @@ fn numeri_e_titoli() {
     );
     assert_eq!(info(Some("Saga"), None, None, Some("Uno")).display_title().as_deref(), Some("Saga: Uno"));
     assert_eq!(info(None, None, None, None).display_title(), None);
+    // un titolo che comincia con la serie non la ripete
+    let shown = |series, number, title| info(Some(series), number, None, Some(title)).display_title();
+    assert_eq!(shown("Nebbia sul Porto", Some("1"), "Nebbia sul Porto v01").as_deref(), Some("Nebbia sul Porto v01"));
+    assert_eq!(shown("Saga", Some("3"), "saga #3").as_deref(), Some("saga #3"));
+    assert_eq!(shown("Saga", Some("3"), "Saga - Il ritorno").as_deref(), Some("Saga 3: Il ritorno"));
+    assert_eq!(shown("Saga", None, "Saga: Uno").as_deref(), Some("Saga: Uno"));
+    assert_eq!(shown("Saga", Some("2"), "SAGA").as_deref(), Some("Saga 2"));
+    assert_eq!(
+        info(Some("Saga"), None, Some(2), Some("Saga, volume 2")).display_title().as_deref(),
+        Some("Saga, volume 2")
+    );
+    // la serie come parola intera: "Sagace" non comincia con "Saga"
+    assert_eq!(shown("Saga", Some("1"), "Sagace").as_deref(), Some("Saga 1: Sagace"));
+    assert_eq!(shown("Città", Some("1"), "Città 1").as_deref(), Some("Città 1"));
+}
+
+#[test]
+fn dentro_la_serie_la_serie_non_si_ripete() {
+    let it = crate::lingua::italian();
+    let number = |n: &str| if it { format!("N. {n}") } else { format!("#{n}") };
+    assert_eq!(in_series("Nebbia sul Porto v01", "Nebbia sul Porto").as_deref(), Some("Vol. 1"));
+    assert_eq!(in_series("Saga Vol. 10", "Saga").as_deref(), Some("Vol. 10"));
+    assert_eq!(in_series("Saga volume 3", "Saga").as_deref(), Some("Vol. 3"));
+    assert_eq!(in_series("Orbita Bassa 012", "Orbita Bassa"), Some(number("12")));
+    assert_eq!(in_series("Saga #7", "Saga"), Some(number("7")));
+    assert_eq!(in_series("Saga n. 0", "Saga"), Some(number("0")));
+    assert_eq!(in_series("Saga: Il ritorno", "Saga").as_deref(), Some("Il ritorno"));
+    assert_eq!(in_series("Saga - vento", "Saga").as_deref(), Some("vento"));
+    assert_eq!(in_series("Saga", "Saga"), None);
+    assert_eq!(in_series("Sagace 1", "Saga"), None);
+    assert_eq!(in_series("Il ritorno", "Saga"), None);
 }
 
 #[test]

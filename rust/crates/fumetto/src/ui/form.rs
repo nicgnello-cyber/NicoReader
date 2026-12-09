@@ -290,7 +290,9 @@ impl Form {
         let (vw, vh) = ctx.view;
         let (x0, w, ys) = geo(ctx);
         let mut l = Layer::default();
-        l.rects.push(Rect::new(0.0, 0.0, vw, vh, [0.0, 0.0, 0.0, 0.96]));
+        // quasi nero: le trasparenze si mescolano in luce lineare, e a 0,96 le
+        // copertine dietro si vedevano ancora sotto i campi
+        l.rects.push(Rect::new(0.0, 0.0, vw, vh, [0.0, 0.0, 0.0, 0.99]));
         let top = ys[0] - 178.0 * s;
         let (kind, title, help) = self.heading();
         l.texts.push(caps(kind, size::LABEL * s, MUTED).on_baseline(x0, top));
@@ -333,8 +335,8 @@ impl Form {
                 &v.name,
                 [
                     t(
-                        "Si correggono per NicoReader: il file resta com’\u{e8}.",
-                        "They’re corrected for NicoReader: the file stays as it is.",
+                        "Le correzioni restano in NicoReader: il file non cambia.",
+                        "Changes stay in NicoReader: the file isn’t touched.",
                     ),
                     t(
                         "Senza serie \u{e8} un volume unico; il titolo vuoto torna quello del file.",
@@ -366,7 +368,7 @@ impl Form {
             ),
             Purpose::Server => (
                 t("Aggiungi un server", "Add a server"),
-                "Komga, Kavita",
+                t("Un server OPDS", "An OPDS server"),
                 [
                     t(
                         "Komga: l’indirizzo del server (http://casa:25600), con nome e password.",

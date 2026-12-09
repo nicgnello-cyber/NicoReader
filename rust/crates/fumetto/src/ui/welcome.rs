@@ -1,24 +1,27 @@
 //! La Home: la pagina da cui si parte, sempre la stessa, quando non si
 //! legge e la libreria non e' aperta (all'avvio, chiuso un volume, dal tasto
-//! della casa). Il nome; i tasti per fare le cose (libreria, tag, aprire,
-//! aggiungere alla libreria, impostazioni), sempre nello stesso posto; sotto,
-//! "Continua a leggere" con gli ultimi letti e la loro copertina. E dove
-//! stanno, per i clic.
+//! della casa). Il nome; i tasti per fare le cose, sempre nello stesso posto:
+//! tre grandi (la libreria, i tag, aprire un volume) e sotto, piu' leggere,
+//! le altre (aprire una cartella, aggiungere alla libreria, le impostazioni);
+//! sotto ancora "Continua a leggere" con gli ultimi letti e la loro
+//! copertina. E dove stanno, per i clic.
 
 use super::*;
 use crate::shelf::CoverSlot;
 
-/// Un tasto della Home, in punti: larghezza, altezza, spazio fra i tasti.
-const BUTTON: (f32, f32, f32) = (184.0, 46.0, 12.0);
-/// Quanti tasti al massimo per riga.
-const PER_ROW: usize = 4;
-/// Dalla cima della pagina alla cima dei tasti, e dai tasti agli ultimi letti.
+/// Quanti dei tasti sono grandi (i primi); gli altri sono voci leggere.
+const MAIN: usize = 3;
+/// Una voce leggera, in punti: larghezza e altezza.
+const LINK: (f32, f32) = (184.0, 34.0);
+/// Dalla cima della pagina alla cima dei tasti, dai tasti grandi alle voci
+/// leggere, e da queste agli ultimi letti.
 const TO_BUTTONS: f32 = 128.0;
+const TO_LINKS: f32 = 16.0;
 const TO_RECENT: f32 = 92.0;
 /// Il fondo, con i tasti da sapere.
 const FOOT: f32 = 64.0;
 
-/// I tasti della Home: cosa dicono e cosa fanno.
+/// I tasti della Home: cosa dicono e cosa fanno. I primi [`MAIN`] sono grandi.
 fn buttons() -> [(&'static str, Command); 7] {
     [
         (t("Libreria", "Library"), Command::Act(Action::ToggleLibrary)),
@@ -35,38 +38,52 @@ fn buttons() -> [(&'static str, Command); 7] {
 struct Layout {
     /// La cima della pagina.
     top: f32,
-    /// Il riquadro di ogni tasto: x, y, larghezza, altezza.
+    /// Il riquadro di ogni tasto, grande o leggero: x, y, larghezza, altezza.
     buttons: Vec<[f32; 4]>,
     /// La cima della prima riga degli ultimi letti, e quanti se ne mostrano.
     rows_top: f32,
     shown: usize,
 }
 
+/// `n` riquadri larghi `w` e alti `h`, `per_row` per riga, centrati in una
+/// finestra larga `vw`, a partire da `top`; fra uno e l'altro `gap`.
+fn grid(n: usize, per_row: usize, (w, h, gap): (f32, f32, f32), vw: f32, top: f32) -> Vec<[f32; 4]> {
+    (0..n)
+        .map(|i| {
+            let (row, col) = (i / per_row, i % per_row);
+            let in_row = (n - row * per_row).min(per_row);
+            let row_w = in_row as f32 * w + (in_row - 1) as f32 * gap;
+            let x = (vw - row_w) / 2.0 + col as f32 * (w + gap);
+            [x.round(), (top + row as f32 * (h + gap)).round(), w.round(), h.round()]
+        })
+        .collect()
+}
+
+/// Quanti riquadri larghi `w` (con `gap` fra uno e l'altro) stanno in una
+/// riga della finestra, fra uno e `most`.
+fn per_row(vw: f32, w: f32, gap: f32, most: usize, s: f32) -> usize {
+    (((vw - 32.0 * s + gap) / (w + gap)).floor().max(1.0) as usize).clamp(1, most)
+}
+
 impl Layout {
     fn of(ctx: &Context) -> Layout {
         let s = ctx.scale;
         let (vw, vh) = ctx.view;
-        let (bw, bh, gap) = (BUTTON.0 * s, BUTTON.1 * s, BUTTON.2 * s);
         let n = buttons().len();
-        // quanti per riga stanno nella finestra, fra uno e PER_ROW
-        let fit = ((vw - 32.0 * s + gap) / (bw + gap)).floor().max(1.0) as usize;
-        let per_row = fit.clamp(1, PER_ROW);
-        let rows = n.div_ceil(per_row);
-        let grid_h = rows as f32 * bh + (rows - 1) as f32 * gap;
+        let big = (BUTTON.0 * s, BUTTON.1 * s, BUTTON.2 * s);
+        let small = (LINK.0 * s, LINK.1 * s, 0.0);
+        let (main_row, link_row) = (per_row(vw, big.0, big.2, MAIN, s), per_row(vw, small.0, 0.0, n - MAIN, s));
+        let main_rows = MAIN.div_ceil(main_row);
+        let link_rows = (n - MAIN).div_ceil(link_row);
+        let main_h = main_rows as f32 * big.1 + (main_rows - 1) as f32 * big.2;
+        let grid_h = main_h + TO_LINKS * s + link_rows as f32 * small.1;
         let shown = recent_count(ctx, grid_h);
         let recent_h = if shown > 0 { TO_RECENT * s + shown as f32 * WELCOME_ROW * s } else { 0.0 };
         let height = TO_BUTTONS * s + grid_h + recent_h;
         let top = ((vh - FOOT * s - height) / 2.0).max(24.0 * s).round();
         let grid_top = top + TO_BUTTONS * s;
-        let mut placed = Vec::with_capacity(n);
-        for i in 0..n {
-            let (row, col) = (i / per_row, i % per_row);
-            let in_row = (n - row * per_row).min(per_row);
-            let row_w = in_row as f32 * bw + (in_row - 1) as f32 * gap;
-            let x = (vw - row_w) / 2.0 + col as f32 * (bw + gap);
-            let y = grid_top + row as f32 * (bh + gap);
-            placed.push([x.round(), y.round(), bw.round(), bh.round()]);
-        }
+        let mut placed = grid(MAIN, main_row, big, vw, grid_top);
+        placed.extend(grid(n - MAIN, link_row, small, vw, grid_top + main_h + TO_LINKS * s));
         Layout { top, buttons: placed, rows_top: grid_top + grid_h + TO_RECENT * s, shown }
     }
 }
@@ -92,14 +109,21 @@ pub(super) fn welcome(ctx: &Context, selected: Option<usize>, hover: Option<usiz
     l.texts.push(centered(Text::new("NicoReader", Face::Serif, size::HERO * s, INK), lay.top + 64.0 * s));
     let drop = t("Trascina qui un volume per aprirlo", "Drop a volume here to open it");
     l.texts.push(centered(caps(drop, size::LABEL * s, MUTED), lay.top + 100.0 * s));
-    for (i, ((label, _), [x, y, w, h])) in buttons().into_iter().zip(lay.buttons.iter().copied()).enumerate() {
-        let on = hover == Some(i);
-        // tutti uguali: il rosso lacca resta per cio' che e' scelto
-        l.rects.push(Rect::new(x, y, w, h, if on { FILL_STRONG } else { FILL_SOFT }).radius(radius::MEDIUM * s));
-        l.rects.push(Rect::new(x, y, w, h, HAIR).radius(radius::MEDIUM * s).stroke(s.round().max(1.0)));
-        let color = if on { INK } else { fade(INK, 0.85) };
-        let text = Text::new(label, Face::Sans, size::LEAD * s, color).weight(500);
-        l.texts.push(fit(m, text, w - 20.0 * s).boxed(w, Align::Center).on_baseline(x, y + h / 2.0 + 5.0 * s));
+    for (i, ((label, _), frame)) in buttons().into_iter().zip(lay.buttons.iter().copied()).enumerate() {
+        if i < MAIN {
+            button(&mut l, m, label, frame, hover == Some(i), s);
+        } else {
+            link(&mut l, m, label, frame, hover == Some(i), s);
+        }
+    }
+    // fra due voci leggere sulla stessa riga, un punto
+    for pair in lay.buttons[MAIN..].windows(2) {
+        let ([x0, y0, w0, h0], [x1, y1, ..]) = (pair[0], pair[1]);
+        if y0 == y1 {
+            let d = (3.0 * s).round();
+            let cx = ((x0 + w0 + x1) / 2.0 - d / 2.0).round();
+            l.rects.push(Rect::new(cx, (y0 + h0 / 2.0 - d / 2.0).round(), d, d, TICK).radius(d / 2.0));
+        }
     }
     let recent = &ctx.recent[..recent_shown(ctx)];
     if !recent.is_empty() {
@@ -113,6 +137,16 @@ pub(super) fn welcome(ctx: &Context, selected: Option<usize>, hover: Option<usiz
     }
     l.texts.push(centered(Text::new(keys_hint(ctx), Face::Sans, size::SMALL * s, fade(MUTED, 0.75)), vh - 36.0 * s));
     l
+}
+
+/// Una voce leggera della Home: la scritta, e sotto il mouse (o scelta con
+/// le frecce) piu' chiara, su un fondo velato.
+fn link(l: &mut Layer, m: &mut dyn Measure, label: &str, [x, y, w, h]: [f32; 4], on: bool, s: f32) {
+    if on {
+        l.rects.push(Rect::new(x, y, w, h, FILL_HOVER).radius(radius::SMALL * s));
+    }
+    let text = Text::new(label, Face::Sans, size::BODY * s, if on { INK } else { MUTED }).weight(450);
+    l.texts.push(fit(m, text, w - 16.0 * s).boxed(w, Align::Center).on_baseline(x, y + h / 2.0 + 4.5 * s));
 }
 
 /// Quanti tasti ha la Home, e il comando del tasto `i` (per la tastiera).
@@ -144,7 +178,7 @@ fn draw_recent(l: &mut Layer, ctx: &Context, recent: &[Recent], selected: Option
         let y = rows_top + i as f32 * WELCOME_ROW * s;
         if selected == Some(i) {
             l.rects.push(
-                Rect::new(x0 - 10.0 * s, y + 3.0 * s, w + 24.0 * s, (WELCOME_ROW - 6.0) * s, FILL_HOVER)
+                Rect::new(x0 - 12.0 * s, y + 3.0 * s, w + 24.0 * s, (WELCOME_ROW - 6.0) * s, FILL_HOVER)
                     .radius(radius::MEDIUM * s),
             );
         }
@@ -198,17 +232,18 @@ pub(super) fn recent_shown(ctx: &Context) -> usize {
     Layout::of(ctx).shown
 }
 
-/// In fondo, i tasti da sapere.
+/// In fondo, i tasti da sapere: come si sceglie con la tastiera (i tasti a
+/// schermo li dicono gia' da se'), come si esce, il menu.
 fn keys_hint(ctx: &Context) -> String {
-    let k = |b: Bind| ctx.keys.label(b);
-    let (open, quit, settings) = (k(Bind::Open), k(Bind::Quit), k(Bind::Settings));
+    let quit = ctx.keys.label(Bind::Quit);
+    let dot = "   \u{00b7}   ";
     if italian() {
         format!(
-            "{open} apri   \u{00b7}   {settings} impostazioni   \u{00b7}   {quit} esci   \u{00b7}   tasto destro per il menu"
+            "\u{2190} \u{2192} \u{2191} \u{2193} per scegliere{dot}Invio per aprire{dot}{quit} per uscire{dot}tasto destro per il menu"
         )
     } else {
         format!(
-            "{open} open   \u{00b7}   {settings} settings   \u{00b7}   {quit} quit   \u{00b7}   right click for the menu"
+            "\u{2190} \u{2192} \u{2191} \u{2193} to choose{dot}Enter to open{dot}{quit} to quit{dot}right click for the menu"
         )
     }
 }

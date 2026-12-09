@@ -1097,6 +1097,35 @@ Il capitolo 7 ne tiene la memoria e i numeri.
        e a Esc che esce; App::top usa scale(); il renderer delle copertine
        senza expect; le pieghe fra le colonne del menu senza un ciclo su
        decimali; README italiano con gli accenti; actions/checkout v5.
+     - Revisione di design sugli scatti veri, fatti da GitHub (workflow
+       Scatti, rust/scatti.sh, su una libreria di prova di
+       fumetto-strumenti libreria-di-prova; i PNG negli Artifacts):
+       . la Home ha una gerarchia: tre tasti grandi (Libreria, Tag, Apri
+         un volume) e sotto le voci leggere; in fondo come si sceglie con
+         la tastiera e come si esce, non i tasti che gia' si vedono;
+       . la libreria vuota dice cosa fare e ha i tasti per farlo (Aggiungi
+         una cartella, Aggiungi un server; Invio fa il primo); "Nessun
+         risultato" dice cosa si e' cercato; niente titoli di sezione sopra
+         una sezione vuota o sotto un'intestazione che dice gia' quanti
+         volumi; "12 volumi" senza "0 letti", "tutti letti";
+       . un titolo della ComicInfo che ripete la serie non la ripete due
+         volte ("Saga: Saga v01" -> "Saga v01"); dentro la serie i volumi
+         si chiamano "Vol. 1", "N. 12" (comicinfo::in_series);
+       . il tasto per tornare indietro non si taglia piu' ("LIBRA..."),
+         il percorso delle cartelle senza il segno dopo l'ultimo pezzo,
+         la tendina dei suggerimenti allineata a cio' che si scrive, la
+         ricerca dice "Cerca titoli, autori, tag" (prima si tagliava);
+       . icone: la libreria e' lo scaffale anche nel lettore, le
+         miniature una griglia (le tre barre sembravano "000"), i tag un
+         cartellino;
+       . impostazioni: "Ripristina" e' una pastiglia come gli altri tasti,
+         non una scritta rossa; le note senza gergo (luce lineare,
+         Real-ESRGAN); fra una riga e l'altra lo spazio giusto anche
+         dopo una nota di una riga sola;
+       . i segnalibri nel menu scritti come le altre voci; il menu di un
+         volume dice "Volume" come quelli delle altre celle; i moduli su un
+         nero vero (a 0,96 in luce lineare le copertine dietro si vedevano),
+         il modulo del server si chiama "Un server OPDS".
   5. Distribuzione (capitolo 5).
 
   Da decidere tu, quando vuoi:

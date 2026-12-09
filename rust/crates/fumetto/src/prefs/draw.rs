@@ -7,10 +7,17 @@ impl Prefs {
     pub fn layers(&self, v: &View, view: (f32, f32), s: f32, m: &mut dyn Measure) -> Vec<Layer> {
         let g = Geo::new(view, s);
         let rows = self.rows(v);
+        // prima si misurano le note: da quante righe sono dipende dove sta il resto
+        for row in &rows {
+            if let Row::Note(text) = row {
+                let lines = m.lines(&note(&g, text));
+                self.note_lines.borrow_mut().insert(text, lines.max(1));
+            }
+        }
         let tops = self.tops(&rows, &g);
         let mut l = Layer::default();
         for (i, (row, &top)) in rows.iter().zip(&tops).enumerate() {
-            let h = row.height() * s;
+            let h = self.row_h(row) * s;
             if top + h >= HEADER * s && top <= view.1 {
                 self.draw_row(&mut l, v, &g, row, (i, top), m);
             }
@@ -21,10 +28,11 @@ impl Prefs {
     /// Una riga, con la cima in `top`; scelta o sotto il mouse, illuminata.
     fn draw_row(&self, l: &mut Layer, v: &View, g: &Geo, row: &Row, (i, top): (usize, f32), m: &mut dyn Measure) {
         let (s, x0, w, pad) = (g.s, g.x, g.w, g.pad);
-        let h = row.height() * s;
+        let h = self.row_h(row) * s;
         let hovered = self.hover == Some(Hit::Row(i));
         let chosen = self.selected == Some(i) || hovered;
-        if chosen && row.selectable() {
+        // un tasto si illumina da se', non tutta la riga
+        if chosen && row.selectable() && !matches!(row, Row::Button { .. }) {
             l.rects.push(
                 Rect::new(x0 + 14.0 * s, top + 2.0 * s, w - 28.0 * s, h - 4.0 * s, FILL_HOVER)
                     .radius(radius::MEDIUM * s),
@@ -32,10 +40,7 @@ impl Prefs {
         }
         match row {
             Row::Head(text) => l.texts.push(caps(text, size::LABEL * s, MUTED).on_baseline(x0 + pad, top + 32.0 * s)),
-            Row::Note(text) => {
-                let note = Text::new(*text, Face::Sans, size::SMALL * s, MUTED).boxed(w - 2.0 * pad, Align::Left);
-                l.texts.push(note.on_baseline(x0 + pad, top + 20.0 * s));
-            }
+            Row::Note(text) => l.texts.push(note(g, text).on_baseline(x0 + pad, top + 20.0 * s)),
             Row::Slider { label, which } => {
                 let lit = self.drag == Some(*which) || hovered;
                 draw_slider(l, g, label, *which, which.value(v), top, lit);
@@ -45,10 +50,7 @@ impl Prefs {
                 let lit = (self.hover == Some(Hit::Less(i)), self.hover == Some(Hit::More(i)));
                 draw_stepper(l, g, label, value, (top, h), lit, m);
             }
-            Row::Button { label, .. } => {
-                let color = if chosen { INK } else { crate::ui::ACCENT_TEXT };
-                l.texts.push(caps(label, size::LABEL * s, color).on_baseline(x0 + pad, top + 28.0 * s));
-            }
+            Row::Button { label, .. } => draw_button(l, g, label, (top, h), chosen, m),
             Row::Key { bind, keys } => draw_keys(l, g, *bind, keys, self.capture == Some(*bind), top, m),
         }
     }
@@ -89,6 +91,11 @@ fn background(g: &Geo) -> Layer {
     back
 }
 
+/// Una nota, nella larghezza del foglio (va a capo).
+fn note(g: &Geo, text: &str) -> Text {
+    Text::new(text, Face::Sans, size::SMALL * g.s, MUTED).boxed(g.w - 2.0 * g.pad, Align::Left)
+}
+
 /// Il nome di una riga, a sinistra.
 fn label(g: &Geo, text: &str, top: f32, base: f32) -> Text {
     Text::new(text, Face::Sans, size::LEAD * g.s, INK).weight(450).on_baseline(g.x + g.pad, top + base * g.s)
@@ -125,6 +132,19 @@ fn draw_slider(l: &mut Layer, g: &Geo, name: &str, which: Slider, v: f32, top: f
     let d = (14.0 * s).round();
     let knob = if lit { INK_F } else { rgb(0xD6, 0xD0, 0xC5) };
     l.rects.push(Rect::new(at(v) - d / 2.0, ty - d / 2.0, d, d, knob).radius(d / 2.0));
+}
+
+/// Un tasto (ripristinare): una pastiglia con la scritta, come il tasto per
+/// tornare indietro della libreria; non rossa, perche' il rosso e' di cio' che
+/// e' scelto. `on`: sotto il mouse o scelta con la tastiera.
+fn draw_button(l: &mut Layer, g: &Geo, name: &str, (top, h): (f32, f32), on: bool, m: &mut dyn Measure) {
+    let s = g.s;
+    let text = caps(name, size::LABEL * s, if on { INK } else { fade(INK, 0.85) });
+    let (bw, bh) = ((m.width(&text) + 28.0 * s).ceil(), (28.0 * s).round());
+    let (bx, by) = (g.x + g.pad, (top + (h - bh) / 2.0).round());
+    l.rects.push(Rect::new(bx, by, bw, bh, if on { FILL_STRONG } else { FILL_SOFT }).radius(bh / 2.0));
+    l.rects.push(Rect::new(bx, by, bw, bh, HAIR).radius(bh / 2.0).stroke(s.round().max(1.0)));
+    l.texts.push(text.on_baseline(bx + 14.0 * s, by + bh / 2.0 + 4.0 * s));
 }
 
 /// Un interruttore: acceso, rosso con il pallino a destra.

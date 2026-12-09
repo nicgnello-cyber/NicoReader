@@ -159,6 +159,11 @@ impl Menu {
                 l.texts.push(fit(m, title, cw - 34.0 * s - 100.0 * s).on_baseline(left, top + 23.0 * s));
                 l.texts.push(right_box(Text::new(place.as_str(), Face::Sans, size::SMALL * s, MUTED).tabular()));
             }
+            Row::Mark { label, place, .. } => {
+                let label = Text::new(label.as_str(), Face::Sans, size::BODY * s, INK).weight(450);
+                l.texts.push(label.on_baseline(left, top + 22.0 * s));
+                l.texts.push(right_box(Text::new(place.as_str(), Face::Sans, size::SMALL * s, MUTED)));
+            }
             Row::Folder { label, .. } => {
                 let shown = Text::new(label.as_str(), Face::Sans, size::BODY * s, INK);
                 l.texts.push(fit(m, shown, cw - 34.0 * s - 70.0 * s).on_baseline(left, top + 22.0 * s));
@@ -179,8 +184,17 @@ pub(crate) enum Row {
         on: bool,
         cmd: Command,
     },
+    /// Un volume (recente, o accanto nella serie): il titolo in serif, come
+    /// sulle copertine, e a destra dove si e' arrivati.
     Recent {
         title: String,
+        place: String,
+        cmd: Command,
+    },
+    /// Un segnalibro: scritto come le altre voci, con a destra "qui" se e' la
+    /// pagina di adesso.
+    Mark {
+        label: String,
         place: String,
         cmd: Command,
     },
@@ -207,7 +221,7 @@ impl Row {
 
     fn height(&self) -> f32 {
         match self {
-            Row::Item { .. } | Row::Recent { .. } | Row::Folder { .. } => 34.0,
+            Row::Item { .. } | Row::Recent { .. } | Row::Mark { .. } | Row::Folder { .. } => 34.0,
             Row::Head(_) => 30.0,
             Row::Sep => 13.0,
         }
@@ -215,7 +229,9 @@ impl Row {
 
     pub(super) fn command(&self) -> Option<&Command> {
         match self {
-            Row::Item { cmd, .. } | Row::Recent { cmd, .. } | Row::Folder { cmd, .. } => Some(cmd),
+            Row::Item { cmd, .. } | Row::Recent { cmd, .. } | Row::Mark { cmd, .. } | Row::Folder { cmd, .. } => {
+                Some(cmd)
+            }
             _ => None,
         }
     }
@@ -317,7 +333,7 @@ fn reader_rows(ctx: &Context, b: &BookInfo) -> Vec<Row> {
         for p in near {
             let title = if italian() { format!("Pagina {}", p + 1) } else { format!("Page {}", p + 1) };
             let place = if p == b.here { t("qui", "here").to_owned() } else { String::new() };
-            rows.push(Row::Recent { title, place, cmd: Command::Act(Action::GoTo(p)) });
+            rows.push(Row::Mark { label: title, place, cmd: Command::Act(Action::GoTo(p)) });
         }
     }
     let neighbours = [(b.prev, t("prima", "before")), (b.next, t("dopo", "after"))];

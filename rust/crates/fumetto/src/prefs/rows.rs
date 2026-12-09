@@ -36,9 +36,8 @@ fn image_rows(volume: Option<bool>) -> Vec<Row> {
             "The settings stay with the volume: the others use the general ones. Off, it goes back to those.",
         ),
         _ => t(
-            "Valgono per tutte le pagine e si vedono subito. Si applicano dopo il rimpicciolimento in luce \
-             lineare, che resta com’è.",
-            "They apply to every page, live, after the linear-light resampling, which stays as it is.",
+            "Valgono per tutte le pagine e si vedono subito. I file non cambiano.",
+            "They apply to every page and show at once. The files don’t change.",
         ),
     }));
     rows
@@ -55,8 +54,9 @@ fn reading_rows(settings: &Settings) -> Vec<Row> {
         toggle(t("Rifila i margini", "Trim margins"), settings.trim, Pref::Trim),
         toggle(t("Migliora le scansioni (AI)", "Enhance scans (AI)"), settings.upscale, Pref::Upscale),
         Row::Note(t(
-            "Real-ESRGAN, sulla scheda video, rifà le pagine mostrate più grandi dei loro pixel.",
-            "Real-ESRGAN, on the graphics card, redoes pages shown larger than their pixels.",
+            "Le pagine piccole, mostrate più grandi dei loro pixel, si ridisegnano più nitide. Lavora la \
+             scheda video, senza rete.",
+            "Small pages, shown larger than their pixels, are redrawn sharper. The graphics card does it, offline.",
         )),
         toggle(t("Barra in alto", "Top bar"), settings.hud, Pref::Hud),
         Row::Stepper {

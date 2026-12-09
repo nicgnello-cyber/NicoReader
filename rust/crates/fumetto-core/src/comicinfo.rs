@@ -131,14 +131,24 @@ impl ComicInfo {
 
     /// Il nome da mostrare: "Serie 12: Titolo", "Serie 12", o il titolo da
     /// solo. Se il titolo ha gia' il numero ("Chapter 12", come lo scrive
-    /// Mihon), "Serie: Chapter 12". `None` se la scheda non ha ne' serie ne'
-    /// titolo.
+    /// Mihon), "Serie: Chapter 12". Se comincia con la serie ("Saga v03",
+    /// "Saga - Il ritorno"), la serie non si ripete: "Saga v03", "Saga 3: Il
+    /// ritorno". `None` se la scheda non ha ne' serie ne' titolo.
     pub fn display_title(&self) -> Option<String> {
         let number = self.number.clone().or_else(|| self.volume.map(|v| format!("Vol. {v}")));
-        let title =
-            self.title.as_deref().filter(|t| !self.series.as_deref().is_some_and(|s| t.eq_ignore_ascii_case(s)));
+        let digits = |n: &str| n.trim_start_matches("Vol. ").to_owned();
+        if let (Some(s), Some(t)) = (self.series.as_deref(), self.title.as_deref())
+            && let Some(rest) = after_series(t, s)
+        {
+            return Some(match number {
+                _ if rest.is_empty() => number.map_or_else(|| s.to_owned(), |n| format!("{s} {n}")),
+                Some(n) if !has_number(rest, &digits(&n)) => format!("{s} {n}: {rest}"),
+                _ => t.to_owned(),
+            });
+        }
+        let title = self.title.as_deref();
         match (self.series.as_deref(), number, title) {
-            (Some(s), Some(n), Some(t)) if has_number(t, n.trim_start_matches("Vol. ")) => Some(format!("{s}: {t}")),
+            (Some(s), Some(n), Some(t)) if has_number(t, &digits(&n)) => Some(format!("{s}: {t}")),
             (Some(s), Some(n), Some(t)) => Some(format!("{s} {n}: {t}")),
             (Some(s), Some(n), None) => Some(format!("{s} {n}")),
             (Some(s), None, Some(t)) => Some(format!("{s}: {t}")),
@@ -146,6 +156,44 @@ impl ComicInfo {
             (None, _, _) => self.title.clone(),
         }
     }
+}
+
+/// Il titolo di un volume dentro la sua serie, dove il nome della serie sta
+/// gia' in alto: senza la serie davanti. Se resta solo un numero, detto per
+/// bene: "Saga v03" -> "Vol. 3", "Saga 012" -> "N. 12" ("#12" in inglese);
+/// se no cio' che resta ("Saga: Il ritorno" -> "Il ritorno"). `None` se il
+/// titolo non comincia con la serie, o e' solo la serie.
+pub fn in_series(title: &str, series: &str) -> Option<String> {
+    let rest = after_series(title, series).filter(|r| !r.is_empty())?;
+    let lower = rest.to_lowercase();
+    let (volume, digits) = match ["volume", "vol.", "vol", "v"].iter().find_map(|p| lower.strip_prefix(p)) {
+        Some(d) => (true, d.trim_start()),
+        None => (false, lower.strip_prefix("n.").unwrap_or(&lower).trim_start()),
+    };
+    if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
+        return Some(rest.to_owned());
+    }
+    let n = match digits.trim_start_matches('0') {
+        "" => "0",
+        n => n,
+    };
+    Some(match (volume, crate::lingua::italian()) {
+        (true, _) => format!("Vol. {n}"),
+        (false, true) => format!("N. {n}"),
+        (false, false) => format!("#{n}"),
+    })
+}
+
+/// Cio' che resta di `title` dopo la serie, se comincia con la serie come
+/// parola intera ("Saga v03" -> "v03", "Saga: Uno" -> "Uno", "Saga" -> "");
+/// `None` se non comincia con la serie ("Sagace", "Uno").
+fn after_series<'a>(title: &'a str, series: &str) -> Option<&'a str> {
+    let head = title.get(..series.len())?;
+    let rest = &title[series.len()..];
+    if !head.eq_ignore_ascii_case(series) || rest.starts_with(char::is_alphanumeric) {
+        return None;
+    }
+    Some(rest.trim_start_matches(|c: char| c.is_whitespace() || ":-\u{2013}\u{2014}\u{00b7},#".contains(c)))
 }
 
 /// `number` dentro `text` come numero a se' ("12" in "Chapter 12", non in
