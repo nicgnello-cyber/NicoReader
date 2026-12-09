@@ -348,7 +348,7 @@ pub(super) fn hud(ctx: &Context, b: &BookInfo, hover: Option<Hover>, m: &mut dyn
     let title_x = buttons[2].x + buttons[2].w + 16.0 * s;
     let room = center_start - 24.0 * s - title_x;
     if room > 60.0 * s {
-        let title = Text::new(b.title, Face::Serif, 19.0 * s, INK);
+        let title = Text::new(b.title, Face::Serif, size::CARD * s, INK);
         l.texts.push(fit(m, title, room).on_baseline(title_x, cy + 6.5 * s));
     }
 
@@ -356,7 +356,7 @@ pub(super) fn hud(ctx: &Context, b: &BookInfo, hover: Option<Hover>, m: &mut dyn
         let enabled = btn.cmd.is_some();
         let hovered = hover == Some(btn.id()) && enabled;
         if hovered {
-            l.rects.push(Rect::new(btn.x, by, btn.w, bh, [1.0, 1.0, 1.0, 0.075]).radius(8.0 * s));
+            l.rects.push(Rect::new(btn.x, by, btn.w, bh, FILL_HOVER).radius(radius::MEDIUM * s));
         }
         let color = if !enabled && matches!(btn.face, Look::Zoom(_)) {
             alpha(MUTED_F, 0.6) // "adatta": un'informazione, non un tasto spento
@@ -371,7 +371,7 @@ pub(super) fn hud(ctx: &Context, b: &BookInfo, hover: Option<Hover>, m: &mut dyn
         match &btn.face {
             Look::Icon(icon) => draw_icon(&mut l, *icon, cx.round(), cy.round(), s, color),
             Look::Folio(label) => l.texts.push(
-                Text::new(label.as_str(), Face::Serif, 19.0 * s, INK)
+                Text::new(label.as_str(), Face::Serif, size::CARD * s, INK)
                     .boxed(btn.w, Align::Center)
                     .on_baseline(btn.x, cy + 6.5 * s),
             ),
@@ -379,7 +379,7 @@ pub(super) fn hud(ctx: &Context, b: &BookInfo, hover: Option<Hover>, m: &mut dyn
                 // acceso, con la punta in giu' del menu che apre
                 let arrow = if enabled { 14.0 * s } else { 0.0 };
                 l.texts.push(
-                    Text::new(label.as_str(), Face::Sans, 12.5 * s, to_u8(color))
+                    Text::new(label.as_str(), Face::Sans, size::SMALL * s, to_u8(color))
                         .weight(500)
                         .tabular()
                         .boxed(btn.w - arrow, Align::Center)
@@ -406,15 +406,12 @@ pub(super) fn hud(ctx: &Context, b: &BookInfo, hover: Option<Hover>, m: &mut dyn
 
 /// Un'etichetta sotto un tasto della barra, centrata in `cx`.
 pub(crate) fn tooltip(l: &mut Layer, m: &mut dyn Measure, tip: &str, cx: f32, bar_h: f32, vw: f32, s: f32) {
-    let text = Text::new(tip, Face::Sans, 12.5 * s, INK).weight(450);
+    let text = Text::new(tip, Face::Sans, size::SMALL * s, INK).weight(450);
     let w = (m.width(&text) + 24.0 * s).round();
     let x = (cx - w / 2.0).clamp(8.0 * s, vw - w - 8.0 * s).round();
     let y = (bar_h + 8.0 * s).round();
     let th = (30.0 * s).round();
-    l.rects.push(Rect::new(x, y + 4.0 * s, w, th, [0.0, 0.0, 0.0, 0.5]).radius(8.0 * s).blur(10.0 * s));
-    l.rects.push(Rect::new(x, y, w, th, [1.0, 1.0, 1.0, 0.1]).radius(8.0 * s));
-    l.rects
-        .push(Rect::new(x + s, y + s, w - 2.0 * s, th - 2.0 * s, alpha(rgb(0x14, 0x13, 0x11), 0.98)).radius(7.0 * s));
+    panel(l, [x, y, w, th], radius::MEDIUM * s, s);
     l.texts.push(text.boxed(w, Align::Center).on_baseline(x, y + th / 2.0 + 4.5 * s));
 }
 

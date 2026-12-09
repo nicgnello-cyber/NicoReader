@@ -15,7 +15,7 @@ impl Shelf {
         };
         *self.crumbs.borrow_mut() = crumbs;
         for (title, base) in &lay.heads {
-            l.texts.push(caps(title, 11.0 * s, MUTED).on_baseline(g.pad, *base));
+            l.texts.push(caps(title, size::LABEL * s, MUTED).on_baseline(g.pad, *base));
         }
         for (k, p) in lay.placed.iter().enumerate() {
             if p.y + g.row_h >= g.top && p.y <= g.view.1 {
@@ -48,16 +48,15 @@ impl Shelf {
             // da dove si torna: un tasto, non solo una scritta (anche Esc, Backspace, il tasto indietro del mouse)
             let (to, here) = self.back_and_here(d);
             let on = self.hover == Some(Hit::Back);
-            let label = caps(&format!("\u{2039}   {to}"), 11.0 * s, if on { INK } else { MUTED });
+            let label = caps(&format!("\u{2039}   {to}"), size::LABEL * s, if on { INK } else { MUTED });
             let (w, h) = ((m.width(&label) + 28.0 * s).min(BACK_W * s).round(), (28.0 * s).round());
             let (x, y) = ((g.pad - 14.0 * s).round(), (base - 18.5 * s).round());
-            let fill = [1.0, 1.0, 1.0, if on { 0.12 } else { 0.06 }];
-            l.rects.push(Rect::new(x, y, w, h, fill).radius(h / 2.0));
+            l.rects.push(Rect::new(x, y, w, h, if on { FILL_STRONG } else { FILL_SOFT }).radius(h / 2.0));
             l.texts.push(fit(m, label, w - 28.0 * s).on_baseline(g.pad, base));
             here
         };
         l.texts.push(
-            fit(m, Text::new(here, Face::Serif, 44.0 * s, INK), g.view.0 - 2.0 * g.pad)
+            fit(m, Text::new(here, Face::Serif, size::DISPLAY * s, INK), g.view.0 - 2.0 * g.pad)
                 .on_baseline(g.pad, top + 78.0 * s),
         );
         let text = if self.groups && self.series.is_none() && self.group.is_none() {
@@ -73,7 +72,7 @@ impl Shelf {
                 _ => count,
             }
         };
-        l.texts.push(caps(&text, 11.0 * s, MUTED).on_baseline(g.pad, top + 104.0 * s));
+        l.texts.push(caps(&text, size::LABEL * s, MUTED).on_baseline(g.pad, top + 104.0 * s));
         crumbs
     }
 
@@ -84,11 +83,11 @@ impl Shelf {
         for (k, (name, to)) in self.trail(d).into_iter().enumerate() {
             let label = if k == 0 { format!("\u{2039}   {name}") } else { name };
             let color = if self.hover == Some(Hit::Crumb(k)) { INK } else { MUTED };
-            let text = caps(&label, 11.0 * s, color);
+            let text = caps(&label, size::LABEL * s, color);
             let w = m.width(&text);
             l.texts.push(text.on_baseline(x, base));
             crumbs.push(Crumb { x0: x - 6.0 * s, x1: x + w + 6.0 * s, to });
-            let sep = caps("   \u{203a}   ", 11.0 * s, MUTED);
+            let sep = caps("   \u{203a}   ", size::LABEL * s, MUTED);
             let sep_w = m.width(&sep);
             l.texts.push(sep.on_baseline(x + w, base));
             x += w + sep_w;
@@ -124,12 +123,12 @@ impl Shelf {
             // la targa con il titolo, che svanisce mentre la copertina compare
             let a = 1.0 - shown;
             l.rects.push(Rect::new(x, y, w, h, alpha(PLATE, a)).radius(r));
-            let plate =
-                Text::new(e.title.as_str(), Face::Serif, 18.0 * s, fade(MUTED, a)).boxed(w - 28.0 * s, Align::Center);
+            let plate = Text::new(e.title.as_str(), Face::Serif, size::CARD * s, fade(MUTED, a))
+                .boxed(w - 28.0 * s, Align::Center);
             l.texts.push(plate.on_baseline(x + 14.0 * s, y + h / 2.0));
         }
         // un filo di luce sul bordo: le copertine scure non si perdono nel nero
-        l.rects.push(Rect::new(x, y, w, h, [1.0, 1.0, 1.0, 0.07]).radius(r).stroke(s.round().max(1.0)));
+        l.rects.push(Rect::new(x, y, w, h, OUTLINE).radius(r).stroke(s.round().max(1.0)));
         draw_shape(l, &p.tile, x, y, w, h, s);
         if self.selected == Some(k) {
             let o = 5.0 * s;
@@ -151,9 +150,9 @@ impl Shelf {
             draw_progress(l, d.status[i], x, (y + h + 7.0 * s).round(), w, s);
         }
         let (title, meta) = self.caption(d, &p.tile);
-        l.texts.push(fit(m, Text::new(title, Face::Serif, 18.0 * s, INK), w).on_baseline(x, y + h + 34.0 * s));
+        l.texts.push(fit(m, Text::new(title, Face::Serif, size::CARD * s, INK), w).on_baseline(x, y + h + 34.0 * s));
         l.texts.push(
-            Text::new(meta, Face::Sans, 12.0 * s, if hovered { INK } else { MUTED })
+            Text::new(meta, Face::Sans, size::SMALL * s, if hovered { INK } else { MUTED })
                 .tabular()
                 .on_baseline(x, y + h + 54.0 * s),
         );
@@ -192,7 +191,7 @@ impl Shelf {
             t("Nessun fumetto in queste cartelle", "No comics in these folders")
         };
         l.texts.push(
-            Text::new(text, Face::Serif, 28.0 * g.s, MUTED)
+            Text::new(text, Face::Serif, size::HEAD * g.s, MUTED)
                 .boxed(g.view.0, Align::Center)
                 .on_baseline(0.0, g.top + (g.view.1 - g.top) * 0.42),
         );
@@ -224,7 +223,8 @@ impl Shelf {
         let geo = BarGeo::new(d, vw, s, !self.search.is_empty());
         if geo.logo {
             l.texts.push(
-                Text::new("NicoReader", Face::Serif, 24.0 * s, INK).on_baseline((LOGO_X * s).round(), cy + 8.0 * s),
+                Text::new("NicoReader", Face::Serif, size::TITLE * s, INK)
+                    .on_baseline((LOGO_X * s).round(), cy + 8.0 * s),
             );
         }
         self.draw_filters(&mut l, d, &geo, h, s);
@@ -244,13 +244,13 @@ impl Shelf {
             }
         }
         // filtri stretti (finestra piccola): lettere un po' piu' piccole
-        let size = 11.0 * s * (geo.tab_w / (134.0 * s)).clamp(0.8, 1.0);
+        let tab_size = size::LABEL * s * (geo.tab_w / (134.0 * s)).clamp(0.8, 1.0);
         for ((f, x), count) in Filter::ALL.iter().zip(&geo.tabs).zip(counts) {
             let on = self.filter == *f;
             let hovered = self.hover == Some(Hit::Filter(*f));
             let color = if on || hovered { INK } else { MUTED };
             let text = if geo.counts { format!("{}  {count}", f.label()) } else { f.label().to_owned() };
-            let label = caps(&text, size, color).tabular();
+            let label = caps(&text, tab_size, color).tabular();
             l.texts.push(label.boxed(geo.tab_w, Align::Center).on_baseline(*x, cy + 4.0 * s));
             if on {
                 let dd = 4.0 * s;
@@ -277,7 +277,7 @@ impl Shelf {
                     Text::new(
                         t("Cerca titoli, serie, autori e tag", "Search titles, series, authors and tags"),
                         Face::Sans,
-                        13.5 * s,
+                        size::BODY * s,
                         MUTED,
                     ),
                     sw - 34.0 * s,
@@ -286,7 +286,7 @@ impl Shelf {
             );
             return;
         }
-        let text = fit(m, Text::new(self.search.as_str(), Face::Sans, 14.0 * s, INK).weight(450), sw - 84.0 * s);
+        let text = fit(m, Text::new(self.search.as_str(), Face::Sans, size::LEAD * s, INK).weight(450), sw - 84.0 * s);
         let tw = m.width(&text);
         l.texts.push(text.on_baseline(sx + 26.0 * s, cy + 5.0 * s));
         let caret = (sx + 28.0 * s + tw).round();
@@ -312,7 +312,7 @@ impl Shelf {
             let hovered = self.hover.as_ref() == Some(&hit);
             let on = (hit == Hit::Groups && self.groups) || (hit == Hit::Browse && self.browsing());
             if hovered {
-                l.rects.push(Rect::new(x, by, 36.0 * s, 36.0 * s, [1.0, 1.0, 1.0, 0.075]).radius(8.0 * s));
+                l.rects.push(Rect::new(x, by, 36.0 * s, 36.0 * s, FILL_HOVER).radius(radius::MEDIUM * s));
             }
             draw_icon(l, icon, (x + 18.0 * s).round(), cy, s, if hovered || on { INK_F } else { MUTED_F });
             if on {

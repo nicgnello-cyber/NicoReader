@@ -14,7 +14,9 @@
 //! in maiuscolo spaziato per le etichette. Avorio caldo invece del bianco,
 //! che sul nero abbaglia; un solo accento, rosso lacca, per cio' che e'
 //! scelto. Le icone sono tratti sottili disegnati qui, alla scala dello
-//! schermo: niente immagini, niente caratteri di icone.
+//! schermo: niente immagini, niente caratteri di icone. La scala dei
+//! caratteri, i raggi, le velature e i pannelli stanno in `style`: ogni
+//! schermata usa quelli, non numeri suoi.
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -49,7 +51,8 @@ use menu::{Menu, main_rows};
 use motion::{Motion, Part, appear, veil};
 use panels::{caption, goto, lens_ring, ruler, to_u8, toast_only};
 pub(crate) use style::{
-    ACCENT, ACCENT_TEXT, BLACK, HAIR, INK, INK_F, MUTED, MUTED_F, PLATE, TICK, alpha, caps, fade, fit, rgb,
+    ACCENT, ACCENT_TEXT, BLACK, FILL_HOVER, FILL_SOFT, FILL_STRONG, HAIR, INK, INK_F, MUTED, MUTED_F, OUTLINE, PLATE,
+    SURFACE, SURFACE_SOLID, TICK, alpha, caps, fade, fit, panel, radius, rgb, size,
 };
 use tags::TagsForm;
 pub use tags::{Reach, TagScope, TagsOf};

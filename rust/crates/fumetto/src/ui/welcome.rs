@@ -89,32 +89,29 @@ pub(super) fn welcome(ctx: &Context, selected: Option<usize>, hover: Option<usiz
     let wide = 900.0 * s;
     let centered = |text: Text, base: f32| text.boxed(wide, Align::Center).on_baseline(cx - wide / 2.0, base);
     let mut l = Layer::default();
-    l.texts.push(centered(Text::new("NicoReader", Face::Serif, 72.0 * s, INK), lay.top + 64.0 * s));
+    l.texts.push(centered(Text::new("NicoReader", Face::Serif, size::HERO * s, INK), lay.top + 64.0 * s));
     let drop = t("Trascina qui un volume per aprirlo", "Drop a volume here to open it");
-    l.texts.push(centered(caps(drop, 10.5 * s, MUTED), lay.top + 100.0 * s));
+    l.texts.push(centered(caps(drop, size::LABEL * s, MUTED), lay.top + 100.0 * s));
     for (i, ((label, _), [x, y, w, h])) in buttons().into_iter().zip(lay.buttons.iter().copied()).enumerate() {
         let on = hover == Some(i);
-        l.rects.push(Rect::new(x, y, w, h, [1.0, 1.0, 1.0, if on { 0.12 } else { 0.055 }]).radius(10.0 * s));
-        l.rects.push(Rect::new(x, y, w, h, HAIR).radius(10.0 * s).stroke(s.round().max(1.0)));
-        // la libreria, la cosa da fare piu' spesso, in rosso lacca
-        let color = if i == 0 {
-            ACCENT_TEXT
-        } else if on {
-            INK
-        } else {
-            fade(INK, 0.85)
-        };
-        let text = Text::new(label, Face::Sans, 14.0 * s, color).weight(500);
+        // tutti uguali: il rosso lacca resta per cio' che e' scelto
+        l.rects.push(Rect::new(x, y, w, h, if on { FILL_STRONG } else { FILL_SOFT }).radius(radius::MEDIUM * s));
+        l.rects.push(Rect::new(x, y, w, h, HAIR).radius(radius::MEDIUM * s).stroke(s.round().max(1.0)));
+        let color = if on { INK } else { fade(INK, 0.85) };
+        let text = Text::new(label, Face::Sans, size::LEAD * s, color).weight(500);
         l.texts.push(fit(m, text, w - 20.0 * s).boxed(w, Align::Center).on_baseline(x, y + h / 2.0 + 5.0 * s));
     }
     let recent = &ctx.recent[..recent_shown(ctx)];
     if !recent.is_empty() {
         let line_y = lay.rows_top - TO_RECENT * s + 34.0 * s;
         l.rects.push(Rect::new((cx - 20.0 * s).round(), line_y.round(), (40.0 * s).round(), s.round(), TICK));
-        l.texts.push(centered(caps(t("Continua a leggere", "Continue reading"), 10.0 * s, MUTED), line_y + 34.0 * s));
+        l.texts.push(centered(
+            caps(t("Continua a leggere", "Continue reading"), size::LABEL * s, MUTED),
+            line_y + 34.0 * s,
+        ));
         draw_recent(&mut l, ctx, recent, selected, m);
     }
-    l.texts.push(centered(Text::new(keys_hint(ctx), Face::Sans, 12.0 * s, fade(MUTED, 0.75)), vh - 36.0 * s));
+    l.texts.push(centered(Text::new(keys_hint(ctx), Face::Sans, size::SMALL * s, fade(MUTED, 0.75)), vh - 36.0 * s));
     l
 }
 
@@ -147,20 +144,20 @@ fn draw_recent(l: &mut Layer, ctx: &Context, recent: &[Recent], selected: Option
         let y = rows_top + i as f32 * WELCOME_ROW * s;
         if selected == Some(i) {
             l.rects.push(
-                Rect::new(x0 - 10.0 * s, y + 3.0 * s, w + 24.0 * s, (WELCOME_ROW - 6.0) * s, [1.0, 1.0, 1.0, 0.05])
-                    .radius(8.0 * s),
+                Rect::new(x0 - 10.0 * s, y + 3.0 * s, w + 24.0 * s, (WELCOME_ROW - 6.0) * s, FILL_HOVER)
+                    .radius(radius::MEDIUM * s),
             );
         }
         if i > 0 {
             l.rects.push(Rect::new(text_x, y.round(), x0 + w - text_x, s.round(), alpha(HAIR, 0.7)));
         }
         let c = cover_slot(ctx, i, r);
-        l.rects.push(Rect::new(c.x, c.y, c.w, c.h, [1.0, 1.0, 1.0, 0.09]).radius(c.radius).stroke(s.round().max(1.0)));
+        l.rects.push(Rect::new(c.x, c.y, c.w, c.h, OUTLINE).radius(c.radius).stroke(s.round().max(1.0)));
         let base = y + (WELCOME_ROW / 2.0 + 7.0) * s;
-        let title = Text::new(r.title.as_str(), Face::Serif, 22.0 * s, INK);
+        let title = Text::new(r.title.as_str(), Face::Serif, size::TITLE * s, INK);
         l.texts.push(fit(m, title, x0 + w - text_x - 120.0 * s).on_baseline(text_x, base));
         l.texts.push(
-            Text::new(r.place.as_str(), Face::Sans, 12.5 * s, MUTED)
+            Text::new(r.place.as_str(), Face::Sans, size::SMALL * s, MUTED)
                 .tabular()
                 .boxed(110.0 * s, Align::Right)
                 .on_baseline(x0 + w - 110.0 * s, base - s),

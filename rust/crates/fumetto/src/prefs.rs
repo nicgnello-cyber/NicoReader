@@ -13,7 +13,8 @@ use fumetto_render::{Align, Face, Layer, Measure, Rect, Text};
 use crate::keys::{Bind, Combo, Keymap};
 use crate::reader::Action;
 use crate::ui::{
-    ACCENT, Command, HAIR, Handled, INK, INK_F, Icon, Key, MUTED, MUTED_F, TICK, alpha, caps, draw_icon, fit, rgb,
+    ACCENT, Command, FILL_HOVER, HAIR, Handled, INK, INK_F, Icon, Key, MUTED, MUTED_F, SURFACE, SURFACE_SOLID, TICK,
+    alpha, caps, draw_icon, fit, radius, rgb, size,
 };
 
 mod draw;

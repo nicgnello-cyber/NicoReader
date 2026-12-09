@@ -113,21 +113,15 @@ impl Menu {
         let s = ctx.scale;
         let (f, spots) = self.frame(ctx);
         let mut l = Layer::default();
-        // ombra morbida (si vede sulle pagine chiare), filo, fondo
-        l.rects.push(Rect::new(f.x, f.y + 10.0 * s, f.w, f.h, [0.0, 0.0, 0.0, 0.55]).radius(12.0 * s).blur(26.0 * s));
-        l.rects.push(Rect::new(f.x, f.y, f.w, f.h, [1.0, 1.0, 1.0, 0.09]).radius(12.0 * s));
-        l.rects.push(
-            Rect::new(f.x + s, f.y + s, f.w - 2.0 * s, f.h - 2.0 * s, alpha(rgb(0x11, 0x10, 0x0E), 0.98))
-                .radius(11.0 * s),
-        );
+        panel(&mut l, [f.x, f.y, f.w, f.h], radius::LARGE * s, s);
         for (i, (row, spot)) in self.rows.iter().zip(&spots).enumerate() {
             let Some((x, top)) = *spot else { continue };
             let selected = self.selected == Some(i);
             if selected {
                 let (cw, h) = (self.width, row.height() * s);
                 l.rects.push(
-                    Rect::new(x + 6.0 * s, top + 2.0 * s, cw - 12.0 * s, h - 4.0 * s, [1.0, 1.0, 1.0, 0.065])
-                        .radius(7.0 * s),
+                    Rect::new(x + 6.0 * s, top + 2.0 * s, cw - 12.0 * s, h - 4.0 * s, FILL_HOVER)
+                        .radius(radius::SMALL * s),
                 );
             }
             self.draw_row(&mut l, row, (x, top), selected, s, m);
@@ -155,22 +149,23 @@ impl Menu {
                     let d = 6.0 * s;
                     l.rects.push(Rect::new(x + 17.0 * s - d / 2.0, top + h / 2.0 - d / 2.0, d, d, ACCENT).radius(d));
                 }
-                l.texts
-                    .push(Text::new(*label, Face::Sans, 13.5 * s, INK).weight(450).on_baseline(left, top + 22.0 * s));
-                l.texts.push(right_box(Text::new(key.as_str(), Face::Sans, 12.0 * s, MUTED).tabular()));
+                l.texts.push(
+                    Text::new(*label, Face::Sans, size::BODY * s, INK).weight(450).on_baseline(left, top + 22.0 * s),
+                );
+                l.texts.push(right_box(Text::new(key.as_str(), Face::Sans, size::SMALL * s, MUTED).tabular()));
             }
             Row::Recent { title, place, .. } => {
-                let title = Text::new(title.as_str(), Face::Serif, 17.0 * s, INK);
+                let title = Text::new(title.as_str(), Face::Serif, size::CARD * s, INK);
                 l.texts.push(fit(m, title, cw - 34.0 * s - 100.0 * s).on_baseline(left, top + 23.0 * s));
-                l.texts.push(right_box(Text::new(place.as_str(), Face::Sans, 12.0 * s, MUTED).tabular()));
+                l.texts.push(right_box(Text::new(place.as_str(), Face::Sans, size::SMALL * s, MUTED).tabular()));
             }
             Row::Folder { label, .. } => {
-                let shown = Text::new(label.as_str(), Face::Sans, 13.0 * s, INK);
+                let shown = Text::new(label.as_str(), Face::Sans, size::BODY * s, INK);
                 l.texts.push(fit(m, shown, cw - 34.0 * s - 70.0 * s).on_baseline(left, top + 22.0 * s));
                 let hint = if selected { t("togli", "remove") } else { "" };
-                l.texts.push(right_box(Text::new(hint, Face::Sans, 12.0 * s, ACCENT_TEXT)));
+                l.texts.push(right_box(Text::new(hint, Face::Sans, size::SMALL * s, ACCENT_TEXT)));
             }
-            Row::Head(text) => l.texts.push(caps(text, 10.0 * s, MUTED).on_baseline(left, top + 21.0 * s)),
+            Row::Head(text) => l.texts.push(caps(text, size::LABEL * s, MUTED).on_baseline(left, top + 21.0 * s)),
             Row::Sep => l.rects.push(Rect::new(x + 18.0 * s, (top + 6.0 * s).round(), cw - 36.0 * s, s.round(), HAIR)),
         }
     }

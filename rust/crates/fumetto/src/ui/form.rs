@@ -293,10 +293,10 @@ impl Form {
         l.rects.push(Rect::new(0.0, 0.0, vw, vh, [0.0, 0.0, 0.0, 0.96]));
         let top = ys[0] - 178.0 * s;
         let (kind, title, help) = self.heading();
-        l.texts.push(caps(kind, 11.0 * s, MUTED).on_baseline(x0, top));
-        l.texts.push(fit(m, Text::new(title, Face::Serif, 40.0 * s, INK), w).on_baseline(x0, top + 46.0 * s));
+        l.texts.push(caps(kind, size::LABEL * s, MUTED).on_baseline(x0, top));
+        l.texts.push(fit(m, Text::new(title, Face::Serif, size::DISPLAY * s, INK), w).on_baseline(x0, top + 46.0 * s));
         for (k, line) in help.into_iter().enumerate() {
-            let text = Text::new(line, Face::Sans, 13.0 * s, MUTED);
+            let text = Text::new(line, Face::Sans, size::BODY * s, MUTED);
             l.texts.push(fit(m, text, w).on_baseline(x0, top + (78.0 + 20.0 * k as f32) * s));
         }
         for ((i, &y), label) in ys[..self.count()].iter().enumerate().zip(self.labels()) {
@@ -307,7 +307,7 @@ impl Form {
         }
         let (line, color) = self.status();
         let below = ys[self.rows() - 1] + 50.0 * s;
-        l.texts.push(fit(m, Text::new(line, Face::Sans, 12.5 * s, color), w).on_baseline(x0, below));
+        l.texts.push(fit(m, Text::new(line, Face::Sans, size::SMALL * s, color), w).on_baseline(x0, below));
         l
     }
 
@@ -399,10 +399,10 @@ impl Form {
         &self, l: &mut Layer, (x0, w, y): (f32, f32, f32), label: &str, i: usize, s: f32, m: &mut dyn Measure,
     ) {
         let focused = i == self.focus && !self.busy;
-        l.texts.push(caps(label, 9.5 * s, if focused { INK } else { MUTED }).on_baseline(x0, y - 30.0 * s));
+        l.texts.push(caps(label, size::MICRO * s, if focused { INK } else { MUTED }).on_baseline(x0, y - 30.0 * s));
         let field = &self.fields[i];
         let shown = if self.masked(i) { "\u{2022}".repeat(field.chars().count()) } else { field.clone() };
-        let text = Text::new(tail(m, &shown, 17.0 * s, w - 12.0 * s), Face::Sans, 17.0 * s, INK);
+        let text = Text::new(tail(m, &shown, size::INPUT * s, w - 12.0 * s), Face::Sans, size::INPUT * s, INK);
         let tw = m.width(&text);
         l.texts.push(text.on_baseline(x0, y));
         underline(l, (x0, w, y), focused, s);
@@ -421,7 +421,8 @@ impl Form {
     /// La riga del verso di lettura: si cambia con le frecce.
     fn draw_direction(&self, l: &mut Layer, (x0, w, y): (f32, f32, f32), right_to_left: Option<bool>, s: f32) {
         let focused = self.focus == DIRECTION && !self.busy;
-        let label = caps(t("Verso di lettura", "Reading direction"), 9.5 * s, if focused { INK } else { MUTED });
+        let label =
+            caps(t("Verso di lettura", "Reading direction"), size::MICRO * s, if focused { INK } else { MUTED });
         l.texts.push(label.on_baseline(x0, y - 30.0 * s));
         let value = match right_to_left {
             None => t("Come dice il file", "As the file says"),
@@ -429,7 +430,7 @@ impl Form {
             Some(true) => t("Da destra a sinistra (manga)", "Right to left (manga)"),
         };
         let shown = format!("\u{2039}   {value}   \u{203a}");
-        l.texts.push(Text::new(shown, Face::Sans, 17.0 * s, INK).on_baseline(x0, y));
+        l.texts.push(Text::new(shown, Face::Sans, size::INPUT * s, INK).on_baseline(x0, y));
         underline(l, (x0, w, y), focused, s);
     }
 

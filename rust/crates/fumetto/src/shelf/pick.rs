@@ -64,8 +64,8 @@ impl Shelf {
         let s = g.s;
         let [x, y, w, h] = pick_bar_rect(g.view, s);
         let mut l = Layer::default();
-        l.rects.push(Rect::new(x, y + 6.0 * s, w, h, [0.0, 0.0, 0.0, 0.6]).radius(h / 2.0).blur(14.0 * s));
-        l.rects.push(Rect::new(x, y, w, h, alpha(PLATE, 0.99)).radius(h / 2.0));
+        // un pannello come gli altri, con il filo rosso di cio' che e' scelto
+        panel(&mut l, [x, y, w, h], h / 2.0, s);
         l.rects.push(Rect::new(x, y, w, h, ACCENT).radius(h / 2.0).stroke(s.round().max(1.0)));
         let n = self.picked.len();
         let count = if italian() {
@@ -74,7 +74,7 @@ impl Shelf {
             format!("{n} volume{} selected", if n == 1 { "" } else { "s" })
         };
         let room = w - (TAGS_W + CLOSE_W + 22.0) * s;
-        let count = fit(m, Text::new(count, Face::Sans, 14.0 * s, INK).tabular(), room);
+        let count = fit(m, Text::new(count, Face::Sans, size::LEAD * s, INK).tabular(), room);
         l.texts.push(count.on_baseline(x + 22.0 * s, y + h / 2.0 + 5.0 * s));
         let tags_x = x + w - (TAGS_W + CLOSE_W) * s;
         let on = self.hover == Some(Hit::PickTags);
@@ -83,10 +83,10 @@ impl Shelf {
             y + 7.0 * s,
             TAGS_W * s - 8.0 * s,
             h - 14.0 * s,
-            [1.0, 1.0, 1.0, if on { 0.16 } else { 0.1 }],
+            if on { FILL_STRONG } else { FILL_HOVER },
         );
         l.rects.push(pill.radius((h - 14.0 * s) / 2.0));
-        let label = Text::new(t("Tag\u{2026}", "Tags\u{2026}"), Face::Sans, 13.5 * s, INK)
+        let label = Text::new(t("Tag\u{2026}", "Tags\u{2026}"), Face::Sans, size::BODY * s, INK)
             .boxed(TAGS_W * s - 8.0 * s, Align::Center);
         l.texts.push(label.on_baseline(tags_x, y + h / 2.0 + 5.0 * s));
         let close = if self.hover == Some(Hit::PickClear) { INK_F } else { MUTED_F };

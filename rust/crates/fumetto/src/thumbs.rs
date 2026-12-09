@@ -16,7 +16,8 @@ use fumetto_render::{Align, Face, Layer, Measure, Rect, Text};
 use crate::reader::Action;
 use crate::strip::Glide;
 use crate::ui::{
-    self, ACCENT, Command, Handled, INK, INK_F, Icon, Key, MUTED, MUTED_F, PLATE, alpha, caps, draw_icon, fit,
+    self, ACCENT, Command, FILL_HOVER, Handled, INK, INK_F, Icon, Key, MUTED, MUTED_F, PLATE, alpha, caps, draw_icon,
+    fit, radius, size,
 };
 
 /// Cio' che le miniature devono sapere, dall'app.
@@ -302,7 +303,7 @@ impl Thumbs {
             }
             let color = if here || hovered { INK } else { MUTED };
             l.texts.push(
-                Text::new((i + 1).to_string(), Face::Sans, 12.0 * s, color)
+                Text::new((i + 1).to_string(), Face::Sans, size::SMALL * s, color)
                     .tabular()
                     .boxed(w, Align::Center)
                     .on_baseline(x, y + h + 28.0 * s),
@@ -325,7 +326,7 @@ impl Thumbs {
         .tabular();
         let count_w = m.width(&count);
         let x0 = (24.0 * s).round();
-        let title = fit(m, Text::new(d.title, Face::Serif, 22.0 * s, INK), vw - x0 - count_w - 160.0 * s);
+        let title = fit(m, Text::new(d.title, Face::Serif, size::TITLE * s, INK), vw - x0 - count_w - 160.0 * s);
         let title_w = m.width(&title);
         l.texts.push(title.on_baseline(x0, cy + 7.5 * s));
         l.texts.push(count.on_baseline(x0 + title_w + 18.0 * s, cy + 5.0 * s));
@@ -358,7 +359,7 @@ impl Thumbs {
         for (hit, icon, x, enabled, tip) in buttons {
             let hovered = self.hover == Some(hit) && enabled;
             if hovered {
-                l.rects.push(Rect::new(x, by, 36.0 * s, 36.0 * s, [1.0, 1.0, 1.0, 0.075]).radius(8.0 * s));
+                l.rects.push(Rect::new(x, by, 36.0 * s, 36.0 * s, FILL_HOVER).radius(radius::MEDIUM * s));
             }
             let color = if !enabled {
                 alpha(MUTED_F, 0.35)
