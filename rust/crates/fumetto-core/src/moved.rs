@@ -179,10 +179,12 @@ impl Prints {
     /// (trovati, senza niente di ricordato), uno a uno: con la stessa
     /// impronta, o (per uno sparito senza impronta) con lo stesso nome.
     fn match_moved(&self, known: &BTreeSet<String>, found: &HashMap<String, &PathBuf>) -> Vec<(PathBuf, PathBuf)> {
+        // i volumi di un server non si spostano su disco: non sono mai spariti
         let gone: Vec<(&String, Option<&Print>)> = known
             .iter()
-            .filter(|k| !found.contains_key(*k) && !Path::new(k.as_str()).exists())
-            .map(|k| (k, self.map.get(k)))
+            .map(|k| (k, Path::new(k.as_str())))
+            .filter(|(k, p)| !found.contains_key(*k) && !crate::remote::is_remote(p) && !p.exists())
+            .map(|(k, _)| (k, self.map.get(k)))
             .collect();
         if gone.is_empty() {
             return Vec::new();
@@ -371,5 +373,18 @@ mod tests {
         std::fs::rename(&tagged, &renamed).unwrap();
         let known = self::known(&[&tagged]);
         assert_eq!(prints.relink(&known, std::slice::from_ref(&renamed)), [(PathBuf::from(key(&tagged)), renamed)]);
+    }
+
+    /// Un volume di un server non e' mai "sparito": il suo nome non si
+    /// confronta con quelli dei file nuovi.
+    #[test]
+    fn i_volumi_dei_server_non_spariscono() {
+        let d = dir("server");
+        // lo stesso nome del file: senza la regola, lo si "ritroverebbe" dal nome
+        let local = d.join("Porto v01.cbz");
+        volume(&local, 31, 10_000);
+        let remote = "http://casa:25600/opds/libri/Porto v01.cbz";
+        let known: BTreeSet<String> = [remote.to_owned()].into();
+        assert!(Prints::in_memory().relink(&known, std::slice::from_ref(&local)).is_empty());
     }
 }

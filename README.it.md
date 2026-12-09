@@ -25,44 +25,44 @@ italiano e in inglese.
 |---|---|
 | **Windows** (quasi tutti i PC) | [NicoReader-windows-x64-setup.exe](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoReader-windows-x64-setup.exe) |
 | **Windows su ARM** (Snapdragon X, Surface Pro 11) | [NicoReader-windows-arm64-setup.exe](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoReader-windows-arm64-setup.exe) |
-| **macOS** 10.15 o piu' recente, Intel e Apple Silicon | [NicoReader-macos.dmg](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoReader-macos.dmg) |
+| **macOS** 10.15 o più recente, Intel e Apple Silicon | [NicoReader-macos.dmg](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoReader-macos.dmg) |
 | **Linux**: Ubuntu, Debian, Mint | [NicoReader-linux-x64.deb](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoReader-linux-x64.deb) |
 | **Linux**: qualsiasi distribuzione, un file solo | [NicoReader-linux-x64.AppImage](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoReader-linux-x64.AppImage) |
 | **Linux**: le altre distribuzioni | [NicoReader-linux-x64.tar.gz](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoReader-linux-x64.tar.gz) |
 
 Senza installare niente, su Windows: [zip x64](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoReader-windows-x64.zip),
 [zip ARM64](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoReader-windows-arm64.zip). Le versioni precedenti e le
-novita' di ognuna: [Releases](https://github.com/nicgnello-cyber/NicoReader/releases).
+novità di ognuna: [Releases](https://github.com/nicgnello-cyber/NicoReader/releases).
 
 ## Installarlo
 
-**Windows.** Si apre il `-setup.exe`. Non e' firmato, quindi la prima volta
+**Windows.** Si apre il `-setup.exe`. Non è firmato, quindi la prima volta
 Windows SmartScreen avvisa: "Ulteriori informazioni" -> "Esegui comunque".
-Installa per l'utente, senza chiedere di essere amministratore (si puo'
+Installa per l'utente, senza chiedere di essere amministratore (si può
 scegliere "per tutti"): menu Start, icona sul desktop se la si vuole, doppio
-clic sui CBZ, CBR, CB7 e CBT (solo se nessun altro programma li apre gia'),
+clic sui CBZ, CBR, CB7 e CBT (solo se nessun altro programma li apre già),
 NicoReader in "Apri con" anche per i PDF. Si disinstalla da Impostazioni -> App.
 
-**macOS.** Si apre il dmg e si trascina NicoReader in Applicazioni. Non e'
+**macOS.** Si apre il dmg e si trascina NicoReader in Applicazioni. Non è
 firmato con un account sviluppatore Apple, quindi la prima volta macOS lo
 blocca: si apre da Impostazioni di Sistema -> Privacy e sicurezza -> "Apri
 comunque" (una volta sola), oppure da Terminale con
 `xattr -dr com.apple.quarantine /Applications/NicoReader.app`. I volumi si
 aprono dal Finder (doppio clic su CBZ, CBR, CB7 e CBT se nessun'altra app li
-apre gia', "Apri con" per questi e per i PDF, o trascinandoli, anche una
+apre già, "Apri con" per questi e per i PDF, o trascinandoli, anche una
 cartella, sull'icona nel Dock) e dall'app (Cmd+O, la libreria).
 
 **Linux.** Il `.deb` si installa con un doppio clic o con
 `sudo apt install ./NicoReader-linux-x64.deb`: NicoReader finisce nel menu delle
-applicazioni e c'e' il comando `nicoreader`. Con il tar.gz: si scompatta dove
+applicazioni e c'è il comando `nicoreader`. Con il tar.gz: si scompatta dove
 si vuole e `./installa.sh` mette NicoReader nel menu e tra i programmi per aprire
 CBZ, CBR, CB7, CBT e PDF (solo per l'utente, senza sudo); `./installa.sh
 --rimuovi` lo toglie. L'AppImage non s'installa: lo si rende eseguibile
-(`chmod +x NicoReader-linux-x64.AppImage`, o Proprieta' → Consenti
+(`chmod +x NicoReader-linux-x64.AppImage`, o Proprietà → Consenti
 l'esecuzione) e lo si apre. Servono i driver Vulkan (Mesa, o quelli NVIDIA) e
-libxkbcommon-x11, che ogni desktop ha gia'.
+libxkbcommon-x11, che ogni desktop ha già.
 
-Il codice e' pronto anche per Linux ARM64, ma per lui non si fanno ancora
+Il codice è pronto anche per Linux ARM64, ma per lui non si fanno ancora
 pacchetti.
 
 ## Usarlo
@@ -124,7 +124,7 @@ Characters, Teams, Genre, Format, LanguageISO, Locations, Publisher,
 SeriesGroup, StoryArc, Tags), dai dati degli EPUB e da un server Komga o
 Kavita; e se ne aggiungono mentre si legge: **E** (o tasto destro → Tag del
 volume…, o dal menu di una copertina) apre i tag del volume. Si sceglie la
-categoria con ← →, si scrive (i tag gia' usati in libreria si suggeriscono,
+categoria con ← →, si scrive (i tag già usati in libreria si suggeriscono,
 con quanti volumi li hanno) e Invio lo aggiunge; la × lo toglie. I tag messi
 a mano stanno in `correzioni.json`, nella cartella dei dati: il file del
 volume non si tocca. Se lo sposti o lo rinomini fuori da NicoReader (in
@@ -133,7 +133,7 @@ dalla sua impronta (misura, inizio e fine del file, in `impronte.json`,
 presa appena gli dai un tag o lo apri): tag, correzioni, punto di lettura e
 segnalibri lo seguono. Un volume spostato prima che l'impronta ci fosse si
 riconosce dal nome del file, se nella libreria ce n'è uno solo così. Un clic su un tag porta in libreria fra gli altri volumi
-che ce l'hanno ("questo personaggio c'e' anche in..."). L'icona degli
+che ce l'hanno ("questo personaggio c'è anche in..."). L'icona degli
 scaffali nella barra della libreria mostra tutti i tag, per categoria; e la
 ricerca cerca sempre anche fra i tag, in ogni vista: i tag che rispondono
 stanno in una riga in testa ai volumi trovati. Mentre si scrive ("azio"),
@@ -151,17 +151,17 @@ aggiunge o si toglie a tutti i suoi volumi in un colpo, e un tag che ne hanno
 solo alcuni lo dice ("3/12"). Lo stesso dalla libreria: tasto destro sulla
 pila di una serie → Tag della serie…. Nell'elenco dei tag, tasto destro su un
 tag: *Rinomina…* gli cambia nome su tutti i volumi (se un tag con il nome
-nuovo c'e' gia', i due diventano uno), *Togli da tutti i volumi…* chiede
+nuovo c'è già, i due diventano uno), *Togli da tutti i volumi…* chiede
 conferma e lo toglie.
 
-La ricerca mette insieme piu' condizioni, che devono valere tutte:
+La ricerca mette insieme più condizioni, che devono valere tutte:
 `personaggio:wolverine autore:"chris claremont" -tag:letto` trova i volumi
 con Wolverine, di Chris Claremont, che non hai ancora segnato "letto". Fra
-virgolette ci sono piu' parole insieme, e il nome di un tag dev'essere
+virgolette ci sono più parole insieme, e il nome di un tag dev'essere
 proprio quello; il meno davanti esclude. La tendina completa l'ultima
 condizione fra i volumi che rispondono alle altre.
 
-Per dare dei tag a piu' volumi insieme, anche di serie diverse: si sceglie
+Per dare dei tag a più volumi insieme, anche di serie diverse: si sceglie
 il primo con **Ctrl+clic** (Cmd+clic su macOS), con **Spazio** sulla
 copertina evidenziata dalle frecce, o con tasto destro → Seleziona; poi
 basta un clic sulle altre copertine. Un clic su una pila la apre, per
@@ -174,11 +174,11 @@ tolto da tutti) si annulla con **Ctrl+Z** (Cmd+Z), uno dopo l'altro.
 
 Una ricerca che serve spesso si salva: mentre si cerca, il segno nella
 barra della ricerca chiede un nome, e la ricerca compare in testa ai tag
-("Wolverine da leggere"); un clic la rifa' con i volumi di quel momento. Il
-segno rosso dice che la ricerca scritta e' gia' salvata: un altro clic la
+("Wolverine da leggere"); un clic la rifà con i volumi di quel momento. Il
+segno rosso dice che la ricerca scritta è già salvata: un altro clic la
 toglie (o tasto destro sulla sua copertina fra i tag).
 
-Luminosita', contrasto e gamma (impostazioni → Immagine) valgono per tutti
+Luminosità, contrasto e gamma (impostazioni → Immagine) valgono per tutti
 i volumi; con un volume aperto, *Solo per questo volume* li tiene per lui,
 per le scansioni troppo chiare o troppo scure, e gli altri restano come
 sono.
@@ -250,7 +250,7 @@ per Windows, l'AppImage, il tar.gz e il .deb per Linux, il dmg per macOS):
 
 L'installer per Windows vuole Inno Setup 6 (`winget install
 JRSoftware.InnoSetup`); senza, `pacchetto.ps1` lo dice e fa solo lo zip. Il
-.deb vuole `dpkg-deb`, che c'e' su Debian e Ubuntu.
+.deb vuole `dpkg-deb`, che c'è su Debian e Ubuntu.
 
 Gli stessi li fa GitHub Actions (`.github/workflows/pacchetti.yml`): a mano da
 Actions -> Pacchetti -> Run workflow (scegliendo i sistemi), per ogni tag `v*`,
@@ -265,14 +265,14 @@ GitHub (Releases -> Draft a new release -> tag `v0.5.3`, "create on publish"
     git push origin v0.5.3
 
 Actions fa i pacchetti di tutti i sistemi e li pubblica nella Release `v0.5.3`,
-con i nomi senza versione dei link (se il tag non e' la versione di
+con i nomi senza versione dei link (se il tag non è la versione di
 Cargo.toml si ferma), e con le note di `.github/note-release.md` se la
 Release non ne ha. Per riscrivere solo le note della versione attuale: Run
 workflow con "note" spuntato.
 
 ## Licenza
 
-NicoReader e' distribuito con licenza MIT o Apache-2.0, a scelta
+NicoReader è distribuito con licenza MIT o Apache-2.0, a scelta
 ([LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE)). Le librerie
 che contiene hanno le loro licenze, raccolte nei pacchetti nella cartella
 `licenze`.

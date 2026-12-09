@@ -119,7 +119,7 @@ impl App {
         let top = self.top() as f32;
         let dt = self.last_tick.map_or(self.stats.refresh_ms / 1000.0, |t| (now - t).as_secs_f32()).min(0.05);
         self.last_tick = Some(now);
-        let Some(reader) = &mut self.reader else { return self.draw_gallery(now) };
+        let Some(reader) = &mut self.reader else { return self.draw_home(now) };
         let gliding = reader.advance_glide(dt);
         let prepared = Prepared { shown: &self.shown, cpu: &self.cpu_pages };
         let mut items = reader.layout(&prepared);
@@ -165,8 +165,8 @@ impl App {
         }
     }
 
-    /// Nessun volume: la galleria vuota, con le copertine degli ultimi letti.
-    fn draw_gallery(&mut self, now: Instant) {
+    /// Nessun volume: la Home, con le copertine degli ultimi letti.
+    fn draw_home(&mut self, now: Instant) {
         let ctx = context(
             self.window.as_deref(),
             &self.book,
@@ -487,13 +487,13 @@ impl App {
         // da qui i thread di lavoro caricano da se' le pagine che preparano
         let renderer = Arc::new(renderer);
         let _ = self.uploader.set(renderer.clone());
+        let for_covers = renderer.clone();
         self.gfx = Some(Gfx { window, surface, config, gpu, renderer, overlay });
         for (index, (page, target)) in std::mem::take(&mut self.cpu_pages) {
             self.keep(index, page, None, target);
         }
         // e le copertine
-        let renderer = self.gfx.as_ref().map(|g| g.renderer.clone()).expect("appena messa");
-        self.covers.upload_all(&renderer);
+        self.covers.upload_all(&for_covers);
         self.stats.gpu_ms = Some(self.stats.now_ms());
         Ok(())
     }

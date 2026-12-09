@@ -1,5 +1,5 @@
 //! Cio' che sta sopra la tavola oltre alla barra: la didascalia, il
-//! righello, vai a pagina, la galleria vuota, la lente, gli avvisi.
+//! righello, vai a pagina, la lente, gli avvisi.
 
 use super::*;
 

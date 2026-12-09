@@ -38,8 +38,8 @@ impl App {
             TagsOf::Series(name) => name.clone(),
             TagsOf::Volumes(paths) => match paths.as_slice() {
                 [one] => self.tags_title(one),
-                _ if italian() => format!("{} volumi scelti", paths.len()),
-                _ => format!("{} picked volumes", paths.len()),
+                _ if italian() => format!("{} volumi selezionati", paths.len()),
+                _ => format!("{} selected volumes", paths.len()),
             },
         };
         let (scopes, known) = (self.tag_scopes(&of), self.known_tags());
@@ -71,7 +71,7 @@ impl App {
                 self.tag_undo.push((before, change));
             }
             Err(e) => {
-                let head = t("Impossibile salvare i tag", "Can't save the tags");
+                let head = t("Impossibile salvare i tag", "Can’t save the tags");
                 self.ui.toast(format!("{head}: {e}"), Instant::now());
             }
         }
@@ -84,7 +84,7 @@ impl App {
     pub(super) fn undo_tags(&mut self) -> bool {
         let Some((before, change)) = self.tag_undo.pop() else { return false };
         if let Err(e) = self.edits.restore(&before) {
-            let head = t("Impossibile annullare", "Can't undo");
+            let head = t("Impossibile annullare", "Can’t undo");
             self.ui.toast(format!("{head}: {e}"), Instant::now());
             return true;
         }
@@ -149,7 +149,7 @@ impl App {
         let paths = self.tagged(&old);
         let merged = !old.same(&new) && self.lib.owned().iter().any(|e| e.groups.iter().any(|g| g.same(&new)));
         if !self.change_tag(&paths, TagChange::Rename(old.clone(), new.clone())) {
-            let error = t("Impossibile salvare il nome nuovo.", "Can't save the new name.");
+            let error = t("Impossibile salvare il nome nuovo.", "Can’t save the new name.");
             return self.ui.form_done(Err(error.into()));
         }
         self.ui.form_done(Ok(()));
@@ -222,10 +222,9 @@ impl App {
             self.ui.toast(text, Instant::now());
             return self.changed();
         }
+        // la libreria si vede solo se e' aperta, con o senza un volume sotto
         self.thumbs_open = false;
-        if self.book.is_some() {
-            self.library_open = true;
-        }
+        self.library_open = true;
         self.refresh_shelf();
         self.ui.reset();
         self.ui.shelf.enter_group(kind, name);

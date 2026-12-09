@@ -49,7 +49,7 @@ pub fn last_crash(dir: &Path) -> Option<String> {
     let _ = std::fs::remove_file(dir.join(FLAG));
     Some(format!(
         "{}\n\n{}\n\n{} {}",
-        t("L'ultima volta NicoReader si è chiuso per un errore.", "Last time NicoReader closed because of an error."),
+        t("L’ultima volta NicoReader si è chiuso per un errore.", "Last time NicoReader closed because of an error."),
         reason.trim(),
         t("I dettagli sono in", "The details are in"),
         dir.join(LOG).display()

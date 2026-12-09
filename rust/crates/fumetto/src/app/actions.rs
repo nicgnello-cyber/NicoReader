@@ -133,10 +133,15 @@ impl App {
         self.settings.hud = !self.settings.hud;
         self.save_settings();
         self.fit_view();
-        let note = if self.settings.hud {
-            t("Barra in alto", "Top bar")
-        } else {
-            t("Barra nascosta: H per riaverla", "Bar hidden: H brings it back")
+        // il tasto per riaverla e' quello scelto, non per forza H
+        let key = self.keymap.label(Bind::Hud);
+        let note = match (self.settings.hud, key.is_empty()) {
+            (true, _) => t("Barra in alto", "Top bar").to_owned(),
+            (false, true) => {
+                t("Barra nascosta: torna dalle impostazioni", "Bar hidden: bring it back in the settings").to_owned()
+            }
+            (false, false) if fumetto_core::lingua::italian() => format!("Barra nascosta: {key} per riaverla"),
+            (false, false) => format!("Bar hidden: {key} brings it back"),
         };
         self.ui.toast(note, Instant::now());
         self.changed();
@@ -151,7 +156,7 @@ impl App {
         }
         let quit = self.keymap.label(Bind::Quit);
         let note = if quit.is_empty() {
-            t("Esc non chiude NicoReader", "Esc doesn't close NicoReader").to_owned()
+            t("Esc non chiude NicoReader", "Esc doesn’t close NicoReader").to_owned()
         } else if fumetto_core::lingua::italian() {
             format!("Per uscire: {quit}")
         } else {

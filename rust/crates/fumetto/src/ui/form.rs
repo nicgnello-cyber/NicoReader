@@ -209,7 +209,7 @@ impl Form {
                 let url = self.fields[0].trim();
                 if url.is_empty() {
                     self.focus = 0;
-                    Err(t("Manca l'indirizzo del server.", "The server address is missing."))
+                    Err(t("Manca l’indirizzo del server.", "The server address is missing."))
                 } else {
                     // "casa:25600" vale "http://casa:25600"
                     let url = if url.contains("://") { url.to_owned() } else { format!("http://{url}") };
@@ -241,7 +241,7 @@ impl Form {
         let [title, series, number] = &self.fields;
         let number = number.trim();
         let parsed = if number.is_empty() { Some(None) } else { number.parse::<u32>().ok().map(Some) };
-        let parsed = parsed.ok_or(t("Il numero dev'essere un numero intero.", "The number must be a whole number."))?;
+        let parsed = parsed.ok_or(t("Il numero dev’essere un numero intero.", "The number must be a whole number."))?;
         let mut edit = v.existing.clone();
         if *title != v.initial[0] {
             // il titolo vuoto: torna quello del file
@@ -323,7 +323,7 @@ impl Form {
                         "The new name applies to every volume with the tag.",
                     ),
                     t(
-                        "Se un tag con quel nome c'\u{e8} gi\u{e0}, i due diventano uno.",
+                        "Se un tag con quel nome c’\u{e8} gi\u{e0}, i due diventano uno.",
                         "If a tag with that name already exists, the two become one.",
                     ),
                 ],
@@ -333,12 +333,12 @@ impl Form {
                 &v.name,
                 [
                     t(
-                        "Si correggono per NicoReader: il file resta com'\u{e8}.",
-                        "They're corrected for NicoReader: the file stays as it is.",
+                        "Si correggono per NicoReader: il file resta com’\u{e8}.",
+                        "They’re corrected for NicoReader: the file stays as it is.",
                     ),
                     t(
                         "Senza serie \u{e8} un volume unico; il titolo vuoto torna quello del file.",
-                        "No series makes it a standalone volume; an empty title goes back to the file's.",
+                        "No series makes it a standalone volume; an empty title goes back to the file’s.",
                     ),
                 ],
             ),
@@ -347,10 +347,10 @@ impl Form {
                 query,
                 [
                     t(
-                        "Con un nome, sta fra i tag: un clic la rifa' con i volumi di quel momento.",
+                        "Con un nome, sta fra i tag: un clic la rifà con i volumi di quel momento.",
                         "With a name, it sits among the tags: a click runs it again on the volumes of the moment.",
                     ),
-                    t("Un nome gia' usato la sostituisce.", "A name already in use replaces that search."),
+                    t("Un nome già usato la sostituisce.", "A name already in use replaces that search."),
                 ],
             ),
             Purpose::Pdf(_, title) => (
@@ -369,11 +369,11 @@ impl Form {
                 "Komga, Kavita",
                 [
                     t(
-                        "Komga: l'indirizzo del server (http://casa:25600), con nome e password.",
+                        "Komga: l’indirizzo del server (http://casa:25600), con nome e password.",
                         "Komga: the server address (http://home:25600), with user name and password.",
                     ),
                     t(
-                        "Kavita: il link OPDS che c'\u{e8} nelle impostazioni dell'utente; nome e password non servono.",
+                        "Kavita: il link OPDS che c’\u{e8} nelle impostazioni dell’utente; nome e password non servono.",
                         "Kavita: the OPDS link from the user settings; no user name or password needed.",
                     ),
                 ],

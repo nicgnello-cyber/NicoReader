@@ -37,7 +37,7 @@ fn image_rows(volume: Option<bool>) -> Vec<Row> {
         ),
         _ => t(
             "Valgono per tutte le pagine e si vedono subito. Si applicano dopo il rimpicciolimento in luce \
-             lineare, che resta com'è.",
+             lineare, che resta com’è.",
             "They apply to every page, live, after the linear-light resampling, which stays as it is.",
         ),
     }));
@@ -66,7 +66,7 @@ fn reading_rows(settings: &Settings) -> Vec<Row> {
             more: Pref::Slideshow((secs + 1).min(120)),
         },
         toggle(
-            t("Riapri l'ultimo volume all'avvio", "Reopen the last volume at launch"),
+            t("Riapri l’ultimo volume all’avvio", "Reopen the last volume at launch"),
             settings.resume_last,
             Pref::ResumeLast,
         ),
@@ -76,7 +76,7 @@ fn reading_rows(settings: &Settings) -> Vec<Row> {
             Pref::CheckUpdates,
         ),
         Row::Note(t(
-            "A ogni avvio chiede a GitHub qual è l'ultima versione. Non manda nient'altro.",
+            "A ogni avvio chiede a GitHub qual è l’ultima versione. Non manda nient’altro.",
             "At each launch it asks GitHub which version is the latest. Nothing else is sent.",
         )),
     ]
@@ -87,8 +87,8 @@ fn lens_rows() -> Vec<Row> {
         Row::Slider { label: t("Ingrandimento", "Magnification"), which: Slider::LensZoom },
         Row::Slider { label: t("Grandezza", "Size"), which: Slider::LensSize },
         Row::Note(t(
-            "La lente mostra i pixel veri della pagina. Con la lente accesa la rotella cambia l'ingrandimento.",
-            "The magnifier shows the page's real pixels. While it is on, the wheel changes the magnification.",
+            "La lente mostra i pixel veri della pagina. Con la lente accesa la rotella cambia l’ingrandimento.",
+            "The magnifier shows the page’s real pixels. While it is on, the wheel changes the magnification.",
         )),
     ]
 }
@@ -96,7 +96,7 @@ fn lens_rows() -> Vec<Row> {
 /// Ogni comando con i suoi tasti, per gruppi.
 fn key_rows(keys: &Keymap) -> Vec<Row> {
     let mut rows = vec![Row::Note(t(
-        "Fai clic su un comando e premi il tasto nuovo: Esc lascia com'era, Backspace toglie il tasto.",
+        "Fai clic su un comando e premi il tasto nuovo: Esc lascia com’era, Backspace toglie il tasto.",
         "Click a command and press the new key: Esc keeps it, Backspace removes it.",
     ))];
     let mut group = "";

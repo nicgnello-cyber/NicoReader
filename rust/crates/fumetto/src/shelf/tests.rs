@@ -736,7 +736,7 @@ fn piu_volumi_scelti_con_ctrl_clic() {
     assert!(matches!(&rows[0], Row::Item { cmd, .. } if *cmd == all));
     // in basso la barra: "Tag…" apre i tag dei volumi scelti, si vede
     let layers = shelf.layers(&d, view, 1.0, &mut fumetto_render::Estimate);
-    assert!(layers.iter().flat_map(|l| &l.texts).any(|t| t.text.starts_with("3 volumes picked")));
+    assert!(layers.iter().flat_map(|l| &l.texts).any(|t| t.text.starts_with("3 volumes selected")));
     let tags = layers.iter().flat_map(|l| &l.texts).find(|t| t.text == "Tags\u{2026}").expect("il tasto");
     assert_eq!(shelf.click(&d, view, 1.0, tags.x + 20.0, tags.y + 5.0), Handled::Yes(Some(all)));
     // di nuovo Ctrl+clic: la si lascia; Esc lascia tutto

@@ -90,7 +90,7 @@ impl App {
                 let head = if fumetto_core::lingua::italian() {
                     format!("Impossibile installare NicoReader {}.", release.version)
                 } else {
-                    format!("Can't install NicoReader {}.", release.version)
+                    format!("Can’t install NicoReader {}.", release.version)
                 };
                 let page = t("La si scarica dalla sua pagina:", "It can be downloaded from its page:");
                 self.notify(format!("{head}\n\n{e}\n\n{page}\n{}", release.url));
@@ -101,7 +101,7 @@ impl App {
     pub(super) fn open_release_page(&mut self, url: &str) {
         self.dialog = false;
         if let Err(e) = system::open_url(url) {
-            self.notify(format!("{}\n\n{url}\n\n{e}", t("Impossibile aprire la pagina.", "Can't open the page.")));
+            self.notify(format!("{}\n\n{url}\n\n{e}", t("Impossibile aprire la pagina.", "Can’t open the page.")));
         }
     }
 

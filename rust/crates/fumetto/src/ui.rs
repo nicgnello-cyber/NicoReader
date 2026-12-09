@@ -4,7 +4,7 @@
 //! quando serve. In alto una barra sottile con i tasti (H la nasconde, e
 //! allora titolo e pagina compaiono muovendo il mouse); cambiando modo, una
 //! riga dice cosa e' cambiato; Ctrl+G chiede la pagina; il tasto destro apre
-//! il menu; senza volume, la galleria mostra gli ultimi letti.
+//! il menu; senza volume, la Home (vedi `welcome`).
 //!
 //! Qui non c'e' niente di grafico ne' di winit: si decide cosa mostrare e
 //! dove (una [`Scene`] da disegnare) e cosa fare di tasti e clic. Cosi' si
@@ -54,7 +54,7 @@ pub(crate) use style::{
 use tags::TagsForm;
 pub use tags::{Reach, TagScope, TagsOf};
 pub use welcome::welcome_covers;
-use welcome::{home_button_at, recent_shown, welcome, welcome_hit};
+use welcome::{home_button_at, home_buttons, home_command, recent_shown, welcome, welcome_hit};
 
 /// Quanto resta la didascalia dopo l'ultimo movimento del mouse.
 const CAPTION_HOLD: Duration = Duration::from_millis(2400);
@@ -590,6 +590,7 @@ impl Ui {
         self.goto = None;
         self.menu = None;
         self.selected = None;
+        self.home_hover = None;
     }
 
     /// Quando ridisegnare, se non succede nient'altro: `now` mentre qualcosa

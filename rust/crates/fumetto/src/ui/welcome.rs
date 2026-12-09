@@ -23,11 +23,11 @@ fn buttons() -> [(&'static str, Command); 7] {
     [
         (t("Libreria", "Library"), Command::Act(Action::ToggleLibrary)),
         (t("Tag", "Tags"), Command::OpenTags),
-        (t("Apri file\u{2026}", "Open file\u{2026}"), Command::Act(Action::Open)),
-        (t("Apri cartella\u{2026}", "Open folder\u{2026}"), Command::Act(Action::OpenFolder)),
-        (t("Aggiungi cartella\u{2026}", "Add a folder\u{2026}"), Command::Act(Action::AddLibraryFolder)),
-        (t("Aggiungi server\u{2026}", "Add a server\u{2026}"), Command::AskServer),
-        (t("Impostazioni", "Settings"), Command::Act(Action::ToggleSettings)),
+        (t("Apri un volume\u{2026}", "Open a volume\u{2026}"), Command::Act(Action::Open)),
+        (t("Apri una cartella\u{2026}", "Open a folder\u{2026}"), Command::Act(Action::OpenFolder)),
+        (t("Aggiungi una cartella\u{2026}", "Add a folder\u{2026}"), Command::Act(Action::AddLibraryFolder)),
+        (t("Aggiungi un server\u{2026}", "Add a server\u{2026}"), Command::AskServer),
+        (t("Impostazioni\u{2026}", "Settings\u{2026}"), Command::Act(Action::ToggleSettings)),
     ]
 }
 
@@ -111,11 +111,20 @@ pub(super) fn welcome(ctx: &Context, selected: Option<usize>, hover: Option<usiz
     if !recent.is_empty() {
         let line_y = lay.rows_top - TO_RECENT * s + 34.0 * s;
         l.rects.push(Rect::new((cx - 20.0 * s).round(), line_y.round(), (40.0 * s).round(), s.round(), TICK));
-        l.texts.push(centered(caps(t("Continua a leggere", "Keep reading"), 10.0 * s, MUTED), line_y + 34.0 * s));
+        l.texts.push(centered(caps(t("Continua a leggere", "Continue reading"), 10.0 * s, MUTED), line_y + 34.0 * s));
         draw_recent(&mut l, ctx, recent, selected, m);
     }
     l.texts.push(centered(Text::new(keys_hint(ctx), Face::Sans, 12.0 * s, fade(MUTED, 0.75)), vh - 36.0 * s));
     l
+}
+
+/// Quanti tasti ha la Home, e il comando del tasto `i` (per la tastiera).
+pub(super) fn home_buttons() -> usize {
+    buttons().len()
+}
+
+pub(super) fn home_command(i: usize) -> Option<Command> {
+    buttons().into_iter().nth(i).map(|(_, cmd)| cmd)
 }
 
 /// Il tasto della Home in (`x`, `y`), con il suo comando.

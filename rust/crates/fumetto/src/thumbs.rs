@@ -338,14 +338,14 @@ impl Thumbs {
                 Icon::Minus,
                 smaller,
                 next_size(d.size, false).is_some(),
-                t("Miniature piu\u{2019} piccole   \u{00b7}   \u{2212}", "Smaller thumbnails   \u{00b7}   \u{2212}"),
+                t("Miniature più piccole   \u{00b7}   \u{2212}", "Smaller thumbnails   \u{00b7}   \u{2212}"),
             ),
             (
                 Hit::Bigger,
                 Icon::Plus,
                 bigger,
                 next_size(d.size, true).is_some(),
-                t("Miniature piu\u{2019} grandi   \u{00b7}   +", "Larger thumbnails   \u{00b7}   +"),
+                t("Miniature più grandi   \u{00b7}   +", "Larger thumbnails   \u{00b7}   +"),
             ),
             (
                 Hit::Close,

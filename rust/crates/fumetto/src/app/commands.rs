@@ -76,7 +76,7 @@ impl App {
             return self.notify(
                 t(
                     "Questo volume non si apre: non so quante pagine abbia.",
-                    "This volume doesn't open: its page count is unknown.",
+                    "This volume doesn’t open: its page count is unknown.",
                 )
                 .to_owned(),
             );
@@ -159,7 +159,7 @@ impl App {
                 self.check_update();
             }
             // queste passano per le loro azioni: fanno anche il resto
-            // (rifare le pagine, spostarle sotto la barra, scaricare l'AI)
+            // (rifare le pagine, spostarle sotto la barra, preparare l'AI)
             Pref::Trim(on) => match &self.reader {
                 Some(r) if r.trim != on => self.act(Action::ToggleTrim, event_loop),
                 Some(_) => {}

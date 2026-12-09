@@ -72,7 +72,7 @@ The code also builds for Linux ARM64, but there are no packages for it yet.
 
 NicoReader always starts from the **Home** page: buttons for the library,
 the tags, opening a file or a folder, adding a folder or a server to the
-library, the settings; and below, "Keep reading" with the volumes you read
+library, the settings; and below, "Continue reading" with the volumes you read
 last. The little house at the top left (in the reader and in the library)
 takes you back Home, and so does closing a volume or Esc from the library.
 To reopen the last volume at launch instead, turn on "Reopen the last

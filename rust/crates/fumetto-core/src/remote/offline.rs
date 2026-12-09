@@ -89,7 +89,7 @@ pub fn can_download(path: &Path) -> bool {
 /// Scarica il volume intero (puo' metterci minuti: da un thread a parte).
 pub fn download(path: &Path) -> Result<PathBuf, String> {
     let (Some(v), Some(url), Some(dir)) = (Volume::from_path(path), download_url(path), downloads_dir()) else {
-        return Err(t("il server non offre il file da scaricare", "the server doesn't offer the file").into());
+        return Err(t("il server non offre il file da scaricare", "the server doesn’t offer the file").into());
     };
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let target = dir.join(format!("{}.{}", hash(&v.template), extension(&url)));

@@ -255,10 +255,10 @@ pub(super) fn clean_title(title: &str, series: Option<&str>) -> String {
 /// non c'e' un catalogo, si prova dove Komga lo tiene.
 pub(super) fn root(url: &str, login: Option<(&str, &str)>) -> Result<(String, Feed), String> {
     let not_opds =
-        || t("a questo indirizzo non c'\u{e8} un catalogo OPDS", "there is no OPDS catalog at this address").to_owned();
+        || t("a questo indirizzo non c’\u{e8} un catalogo OPDS", "there is no OPDS catalog at this address").to_owned();
     if !is_remote(Path::new(url)) {
         return Err(t(
-            "l'indirizzo deve cominciare con http:// o https://",
+            "l’indirizzo deve cominciare con http:// o https://",
             "the address must start with http:// or https://",
         )
         .into());

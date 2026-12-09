@@ -51,7 +51,7 @@ impl fmt::Display for Error {
         match self {
             Error::NotFound => f.write_str(t(
                 "Non si trova: forse è stato spostato o rinominato.",
-                "It can't be found: it may have been moved or renamed.",
+                "It can’t be found: it may have been moved or renamed.",
             )),
             Error::NoImages => f.write_str(t("Non contiene immagini.", "It contains no images.")),
             Error::Unsupported => f.write_str(t(
@@ -64,7 +64,7 @@ impl fmt::Display for Error {
             Error::Password => f.write_str(t("È protetto da password.", "It is password protected.")),
             Error::TextEpub => f.write_str(t(
                 "È un EPUB di testo: NicoReader legge gli EPUB fatti di immagini (manga e fumetti).",
-                "It's a text EPUB: NicoReader reads EPUBs made of images (manga and comics).",
+                "It’s a text EPUB: NicoReader reads EPUBs made of images (manga and comics).",
             )),
             // "il server non risponde..." in testa alla frase
             Error::Remote(e) => {
@@ -575,7 +575,7 @@ fn rar_read(path: &Path, want: &str) -> Result<Vec<u8>, Error> {
         }
         cursor = header.skip().map_err(rar_err)?;
     }
-    Err(Error::Archive(format!("{want} {}", t("non è più nell'archivio", "is no longer in the archive"))))
+    Err(Error::Archive(format!("{want} {}", t("non è più nell’archivio", "is no longer in the archive"))))
 }
 
 #[cfg(test)]

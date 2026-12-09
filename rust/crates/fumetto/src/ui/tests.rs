@@ -375,14 +375,37 @@ fn i_tasti_della_home() {
         ui.click(text.x + 10.0, text.y - 5.0, &c)
     };
     assert_eq!(press(&mut ui, "Library"), Handled::Yes(Some(Command::Act(Action::ToggleLibrary))));
-    assert_eq!(press(&mut ui, "Open file\u{2026}"), Handled::Yes(Some(Command::Act(Action::Open))));
-    assert_eq!(press(&mut ui, "Settings"), Handled::Yes(Some(Command::Act(Action::ToggleSettings))));
+    assert_eq!(press(&mut ui, "Open a volume\u{2026}"), Handled::Yes(Some(Command::Act(Action::Open))));
+    assert_eq!(press(&mut ui, "Settings\u{2026}"), Handled::Yes(Some(Command::Act(Action::ToggleSettings))));
     // i tag: la libreria, ma sull'elenco dei tag
     assert_eq!(press(&mut ui, "Tags"), Handled::Yes(Some(Command::Act(Action::ToggleLibrary))));
     assert!(ui.shelf.groups);
     // aggiungere un server: il modulo, qui
     assert_eq!(press(&mut ui, "Add a server\u{2026}"), Handled::Yes(None));
     assert!(ui.modal());
+}
+
+/// La Home si usa anche da tastiera: le frecce di lato fra i tasti, su e giu'
+/// fra gli ultimi letti, Invio fa cio' che e' scelto.
+#[test]
+fn la_home_da_tastiera() {
+    let recent = [Recent { path: "a.cbz".into(), title: "A".into(), place: "letto".into() }];
+    let c = ctx(None, &recent);
+    let mut ui = Ui::new();
+    ui.key(Key::Right, &c);
+    assert_eq!(
+        ui.key(Key::Enter, &c),
+        Handled::Yes(Some(Command::Act(Action::ToggleLibrary))),
+        "il primo: la libreria"
+    );
+    ui.key(Key::Left, &c);
+    assert_eq!(ui.key(Key::Enter, &c), Handled::Yes(Some(Command::Act(Action::ToggleSettings))), "a sinistra si gira");
+    // giu': un ultimo letto, e il tasto non e' piu' scelto
+    ui.key(Key::Down, &c);
+    assert_eq!(ui.key(Key::Enter, &c), Handled::Yes(Some(Command::Open("a.cbz".into()))));
+    // senza niente di scelto, Invio non fa niente
+    let mut ui = Ui::new();
+    assert_eq!(ui.key(Key::Enter, &c), Handled::Yes(None));
 }
 
 #[test]

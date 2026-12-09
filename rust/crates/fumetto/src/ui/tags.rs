@@ -321,7 +321,9 @@ impl TagsForm {
             _ if self.scopes.len() > 1 => t("Tag", "Tags").to_owned(),
             Reach::Volume => t("Tag del volume", "Volume tags").to_owned(),
             Reach::Series(_) => format!("{} \u{00b7} {n}", t("Tag della serie", "Series tags")),
-            Reach::Picked => format!("{} \u{00b7} {n}", t("Tag dei volumi scelti", "Tags of the picked volumes")),
+            Reach::Picked => {
+                format!("{} \u{00b7} {n}", t("Tag dei volumi selezionati", "Tags of the selected volumes"))
+            }
         };
         l.texts.push(caps(&head, 11.0 * s, MUTED).on_baseline(x0, top));
         let title = fit(m, Text::new(self.title.as_str(), Face::Serif, 32.0 * s, INK), w);
@@ -381,7 +383,7 @@ impl TagsForm {
             let label = match &scope.reach {
                 Reach::Volume => t("Questo volume", "This volume").to_owned(),
                 Reach::Series(_) => format!("{} \u{00b7} {n}", t("Tutta la serie", "The whole series")),
-                Reach::Picked => format!("{} \u{00b7} {n}", t("I volumi scelti", "The picked volumes")),
+                Reach::Picked => format!("{} \u{00b7} {n}", t("I volumi selezionati", "The selected volumes")),
             };
             let color = if on {
                 INK
@@ -508,8 +510,8 @@ impl TagsForm {
             (Reach::Volume, false) => format!("On this volume \u{00b7} {}", tags.len()),
             (Reach::Series(_), true) => format!("Sui volumi della serie \u{00b7} {}", tags.len()),
             (Reach::Series(_), false) => format!("On the volumes of the series \u{00b7} {}", tags.len()),
-            (Reach::Picked, true) => format!("Sui volumi scelti \u{00b7} {}", tags.len()),
-            (Reach::Picked, false) => format!("On the picked volumes \u{00b7} {}", tags.len()),
+            (Reach::Picked, true) => format!("Sui volumi selezionati \u{00b7} {}", tags.len()),
+            (Reach::Picked, false) => format!("On the selected volumes \u{00b7} {}", tags.len()),
         };
         l.texts.push(caps(&head, 10.0 * s, MUTED).on_baseline(x0, y0));
         l.rects.push(Rect::new(x0, (y0 + 10.0 * s).round(), w, s.round(), alpha(HAIR, 0.7)));

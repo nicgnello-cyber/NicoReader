@@ -133,10 +133,10 @@ impl Menu {
             self.draw_row(&mut l, row, (x, top), selected, s, m);
         }
         // fra le colonne un filo, come la piega fra due pagine
-        let mut fold = f.x + self.width;
-        while fold < f.x + f.w - 1.0 {
-            l.rects.push(Rect::new(fold.round(), f.y + 18.0 * s, s.round(), f.h - 36.0 * s, HAIR));
-            fold += self.width;
+        let columns = (f.w / self.width).round() as usize;
+        for n in 1..columns {
+            let fold = (f.x + n as f32 * self.width).round();
+            l.rects.push(Rect::new(fold, f.y + 18.0 * s, s.round(), f.h - 36.0 * s, HAIR));
         }
         l
     }
@@ -282,13 +282,13 @@ pub(super) fn main_rows(ctx: &Context) -> Vec<Row> {
 fn general_rows(ctx: &Context) -> Vec<Row> {
     let i = |label, bind, on, action| item(ctx, label, bind, on, action);
     let mut rows = vec![
-        i(t("Apri\u{2026}", "Open\u{2026}"), Bind::Open, false, Action::Open),
-        i(t("Apri cartella\u{2026}", "Open folder\u{2026}"), Bind::OpenFolder, false, Action::OpenFolder),
+        i(t("Apri un volume\u{2026}", "Open a volume\u{2026}"), Bind::Open, false, Action::Open),
+        i(t("Apri una cartella\u{2026}", "Open a folder\u{2026}"), Bind::OpenFolder, false, Action::OpenFolder),
         i(t("Libreria", "Library"), Bind::Library, ctx.shelf.is_some(), Action::ToggleLibrary),
     ];
     if !ctx.recent.is_empty() {
         rows.push(Row::Sep);
-        rows.push(Row::Head(t("Recenti", "Recent")));
+        rows.push(Row::Head(t("Continua a leggere", "Continue reading")));
         rows.extend(ctx.recent.iter().take(RECENT).map(|r| Row::Recent {
             title: r.title.clone(),
             place: r.place.clone(),
