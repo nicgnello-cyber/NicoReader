@@ -1,5 +1,5 @@
 NICOREADER (prima: Fumetto) - lettore di fumetti, manga e webtoon
-Stato del progetto al 30 novembre 2026 (versione 0.5.3)
+Stato del progetto al 9 dicembre 2026 (versione 0.6.0)
 =====================================================================
 
 Dal 27 settembre il programma si chiama NicoReader e il progetto e'
@@ -1073,6 +1073,30 @@ Il capitolo 7 ne tiene la memoria e i numeri.
        della libreria) chiude volume e libreria; Esc in cima alla libreria
        porta alla Home. Niente piu' finestra "Apri" al primo avvio
        (ask_open tolto).
+  5f. [x] Revisione del codice e del design, versione 0.6.0 (9 dicembre).
+     - Bug: un volume di un server diventava "sparito" e lo si poteva
+       "ritrovare" dal nome in un file locale (moved.rs: i volumi dei server
+       non spariscono mai); chi aveva cambiato "esci" prima della 0.5.2 si
+       ritrovava Esc che chiude l'app (keys::migrate all'avvio); show_group
+       apriva la libreria solo con un volume sotto (regola di prima della
+       Home); "Barra nascosta: H" anche con un altro tasto.
+     - La Home da tastiera: <- -> fra i tasti, su e giu' fra gli ultimi
+       letti, Invio (ui/input.rs: key_home).
+     - Sistema di stile (ui/style.rs): 11 gradini di caratteri al posto di
+       28 misure, 3 raggi al posto di 10, 3 velature (FILL_SOFT, FILL_HOVER,
+       FILL_STRONG) al posto di 6, un fondo (SURFACE) e un'ombra per i
+       pannelli al posto di 4 neri e 3 ombre; panel() per menu, tendina,
+       avvisi sotto i tasti e barra della selezione. La scala si controlla
+       in compilazione. Il rosso lacca solo per cio' che e' scelto.
+     - Testi: accenti veri (gia', rifa', e', piu' con l'apostrofo
+       tipografico al posto della u), apostrofo tipografico ovunque nei
+       testi, gli stessi nomi per le stesse azioni (Apri un volume, Apri una
+       cartella, Aggiungi una cartella/un server, volumi selezionati,
+       Continua a leggere, Impostazioni... con i puntini), Esc "Indietro".
+     - Pulizia: commenti fermi alla galleria vuota, all'AI "da scaricare"
+       e a Esc che esce; App::top usa scale(); il renderer delle copertine
+       senza expect; le pieghe fra le colonne del menu senza un ciclo su
+       decimali; README italiano con gli accenti; actions/checkout v5.
   5. Distribuzione (capitolo 5).
 
   Da decidere tu, quando vuoi:
