@@ -326,6 +326,55 @@ pub(crate) fn bar_layer(vw: f32, h: f32, s: f32) -> Layer {
     l
 }
 
+/// Un tasto della barra, alto `bh` da `by`: sotto il mouse (`hover`) con la
+/// velatura, la voce scelta con il punto rosso sotto.
+fn draw_button(l: &mut Layer, btn: &Button, hover: bool, (by, bh): (f32, f32), s: f32) {
+    let enabled = btn.cmd.is_some();
+    let hovered = hover && enabled;
+    if hovered {
+        l.rects.push(Rect::new(btn.x, by, btn.w, bh, pal().fill_hover).radius(radius::MEDIUM * s));
+    }
+    let color = button_color(btn, hovered);
+    let (cx, cy) = (btn.x + btn.w / 2.0, by + bh / 2.0);
+    match &btn.face {
+        Look::Icon(icon) => draw_icon(l, *icon, cx.round(), cy.round(), s, color),
+        Look::Folio(label) => l.texts.push(
+            Text::new(label.as_str(), Face::Serif, size::CARD * s, pal().ink)
+                .boxed(btn.w, Align::Center)
+                .on_baseline(btn.x, cy + 6.5 * s),
+        ),
+        Look::Zoom(label) => {
+            // acceso, con la punta in giu' del menu che apre
+            let arrow = if enabled { 14.0 * s } else { 0.0 };
+            l.texts.push(
+                Text::new(label.as_str(), Face::Sans, size::SMALL * s, to_u8(color))
+                    .weight(500)
+                    .tabular()
+                    .boxed(btn.w - arrow, Align::Center)
+                    .on_baseline(btn.x + arrow / 4.0, cy + 4.5 * s),
+            );
+            if enabled {
+                draw_icon(l, Icon::Down, (btn.x + btn.w - arrow).round(), cy.round(), s, color);
+            }
+        }
+    }
+    if btn.on {
+        let d = 4.0 * s;
+        l.rects.push(Rect::new(cx - d / 2.0, by + bh - 1.0 * s, d, d, pal().accent).radius(d));
+    }
+}
+
+/// Il colore di un tasto: spento tenue (lo zoom "adatta" meno: e'
+/// un'informazione, non un tasto spento), acceso o sotto il mouse pieno.
+fn button_color(btn: &Button, hovered: bool) -> [f32; 4] {
+    match (btn.cmd.is_some(), &btn.face) {
+        (false, Look::Zoom(_)) => alpha(pal().muted_f, 0.6),
+        (false, _) => alpha(pal().muted_f, 0.35),
+        _ if btn.on || hovered => pal().ink_f,
+        _ => pal().muted_f,
+    }
+}
+
 /// La barra in alto del lettore.
 pub(super) fn hud(ctx: &Context, b: &BookInfo, hover: Option<Hover>, m: &mut dyn Measure) -> Layer {
     let s = ctx.scale;
@@ -356,48 +405,7 @@ pub(super) fn hud(ctx: &Context, b: &BookInfo, hover: Option<Hover>, m: &mut dyn
     }
 
     for btn in &buttons {
-        let enabled = btn.cmd.is_some();
-        let hovered = hover == Some(btn.id()) && enabled;
-        if hovered {
-            l.rects.push(Rect::new(btn.x, by, btn.w, bh, pal().fill_hover).radius(radius::MEDIUM * s));
-        }
-        let color = if !enabled && matches!(btn.face, Look::Zoom(_)) {
-            alpha(pal().muted_f, 0.6) // "adatta": un'informazione, non un tasto spento
-        } else if !enabled {
-            alpha(pal().muted_f, 0.35)
-        } else if btn.on || hovered {
-            pal().ink_f
-        } else {
-            pal().muted_f
-        };
-        let cx = btn.x + btn.w / 2.0;
-        match &btn.face {
-            Look::Icon(icon) => draw_icon(&mut l, *icon, cx.round(), cy.round(), s, color),
-            Look::Folio(label) => l.texts.push(
-                Text::new(label.as_str(), Face::Serif, size::CARD * s, pal().ink)
-                    .boxed(btn.w, Align::Center)
-                    .on_baseline(btn.x, cy + 6.5 * s),
-            ),
-            Look::Zoom(label) => {
-                // acceso, con la punta in giu' del menu che apre
-                let arrow = if enabled { 14.0 * s } else { 0.0 };
-                l.texts.push(
-                    Text::new(label.as_str(), Face::Sans, size::SMALL * s, to_u8(color))
-                        .weight(500)
-                        .tabular()
-                        .boxed(btn.w - arrow, Align::Center)
-                        .on_baseline(btn.x + arrow / 4.0, cy + 4.5 * s),
-                );
-                if enabled {
-                    draw_icon(&mut l, Icon::Down, (btn.x + btn.w - arrow).round(), cy.round(), s, color);
-                }
-            }
-        }
-        if btn.on {
-            // la voce scelta: un punto rosso sotto
-            let d = 4.0 * s;
-            l.rects.push(Rect::new(cx - d / 2.0, by + bh - 1.0 * s, d, d, pal().accent).radius(d));
-        }
+        draw_button(&mut l, btn, hover == Some(btn.id()), (by, bh), s);
     }
 
     // il nome del tasto sotto il mouse, con la sua scorciatoia

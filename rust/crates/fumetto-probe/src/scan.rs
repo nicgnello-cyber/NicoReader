@@ -36,29 +36,7 @@ pub fn run(root: &Path) -> Result<(), String> {
         };
         let open_ms = t.elapsed().as_secs_f64() * 1000.0;
 
-        let next = AtomicUsize::new(0);
-        let results = Mutex::new(Vec::with_capacity(book.len()));
-        std::thread::scope(|s| {
-            for _ in 0..threads {
-                s.spawn(|| {
-                    loop {
-                        let i = next.fetch_add(1, Ordering::Relaxed);
-                        if i >= book.len() {
-                            break;
-                        }
-                        let t = Instant::now();
-                        let r = book.content(i, fit).map_err(|e| e.to_string()).and_then(|c| match c {
-                            Content::Encoded(b) => decode(&b).map_err(|e| e.to_string()),
-                            Content::Pixels(p) | Content::Exact(p, _) => Ok(p),
-                        });
-                        let ms = t.elapsed().as_secs_f64() * 1000.0;
-                        let r = r.map(|p| p.width.max(p.height));
-                        results.lock().unwrap().push((i, ms, r));
-                    }
-                });
-            }
-        });
-        let results = results.into_inner().unwrap();
+        let results = decode_all(&book, fit, threads);
         let mut ms: Vec<f64> = results.iter().filter(|r| r.2.is_ok()).map(|r| r.1).collect();
         ms.sort_by(f64::total_cmp);
         let broken: Vec<_> = results.iter().filter_map(|r| r.2.as_ref().err().map(|e| (r.0, e))).collect();
@@ -95,6 +73,39 @@ pub fn run(root: &Path) -> Result<(), String> {
         all_ms.last().copied().unwrap_or(0.0)
     );
     Ok(())
+}
+
+/// Una pagina provata: quale, quanto ci ha messo (lettura e decodifica, in
+/// ms), e il suo lato lungo in pixel o perche' non si decodifica.
+type Tried = (usize, f64, Result<u32, String>);
+
+/// Legge e decodifica tutte le pagine di `book` su `threads` fili, come le
+/// prepara l'app (i PDF vettoriali alla misura `fit`).
+fn decode_all(book: &Book, fit: Fit, threads: usize) -> Vec<Tried> {
+    let next = AtomicUsize::new(0);
+    let results = Mutex::new(Vec::with_capacity(book.len()));
+    let work = || {
+        loop {
+            let i = next.fetch_add(1, Ordering::Relaxed);
+            if i >= book.len() {
+                break;
+            }
+            let t = Instant::now();
+            let page = book.content(i, fit).map_err(|e| e.to_string()).and_then(|c| match c {
+                Content::Encoded(b) => decode(&b).map_err(|e| e.to_string()),
+                Content::Pixels(p) | Content::Exact(p, _) => Ok(p),
+            });
+            let ms = t.elapsed().as_secs_f64() * 1000.0;
+            let tried = (i, ms, page.map(|p| p.width.max(p.height)));
+            results.lock().unwrap_or_else(|e| e.into_inner()).push(tried);
+        }
+    };
+    std::thread::scope(|s| {
+        for _ in 0..threads {
+            s.spawn(work);
+        }
+    });
+    results.into_inner().unwrap_or_else(|e| e.into_inner())
 }
 
 /// I volumi della cartella, trovati come li trova la libreria (archivi,

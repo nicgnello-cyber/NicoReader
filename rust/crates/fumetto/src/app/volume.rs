@@ -135,13 +135,11 @@ impl App {
         }
     }
 
-    fn set_book(&mut self, mut book: Book) {
-        self.remember();
-        let edit = self.edits.get(&book.path).cloned().unwrap_or_default();
-        if let Some(title) = edit.title.filter(|t| !t.trim().is_empty()) {
-            book.title = title;
-        }
-        let book = Arc::new(book);
+    /// Come si comincia a leggere `book`: da dove (il punto ricordato,
+    /// l'immagine scelta, l'ultima pagina andando indietro), in che verso, e
+    /// se e' un webtoon (`true`: si legge a nastro, e lo si dice).
+    /// `right_to_left`: il verso corretto a mano, che vale sempre.
+    fn start_reading(&mut self, book: &Book, right_to_left: Option<bool>) -> (Reader, bool) {
         let mut reader = Reader::new(book.len(), book.start_at);
         // aperto su un'immagine precisa: si parte da quella, non dal segnalibro
         if book.start_at == 0
@@ -158,17 +156,16 @@ impl App {
             reader.linear = r.linear;
         }
         reader.trim = self.settings.trim;
-        // un volume mai letto: se le sue pagine sono strisce, e' un webtoon e
-        // si legge a nastro. Chi ha gia' scelto come leggerlo decide lui
+        // chi ha gia' scelto come leggerlo (aperto, o su un'immagine) decide lui
         let chosen = book.start_at > 0 || self.progress.get(&book.path).is_some_and(|s| s.pages > 0);
         // la ComicInfo.xml dice se e' un manga da destra a sinistra
         if !chosen && let Some(rtl) = book.info.as_ref().and_then(|i| i.right_to_left) {
             reader.manga = rtl;
         }
-        // il verso corretto a mano vale sempre: e' una scelta su questo volume
-        if let Some(rtl) = edit.right_to_left {
+        if let Some(rtl) = right_to_left {
             reader.manga = rtl;
         }
+        // un volume mai letto: se le sue pagine sono strisce, e' un webtoon
         let mut webtoon = false;
         if self.settings.webtoon && !chosen {
             let sizes = book.sample_sizes(7);
@@ -178,6 +175,17 @@ impl App {
                 webtoon = true;
             }
         }
+        (reader, webtoon)
+    }
+
+    fn set_book(&mut self, mut book: Book) {
+        self.remember();
+        let edit = self.edits.get(&book.path).cloned().unwrap_or_default();
+        if let Some(title) = edit.title.filter(|t| !t.trim().is_empty()) {
+            book.title = title;
+        }
+        let book = Arc::new(book);
+        let (mut reader, webtoon) = self.start_reading(&book, edit.right_to_left);
         self.forget_volume();
         reader.set_view(self.page_view().0, self.page_view().1);
         self.reader = Some(reader);

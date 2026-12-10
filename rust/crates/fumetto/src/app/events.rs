@@ -120,37 +120,19 @@ impl ApplicationHandler<UserEvent> for App {
         self.keep_library_view();
         self.settings_file.write_if_due(&self.settings, now, SAVE_EVERY);
         self.show_pending();
+        // ci si risveglia per la prima delle cose che aspettano
         let mut wake: Option<Instant> = None;
-        if let Some(at) = self.retry_at {
-            if now >= at {
-                self.retry_at = None;
-                if let Some(w) = &self.window {
-                    w.request_redraw();
-                }
-            } else {
-                wake = Some(at);
-            }
-        }
-        // c'e' qualcosa da salvare: ci si risveglia per farlo anche se non
-        // succede nient'altro
-        if self.progress.is_dirty() {
-            let at = self.last_save + SAVE_EVERY;
-            wake = Some(wake.map_or(at, |w| w.min(at)));
-        }
-        if let Some(at) = self.search_tick(now) {
-            wake = Some(wake.map_or(at, |w| w.min(at)));
-        }
-        if let Some(at) = self.slideshow_tick(now, event_loop) {
-            wake = Some(wake.map_or(at, |w| w.min(at)));
-        }
-        // la didascalia che compare o svanisce vuole i suoi fotogrammi
-        if let Some(at) = self.ui.wake(now) {
-            if at <= now {
-                self.request_redraw();
-            } else {
+        let mut sooner = |at: Option<Instant>| {
+            if let Some(at) = at {
                 wake = Some(wake.map_or(at, |w| w.min(at)));
             }
-        }
+        };
+        sooner(self.retry_tick(now));
+        // c'e' qualcosa da salvare: anche se non succede nient'altro
+        sooner(self.progress.is_dirty().then(|| self.last_save + SAVE_EVERY));
+        sooner(self.search_tick(now));
+        sooner(self.slideshow_tick(now, event_loop));
+        sooner(self.caption_tick(now));
         if let Some(mut script) = self.script.take() {
             match script.step(self) {
                 Step::Do(a) => self.act(a, event_loop),
@@ -158,14 +140,38 @@ impl ApplicationHandler<UserEvent> for App {
                 Step::Done => return self.act(Action::Quit, event_loop),
             }
             self.script = Some(script);
-            let next = now + Duration::from_millis(4);
-            wake = Some(wake.map_or(next, |w| w.min(next)));
+            sooner(Some(now + Duration::from_millis(4)));
         }
         event_loop.set_control_flow(wake.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
 }
 
 impl App {
+    /// Ridisegnare, se la finestra era coperta ed e' ora di riprovare; se
+    /// no, quando.
+    fn retry_tick(&mut self, now: Instant) -> Option<Instant> {
+        let at = self.retry_at?;
+        if now < at {
+            return Some(at);
+        }
+        self.retry_at = None;
+        if let Some(w) = &self.window {
+            w.request_redraw();
+        }
+        None
+    }
+
+    /// La didascalia che compare o svanisce vuole i suoi fotogrammi: subito,
+    /// o al momento che dice.
+    fn caption_tick(&mut self, now: Instant) -> Option<Instant> {
+        let at = self.ui.wake(now)?;
+        if at > now {
+            return Some(at);
+        }
+        self.request_redraw();
+        None
+    }
+
     fn handle_window_event(&mut self, event_loop: &ActiveEventLoop, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
