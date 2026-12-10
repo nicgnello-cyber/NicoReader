@@ -1101,16 +1101,19 @@ Il capitolo 7 ne tiene la memoria e i numeri.
        Scatti, rust/scatti.sh, su una libreria di prova di
        fumetto-strumenti libreria-di-prova; i PNG negli Artifacts):
        . la Home ha una gerarchia: tre tasti grandi (Libreria, Tag, Apri
-         un volume) e sotto le voci leggere; in fondo come si sceglie con
-         la tastiera e come si esce, non i tasti che gia' si vedono;
+         un volume) e sotto le voci leggere, in un blocco solo (le due righe
+         cominciano e finiscono insieme); in fondo come si sceglie con la
+         tastiera e come si esce, non i tasti che gia' si vedono;
        . la libreria vuota dice cosa fare e ha i tasti per farlo (Aggiungi
          una cartella, Aggiungi un server; Invio fa il primo); "Nessun
          risultato" dice cosa si e' cercato; niente titoli di sezione sopra
          una sezione vuota o sotto un'intestazione che dice gia' quanti
-         volumi; "12 volumi" senza "0 letti", "tutti letti";
+         volumi; "Trovati · 5" con quanti sono, come i tag; "12 volumi"
+         senza "0 letti", "tutti letti";
        . un titolo della ComicInfo che ripete la serie non la ripete due
-         volte ("Saga: Saga v01" -> "Saga v01"); dentro la serie i volumi
-         si chiamano "Vol. 1", "N. 12" (comicinfo::in_series);
+         volte ("Saga: Saga v01" -> "Saga v01"); dentro la serie, o nella
+         sua cartella, i volumi si chiamano "Vol. 1", "N. 12"
+         (comicinfo::in_series);
        . il tasto per tornare indietro non si taglia piu' ("LIBRA..."),
          il percorso delle cartelle senza il segno dopo l'ultimo pezzo,
          la tendina dei suggerimenti allineata a cio' che si scrive, la

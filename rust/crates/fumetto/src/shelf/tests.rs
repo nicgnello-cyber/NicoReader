@@ -855,3 +855,22 @@ fn la_libreria_vuota_dice_cosa_fare() {
     let (e, st, at) = library();
     assert!(Shelf::default().empty_buttons(&data(&e, &st, &at), &g).is_empty());
 }
+
+#[test]
+fn dentro_una_serie_o_una_cartella_il_nome_non_si_ripete() {
+    let e = Entry {
+        path: PathBuf::from("/f/Saga/Saga v03.cbz"),
+        title: "Saga v03".into(),
+        series: Some("Saga".into()),
+        number: Some(3),
+        ..Entry::default()
+    };
+    // fuori, il titolo intero; dentro la serie o la sua cartella, "Vol. 3"
+    assert_eq!(Shelf::default().volume_title(&e, None), "Saga v03");
+    let mut in_series = Shelf::default();
+    in_series.enter_series("Saga".into());
+    assert_eq!(in_series.volume_title(&e, None), "Vol. 3");
+    let in_folder = Shelf { folders: true, ..Shelf::default() };
+    assert_eq!(in_folder.volume_title(&e, Some("Saga")), "Vol. 3");
+    assert_eq!(in_folder.volume_title(&e, Some("Fumetti")), "Saga v03");
+}

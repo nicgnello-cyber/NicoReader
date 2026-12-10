@@ -59,10 +59,15 @@ fn grid(n: usize, per_row: usize, (w, h, gap): (f32, f32, f32), vw: f32, top: f3
         .collect()
 }
 
-/// Quanti riquadri larghi `w` (con `gap` fra uno e l'altro) stanno in una
-/// riga della finestra, fra uno e `most`.
-fn per_row(vw: f32, w: f32, gap: f32, most: usize, s: f32) -> usize {
-    (((vw - 32.0 * s + gap) / (w + gap)).floor().max(1.0) as usize).clamp(1, most)
+/// Quanti per riga e quanto larghi: `n` riquadri in un blocco largo `wide`,
+/// con `gap` fra uno e l'altro, tutti in una riga se ognuno resta largo
+/// almeno `least`; se no a due a due, o uno per riga.
+fn columns(n: usize, wide: f32, gap: f32, least: f32) -> (usize, f32) {
+    [n, 2, 1]
+        .into_iter()
+        .map(|k| (k, (wide - (k - 1) as f32 * gap) / k as f32))
+        .find(|&(k, w)| w >= least || k == 1)
+        .unwrap_or((1, wide))
 }
 
 impl Layout {
@@ -70,20 +75,24 @@ impl Layout {
         let s = ctx.scale;
         let (vw, vh) = ctx.view;
         let n = buttons().len();
-        let big = (BUTTON.0 * s, BUTTON.1 * s, BUTTON.2 * s);
-        let small = (LINK.0 * s, LINK.1 * s, 0.0);
-        let (main_row, link_row) = (per_row(vw, big.0, big.2, MAIN, s), per_row(vw, small.0, 0.0, n - MAIN, s));
+        // i tasti grandi e le voci leggere stanno in un blocco solo: le due
+        // righe cominciano e finiscono insieme
+        let wide = (4.0 * LINK.0 * s).min(vw - 32.0 * s);
+        let gap = BUTTON.2 * s;
+        let (main_row, main_w) = columns(MAIN, wide, gap, 150.0 * s);
+        let (link_row, link_w) = columns(n - MAIN, wide, 0.0, 140.0 * s);
+        let (bh, lh) = (BUTTON.1 * s, LINK.1 * s);
         let main_rows = MAIN.div_ceil(main_row);
         let link_rows = (n - MAIN).div_ceil(link_row);
-        let main_h = main_rows as f32 * big.1 + (main_rows - 1) as f32 * big.2;
-        let grid_h = main_h + TO_LINKS * s + link_rows as f32 * small.1;
+        let main_h = main_rows as f32 * bh + (main_rows - 1) as f32 * gap;
+        let grid_h = main_h + TO_LINKS * s + link_rows as f32 * lh;
         let shown = recent_count(ctx, grid_h);
         let recent_h = if shown > 0 { TO_RECENT * s + shown as f32 * WELCOME_ROW * s } else { 0.0 };
         let height = TO_BUTTONS * s + grid_h + recent_h;
         let top = ((vh - FOOT * s - height) / 2.0).max(24.0 * s).round();
         let grid_top = top + TO_BUTTONS * s;
-        let mut placed = grid(MAIN, main_row, big, vw, grid_top);
-        placed.extend(grid(n - MAIN, link_row, small, vw, grid_top + main_h + TO_LINKS * s));
+        let mut placed = grid(MAIN, main_row, (main_w, bh, gap), vw, grid_top);
+        placed.extend(grid(n - MAIN, link_row, (link_w, lh, 0.0), vw, grid_top + main_h + TO_LINKS * s));
         Layout { top, buttons: placed, rows_top: grid_top + grid_h + TO_RECENT * s, shown }
     }
 }

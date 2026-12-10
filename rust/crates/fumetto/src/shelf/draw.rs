@@ -17,9 +17,11 @@ impl Shelf {
         for (title, base) in &lay.heads {
             l.texts.push(caps(title, size::LABEL * s, MUTED).on_baseline(g.pad, *base));
         }
+        // per cartelle, il nome di quella in cui si e' (una volta, non per cella)
+        let here = self.browsing().then(|| self.folder_here(d).0.map(|p| folder_name(&p))).flatten();
         for (k, p) in lay.placed.iter().enumerate() {
             if p.y + g.row_h >= g.top && p.y <= g.view.1 {
-                self.draw_tile(&mut l, d, &g, k, p, m);
+                self.draw_tile(&mut l, d, &g, (k, p), here.as_deref(), m);
             }
         }
         // mentre il server cerca, lo dice gia' il titolo della sua sezione
@@ -120,7 +122,9 @@ impl Shelf {
     /// Una cella: la copertina (o la sua targa, finche' la copertina non
     /// c'e'), la pila o la cartella, la scelta, quanto se ne e' letto, il
     /// titolo e sotto i dettagli.
-    fn draw_tile(&self, l: &mut Layer, d: &ShelfData, g: &Geo, k: usize, p: &Placed, m: &mut dyn Measure) {
+    fn draw_tile(
+        &self, l: &mut Layer, d: &ShelfData, g: &Geo, (k, p): (usize, &Placed), here: Option<&str>, m: &mut dyn Measure,
+    ) {
         let s = g.s;
         let hovered = self.hover == Some(Hit::Tile(k));
         let (x, y, w, h) = (p.x, p.y - self.lift(k, s), p.w, p.h);
@@ -157,7 +161,7 @@ impl Shelf {
         if let Tile::Volume(i) = p.tile {
             draw_progress(l, d.status[i], x, (y + h + 7.0 * s).round(), w, s);
         }
-        let (title, meta) = self.caption(d, &p.tile);
+        let (title, meta) = self.caption(d, &p.tile, here);
         l.texts.push(fit(m, Text::new(title, Face::Serif, size::CARD * s, INK), w).on_baseline(x, y + h + 34.0 * s));
         l.texts.push(
             Text::new(meta, Face::Sans, size::SMALL * s, if hovered { INK } else { MUTED })
@@ -168,7 +172,7 @@ impl Shelf {
 
     /// Sotto una cella: il titolo, e dove si e' arrivati (di un volume) o
     /// quanti volumi e quanti letti (di una pila o di una cartella).
-    fn caption(&self, d: &ShelfData, tile: &Tile) -> (String, String) {
+    fn caption(&self, d: &ShelfData, tile: &Tile, here: Option<&str>) -> (String, String) {
         match tile {
             Tile::Volume(i) => {
                 let meta = meta_of(d.status[*i]);
@@ -178,7 +182,7 @@ impl Shelf {
                 } else {
                     meta
                 };
-                (self.volume_title(&d.entries[*i]), meta)
+                (self.volume_title(&d.entries[*i], here), meta)
             }
             Tile::Series { name, count, done, .. }
             | Tile::Group { name, count, done, .. }
@@ -289,11 +293,15 @@ impl Shelf {
     /// titolo non la dice ("Volume 1" dalla scheda), la serie davanti; dentro,
     /// senza la serie se il titolo comincia con lei ("Vol. 3"). Per
     /// cartelle, senza le cartelle dei capitoli ("Vol 1 · Ch 2" dentro Vol 1
-    /// e' "Ch 2"): si vedono gia' nel percorso.
-    fn volume_title(&self, e: &Entry) -> String {
+    /// e' "Ch 2"): si vedono gia' nel percorso; e senza il nome della cartella
+    /// davanti, se lo ripete ("Saga v03" dentro Saga e' "Vol. 3").
+    /// `here`: per cartelle, il nome di quella in cui si e'.
+    pub(super) fn volume_title(&self, e: &Entry, here: Option<&str>) -> String {
         if self.browsing() {
             let own = fumetto_core::title_of(&e.path);
-            return if e.title.ends_with(&format!(" \u{00b7} {own}")) { own } else { e.title.clone() };
+            let title = if e.title.ends_with(&format!(" \u{00b7} {own}")) { own } else { e.title.clone() };
+            // come dentro una serie: il nome della cartella sta gia' in alto
+            return here.and_then(|name| fumetto_core::comicinfo::in_series(&title, name)).unwrap_or(title);
         }
         match &e.series {
             // dentro la serie il suo nome sta gia' in alto: "Vol. 3", non "Saga v03"

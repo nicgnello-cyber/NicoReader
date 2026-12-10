@@ -66,11 +66,13 @@ impl Shelf {
         if self.filter == Filter::Reading {
             visible.sort_by_key(|&i| std::cmp::Reverse(d.read_at[i]));
         }
-        let title = if searching { t("Trovati", "Found").to_owned() } else { self.filter.label().to_owned() };
-        let tiles = match self.sort {
+        let tiles: Vec<Tile> = match self.sort {
             LibrarySort::Name => visible.into_iter().map(Tile::Volume).collect(),
             sort => sorted(d, visible.into_iter().map(|i| (Tile::Volume(i), Rank::of(d, &[i]))).collect(), sort),
         };
+        // con quanti sono, come i tag e "Tutta la libreria"
+        let name = if searching { t("Trovati", "Found") } else { self.filter.label() };
+        let title = format!("{name} \u{00b7} {}", tiles.len());
         let mut sections = vec![Section { title, tiles, one_row: false }];
         if let Some(server) = server_section(d, self.filter).filter(|_| searching) {
             // in libreria niente: resta solo cio' che dice il server
