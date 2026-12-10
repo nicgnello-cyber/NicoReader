@@ -1139,6 +1139,30 @@ Il capitolo 7 ne tiene la memoria e i numeri.
        il disegno dal processore. Una prova controlla il contrasto WCAG di
        ogni tema (testi AAA, testi tenui e accesi AA). Gli scatti si fanno
        con ogni tema (fumetto-probe --tema=..., scatti/<tema>/).
+  5g. [x] Codice morto e codice aggrovigliato (10 dicembre, dopo la 0.6.0).
+     - Codice morto: rustc e clippy con -D warnings non lasciavano funzioni,
+       varianti o campi inutilizzati, e le dipendenze sono tutte usate
+       (controllate una per una). Restavano: la ricerca dei volumi di
+       fumetto-probe scansione, copiata dalla versione Python con la sua
+       lista di estensioni (ora usa library::scan), la guida in testa a
+       fumetto-probe senza avvio e prepara, commenti "ponytail:".
+     - App aveva 65 campi: ora alcuni pezzi hanno il loro tipo, con le loro
+       regole e le loro prove: SettingsFile (il file delle impostazioni),
+       Slideshow (macchina a stati: Off, Wait, Turn, End), Neighbours (i
+       volumi accanto e la proposta oltre il bordo: Offer, Wait, Open,
+       Nothing), Upscaling, Updates; il giro di pagina in sospeso e l'ultimo
+       fotogramma stanno in Stats.
+     - context() senza 9 argomenti posizionali e allow(too_many_arguments):
+       Parts (le parti dell'app che l'interfaccia guarda) e Showing (pagine,
+       libreria, miniature o niente), una macro parts! sola.
+     - Funzioni spezzate in passi con un nome: Renderer::draw (quads, cut),
+       la scansione della libreria (read_servers), Shelf::key
+       (suggestions_key, escape), i tag (chip, draw_chip), la barra
+       (draw_button, button_color), gli avvisi (toast_text), l'apertura di un
+       volume (start_reading), about_to_wait (sooner, retry_tick,
+       caption_tick), i tocchi (finger_down), fumetto-probe (decode_all).
+     - Prova che a schermo non cambia niente: gli scatti dei quattro temi,
+       byte per byte uguali a prima.
   5. Distribuzione (capitolo 5).
 
   Da decidere tu, quando vuoi:
