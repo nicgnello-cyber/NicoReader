@@ -209,7 +209,7 @@ impl Form {
                 let url = self.fields[0].trim();
                 if url.is_empty() {
                     self.focus = 0;
-                    Err(t("Manca l'indirizzo del server.", "The server address is missing."))
+                    Err(t("Manca l’indirizzo del server.", "The server address is missing."))
                 } else {
                     // "casa:25600" vale "http://casa:25600"
                     let url = if url.contains("://") { url.to_owned() } else { format!("http://{url}") };
@@ -241,7 +241,7 @@ impl Form {
         let [title, series, number] = &self.fields;
         let number = number.trim();
         let parsed = if number.is_empty() { Some(None) } else { number.parse::<u32>().ok().map(Some) };
-        let parsed = parsed.ok_or(t("Il numero dev'essere un numero intero.", "The number must be a whole number."))?;
+        let parsed = parsed.ok_or(t("Il numero dev’essere un numero intero.", "The number must be a whole number."))?;
         let mut edit = v.existing.clone();
         if *title != v.initial[0] {
             // il titolo vuoto: torna quello del file
@@ -290,13 +290,16 @@ impl Form {
         let (vw, vh) = ctx.view;
         let (x0, w, ys) = geo(ctx);
         let mut l = Layer::default();
-        l.rects.push(Rect::new(0.0, 0.0, vw, vh, [0.0, 0.0, 0.0, 0.96]));
+        // quasi pieno: a 0,96 le copertine dietro si vedevano ancora sotto i campi
+        l.rects.push(Rect::new(0.0, 0.0, vw, vh, alpha(pal().ground, 0.99)));
         let top = ys[0] - 178.0 * s;
         let (kind, title, help) = self.heading();
-        l.texts.push(caps(kind, 11.0 * s, MUTED).on_baseline(x0, top));
-        l.texts.push(fit(m, Text::new(title, Face::Serif, 40.0 * s, INK), w).on_baseline(x0, top + 46.0 * s));
+        l.texts.push(caps(kind, size::LABEL * s, pal().muted).on_baseline(x0, top));
+        l.texts.push(
+            fit(m, Text::new(title, Face::Serif, size::DISPLAY * s, pal().ink), w).on_baseline(x0, top + 46.0 * s),
+        );
         for (k, line) in help.into_iter().enumerate() {
-            let text = Text::new(line, Face::Sans, 13.0 * s, MUTED);
+            let text = Text::new(line, Face::Sans, size::BODY * s, pal().muted);
             l.texts.push(fit(m, text, w).on_baseline(x0, top + (78.0 + 20.0 * k as f32) * s));
         }
         for ((i, &y), label) in ys[..self.count()].iter().enumerate().zip(self.labels()) {
@@ -307,7 +310,7 @@ impl Form {
         }
         let (line, color) = self.status();
         let below = ys[self.rows() - 1] + 50.0 * s;
-        l.texts.push(fit(m, Text::new(line, Face::Sans, 12.5 * s, color), w).on_baseline(x0, below));
+        l.texts.push(fit(m, Text::new(line, Face::Sans, size::SMALL * s, color), w).on_baseline(x0, below));
         l
     }
 
@@ -323,7 +326,7 @@ impl Form {
                         "The new name applies to every volume with the tag.",
                     ),
                     t(
-                        "Se un tag con quel nome c'\u{e8} gi\u{e0}, i due diventano uno.",
+                        "Se un tag con quel nome c’\u{e8} gi\u{e0}, i due diventano uno.",
                         "If a tag with that name already exists, the two become one.",
                     ),
                 ],
@@ -333,12 +336,12 @@ impl Form {
                 &v.name,
                 [
                     t(
-                        "Si correggono per NicoReader: il file resta com'\u{e8}.",
-                        "They're corrected for NicoReader: the file stays as it is.",
+                        "Le correzioni restano in NicoReader: il file non cambia.",
+                        "Changes stay in NicoReader: the file isn’t touched.",
                     ),
                     t(
                         "Senza serie \u{e8} un volume unico; il titolo vuoto torna quello del file.",
-                        "No series makes it a standalone volume; an empty title goes back to the file's.",
+                        "No series makes it a standalone volume; an empty title goes back to the file’s.",
                     ),
                 ],
             ),
@@ -347,10 +350,10 @@ impl Form {
                 query,
                 [
                     t(
-                        "Con un nome, sta fra i tag: un clic la rifa' con i volumi di quel momento.",
+                        "Con un nome, sta fra i tag: un clic la rifà con i volumi di quel momento.",
                         "With a name, it sits among the tags: a click runs it again on the volumes of the moment.",
                     ),
-                    t("Un nome gia' usato la sostituisce.", "A name already in use replaces that search."),
+                    t("Un nome già usato la sostituisce.", "A name already in use replaces that search."),
                 ],
             ),
             Purpose::Pdf(_, title) => (
@@ -366,14 +369,14 @@ impl Form {
             ),
             Purpose::Server => (
                 t("Aggiungi un server", "Add a server"),
-                "Komga, Kavita",
+                t("Un server OPDS", "An OPDS server"),
                 [
                     t(
-                        "Komga: l'indirizzo del server (http://casa:25600), con nome e password.",
+                        "Komga: l’indirizzo del server (http://casa:25600), con nome e password.",
                         "Komga: the server address (http://home:25600), with user name and password.",
                     ),
                     t(
-                        "Kavita: il link OPDS che c'\u{e8} nelle impostazioni dell'utente; nome e password non servono.",
+                        "Kavita: il link OPDS che c’\u{e8} nelle impostazioni dell’utente; nome e password non servono.",
                         "Kavita: the OPDS link from the user settings; no user name or password needed.",
                     ),
                 ],
@@ -399,10 +402,12 @@ impl Form {
         &self, l: &mut Layer, (x0, w, y): (f32, f32, f32), label: &str, i: usize, s: f32, m: &mut dyn Measure,
     ) {
         let focused = i == self.focus && !self.busy;
-        l.texts.push(caps(label, 9.5 * s, if focused { INK } else { MUTED }).on_baseline(x0, y - 30.0 * s));
+        l.texts.push(
+            caps(label, size::MICRO * s, if focused { pal().ink } else { pal().muted }).on_baseline(x0, y - 30.0 * s),
+        );
         let field = &self.fields[i];
         let shown = if self.masked(i) { "\u{2022}".repeat(field.chars().count()) } else { field.clone() };
-        let text = Text::new(tail(m, &shown, 17.0 * s, w - 12.0 * s), Face::Sans, 17.0 * s, INK);
+        let text = Text::new(tail(m, &shown, size::INPUT * s, w - 12.0 * s), Face::Sans, size::INPUT * s, pal().ink);
         let tw = m.width(&text);
         l.texts.push(text.on_baseline(x0, y));
         underline(l, (x0, w, y), focused, s);
@@ -413,7 +418,7 @@ impl Form {
                 (y - h + 4.0 * s).round(),
                 s.round().max(1.0),
                 h,
-                ACCENT,
+                pal().accent,
             ));
         }
     }
@@ -421,7 +426,11 @@ impl Form {
     /// La riga del verso di lettura: si cambia con le frecce.
     fn draw_direction(&self, l: &mut Layer, (x0, w, y): (f32, f32, f32), right_to_left: Option<bool>, s: f32) {
         let focused = self.focus == DIRECTION && !self.busy;
-        let label = caps(t("Verso di lettura", "Reading direction"), 9.5 * s, if focused { INK } else { MUTED });
+        let label = caps(
+            t("Verso di lettura", "Reading direction"),
+            size::MICRO * s,
+            if focused { pal().ink } else { pal().muted },
+        );
         l.texts.push(label.on_baseline(x0, y - 30.0 * s));
         let value = match right_to_left {
             None => t("Come dice il file", "As the file says"),
@@ -429,14 +438,14 @@ impl Form {
             Some(true) => t("Da destra a sinistra (manga)", "Right to left (manga)"),
         };
         let shown = format!("\u{2039}   {value}   \u{203a}");
-        l.texts.push(Text::new(shown, Face::Sans, 17.0 * s, INK).on_baseline(x0, y));
+        l.texts.push(Text::new(shown, Face::Sans, size::INPUT * s, pal().ink).on_baseline(x0, y));
         underline(l, (x0, w, y), focused, s);
     }
 
     /// La riga in fondo: cosa si sta facendo, l'errore, o i tasti.
     fn status(&self) -> (String, [u8; 4]) {
         if let Some(e) = self.error.as_ref().filter(|_| !self.busy) {
-            return (e.clone(), ACCENT_TEXT);
+            return (e.clone(), pal().accent_text);
         }
         let line = match (&self.purpose, self.busy) {
             (Purpose::Pdf(..), true) => t("Apertura\u{2026}", "Opening\u{2026}"),
@@ -463,13 +472,13 @@ impl Form {
                 "Tab for the next field   \u{00b7}   Enter to add   \u{00b7}   Esc to cancel",
             ),
         };
-        (line.to_owned(), MUTED)
+        (line.to_owned(), pal().muted)
     }
 }
 
 /// La riga sotto un campo: piu' spessa e rossa se e' quello scelto.
 fn underline(l: &mut Layer, (x0, w, y): (f32, f32, f32), focused: bool, s: f32) {
-    let (thick, color) = if focused { ((2.0 * s).round(), ACCENT) } else { (s.round(), HAIR) };
+    let (thick, color) = if focused { ((2.0 * s).round(), pal().accent) } else { (s.round(), pal().hair) };
     l.rects.push(Rect::new(x0, (y + 9.0 * s).round(), w, thick, color));
 }
 
@@ -487,7 +496,7 @@ fn geo(ctx: &Context) -> (f32, f32, [f32; 4]) {
 /// La fine del testo, se tutto non ci sta: mentre si scrive un indirizzo
 /// lungo si vede l'ultimo pezzo, quello che si sta scrivendo.
 fn tail(m: &mut dyn Measure, text: &str, size: f32, room: f32) -> String {
-    if m.width(&Text::new(text, Face::Sans, size, INK)) <= room {
+    if m.width(&Text::new(text, Face::Sans, size, pal().ink)) <= room {
         return text.to_owned();
     }
     let chars: Vec<char> = text.chars().collect();
@@ -496,7 +505,7 @@ fn tail(m: &mut dyn Measure, text: &str, size: f32, room: f32) -> String {
     while lo < hi {
         let mid = (lo + hi) / 2;
         let candidate: String = std::iter::once('\u{2026}').chain(chars[mid..].iter().copied()).collect();
-        if m.width(&Text::new(candidate, Face::Sans, size, INK)) <= room {
+        if m.width(&Text::new(candidate, Face::Sans, size, pal().ink)) <= room {
             hi = mid;
         } else {
             lo = mid + 1;

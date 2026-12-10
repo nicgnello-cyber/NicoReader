@@ -15,9 +15,7 @@ use fumetto_render::{Align, Face, Layer, Measure, Rect, Text};
 
 use crate::reader::Action;
 use crate::strip::Glide;
-use crate::ui::{
-    self, ACCENT, Command, Handled, INK, INK_F, Icon, Key, MUTED, MUTED_F, PLATE, alpha, caps, draw_icon, fit,
-};
+use crate::ui::{self, Command, Handled, Icon, Key, alpha, caps, draw_icon, fit, pal, radius, size};
 
 /// Cio' che le miniature devono sapere, dall'app.
 pub struct ThumbsData<'a> {
@@ -281,28 +279,31 @@ impl Thumbs {
             let y = y - if hovered { (4.0 * s).round() } else { 0.0 };
             let (w, h) = (g.cell_w, g.cell_h);
             if !(d.ready)(i) {
-                l.rects.push(Rect::new(x, y, w, h, PLATE));
+                l.rects.push(Rect::new(x, y, w, h, pal().plate));
             }
             if self.selected == Some(i) {
                 let o = 5.0 * s;
                 l.rects.push(
-                    Rect::new(x - o, y - o, w + 2.0 * o, h + 2.0 * o, ACCENT).radius(4.0 * s).stroke((2.0 * s).round()),
+                    Rect::new(x - o, y - o, w + 2.0 * o, h + 2.0 * o, pal().accent)
+                        .radius(4.0 * s)
+                        .stroke((2.0 * s).round()),
                 );
             }
             if d.bookmarks.binary_search(&i).is_ok() {
                 // un nastrino che spunta dal bordo alto, come fra le pagine di un libro
                 let (bw, bh) = ((7.0 * s).round(), (18.0 * s).round());
-                l.rects
-                    .push(Rect::new((x + w - 16.0 * s).round(), (y - 4.0 * s).round(), bw, bh, ACCENT).radius(1.0 * s));
+                l.rects.push(
+                    Rect::new((x + w - 16.0 * s).round(), (y - 4.0 * s).round(), bw, bh, pal().accent).radius(1.0 * s),
+                );
             }
             let here = i == d.here;
             if here {
                 // la pagina che si legge: un filo sotto, come nella libreria
-                l.rects.push(Rect::new(x, (y + h + 7.0 * s).round(), w, (2.0 * s).round(), ACCENT));
+                l.rects.push(Rect::new(x, (y + h + 7.0 * s).round(), w, (2.0 * s).round(), pal().accent));
             }
-            let color = if here || hovered { INK } else { MUTED };
+            let color = if here || hovered { pal().ink } else { pal().muted };
             l.texts.push(
-                Text::new((i + 1).to_string(), Face::Sans, 12.0 * s, color)
+                Text::new((i + 1).to_string(), Face::Sans, size::SMALL * s, color)
                     .tabular()
                     .boxed(w, Align::Center)
                     .on_baseline(x, y + h + 28.0 * s),
@@ -320,12 +321,12 @@ impl Thumbs {
         let count = caps(
             &if italian() { format!("{} pagine", d.pages) } else { format!("{} pages", d.pages) },
             11.0 * s,
-            MUTED,
+            pal().muted,
         )
         .tabular();
         let count_w = m.width(&count);
         let x0 = (24.0 * s).round();
-        let title = fit(m, Text::new(d.title, Face::Serif, 22.0 * s, INK), vw - x0 - count_w - 160.0 * s);
+        let title = fit(m, Text::new(d.title, Face::Serif, size::TITLE * s, pal().ink), vw - x0 - count_w - 160.0 * s);
         let title_w = m.width(&title);
         l.texts.push(title.on_baseline(x0, cy + 7.5 * s));
         l.texts.push(count.on_baseline(x0 + title_w + 18.0 * s, cy + 5.0 * s));
@@ -338,14 +339,14 @@ impl Thumbs {
                 Icon::Minus,
                 smaller,
                 next_size(d.size, false).is_some(),
-                t("Miniature piu\u{2019} piccole   \u{00b7}   \u{2212}", "Smaller thumbnails   \u{00b7}   \u{2212}"),
+                t("Miniature più piccole   \u{00b7}   \u{2212}", "Smaller thumbnails   \u{00b7}   \u{2212}"),
             ),
             (
                 Hit::Bigger,
                 Icon::Plus,
                 bigger,
                 next_size(d.size, true).is_some(),
-                t("Miniature piu\u{2019} grandi   \u{00b7}   +", "Larger thumbnails   \u{00b7}   +"),
+                t("Miniature più grandi   \u{00b7}   +", "Larger thumbnails   \u{00b7}   +"),
             ),
             (
                 Hit::Close,
@@ -358,14 +359,14 @@ impl Thumbs {
         for (hit, icon, x, enabled, tip) in buttons {
             let hovered = self.hover == Some(hit) && enabled;
             if hovered {
-                l.rects.push(Rect::new(x, by, 36.0 * s, 36.0 * s, [1.0, 1.0, 1.0, 0.075]).radius(8.0 * s));
+                l.rects.push(Rect::new(x, by, 36.0 * s, 36.0 * s, pal().fill_hover).radius(radius::MEDIUM * s));
             }
             let color = if !enabled {
-                alpha(MUTED_F, 0.35)
+                alpha(pal().muted_f, 0.35)
             } else if hovered {
-                INK_F
+                pal().ink_f
             } else {
-                MUTED_F
+                pal().muted_f
             };
             draw_icon(&mut l, icon, (x + 18.0 * s).round(), cy, s, color);
             if hovered {

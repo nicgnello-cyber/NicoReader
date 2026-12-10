@@ -370,15 +370,16 @@ pub struct App {
     /// Il salvataggio dei progressi e' gia' fallito: lo si dice una volta sola.
     save_failed: bool,
 
-    /// Didascalia, avvisi, "vai a pagina", menu, galleria vuota.
+    /// Didascalia, avvisi, "vai a pagina", menu, la Home.
     ui: Ui,
-    /// Gli ultimi letti (senza quello aperto), per il menu e la galleria.
+    /// Gli ultimi letti (senza quello aperto), per il menu e la Home.
     recent: Vec<Recent>,
     settings: Settings,
     /// Dove salvarle; `None` nella prova automatica, che non le tocca.
     settings_path: Option<PathBuf>,
 
-    /// La libreria e' stata aperta sopra il volume che si legge (Ctrl+L).
+    /// La libreria e' stata aperta (dalla Home, o sopra il volume che si
+    /// legge con Ctrl+L): si vede se ha qualcosa da mostrare.
     library_open: bool,
     lib: Lib,
     /// Le schede ComicInfo.xml gia' lette, accanto alla cache delle copertine.
@@ -470,7 +471,7 @@ fn info_cache_file(covers_dir: &Path) -> PathBuf {
 
 impl App {
     pub fn new(
-        proxy: EventLoopProxy<UserEvent>, progress: Progress, settings: Settings, settings_path: Option<PathBuf>,
+        proxy: EventLoopProxy<UserEvent>, progress: Progress, mut settings: Settings, settings_path: Option<PathBuf>,
         covers_dir: PathBuf, started: Instant, script: Option<Script>,
     ) -> App {
         // nome e password per le pagine dei server, prima di aprire qualsiasi volume
@@ -484,6 +485,9 @@ impl App {
             fumetto_core::moved::Prints::load(d.join("impronte.json"))
         });
         let info_cache = info_cache_file(&covers_dir);
+        // i tasti scelti con una versione vecchia, rimessi al passo (Esc non esce piu')
+        let migrated = keys::migrate(&mut settings.keys);
+        ui::set_theme(settings.theme);
         let keymap = Keymap::new(&settings.keys);
         let uploader = Uploader::default();
         let thumb_loader = Loader::new(2, deliver_ready(&proxy, &uploader, UserEvent::Thumb));
@@ -564,6 +568,9 @@ impl App {
         // la libreria come la si era lasciata: per cartelle, e in quale
         (app.ui.shelf.folders, app.ui.shelf.folder, app.ui.shelf.sort) =
             (app.settings.library_folders, app.settings.library_folder.clone(), app.settings.library_sort);
+        if migrated {
+            app.save_settings();
+        }
         app.refresh_recent();
         app.rescan();
         app.note_version();
@@ -586,8 +593,7 @@ impl App {
     /// L'altezza della barra in alto, se c'e': le pagine stanno sotto, mai
     /// coperte.
     fn top(&self) -> u32 {
-        let scale = self.window.as_ref().map_or(1.0, |w| w.scale_factor() as f32);
-        if self.settings.hud && self.book.is_some() { ui::hud_height(scale) as u32 } else { 0 }
+        if self.settings.hud && self.book.is_some() { ui::hud_height(self.scale()) as u32 } else { 0 }
     }
 
     /// Lo spazio per le pagine: la finestra meno la barra.

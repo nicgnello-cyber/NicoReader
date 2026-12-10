@@ -13,7 +13,6 @@ use std::collections::HashSet;
 
 use super::draw::BarGeo;
 use super::*;
-use crate::ui::rgb;
 
 /// Quanti tag nella tendina, al massimo.
 const SHOWN: usize = 8;
@@ -157,32 +156,34 @@ impl Shelf {
         let geo = drop_geo(d, self, g.view, s);
         let h = geo.head + found.len() as f32 * geo.row + 8.0 * s;
         let mut l = Layer::default();
-        // un'ombra morbida, il fondo, un filo attorno
-        l.rects.push(Rect::new(geo.x, geo.y + 6.0 * s, geo.w, h, [0.0, 0.0, 0.0, 0.6]).radius(10.0 * s).blur(14.0 * s));
-        l.rects.push(Rect::new(geo.x, geo.y, geo.w, h, alpha(rgb(0x16, 0x15, 0x13), 0.99)).radius(10.0 * s));
-        l.rects.push(Rect::new(geo.x, geo.y, geo.w, h, HAIR).radius(10.0 * s).stroke(s.round().max(1.0)));
+        panel(&mut l, [geo.x, geo.y, geo.w, h], radius::LARGE * s, s);
         let pad = 14.0 * s;
         let head = t("Suggerimenti", "Suggestions");
-        l.texts.push(caps(head, 9.5 * s, MUTED).on_baseline(geo.x + pad, geo.y + geo.head - 9.0 * s));
+        l.texts.push(caps(head, size::MICRO * s, pal().muted).on_baseline(geo.x + pad, geo.y + geo.head - 9.0 * s));
         for (i, sug) in found.iter().enumerate() {
             let y = geo.y + geo.head + i as f32 * geo.row;
             let on = self.suggested == Some(i) || self.hover == Some(Hit::Suggestion(i));
             if on {
-                let fill = [1.0, 1.0, 1.0, 0.07];
-                l.rects.push(Rect::new(geo.x + 6.0 * s, y, geo.w - 12.0 * s, geo.row, fill).radius(6.0 * s));
+                let row = Rect::new(geo.x + 6.0 * s, y, geo.w - 12.0 * s, geo.row, pal().fill_hover);
+                l.rects.push(row.radius(radius::SMALL * s));
             }
             let kind = match &sug.target {
                 Target::Tag(kind) => format!("{} \u{00b7} {}", kind_label(*kind, false), sug.count),
                 Target::Series => format!("{} \u{00b7} {}", t("Serie", "Series"), sug.count),
                 Target::Volume(_) => t("Volume", "Volume").to_owned(),
             };
-            let kind = caps(&kind, 9.0 * s, MUTED).tabular();
+            let kind = caps(&kind, size::MICRO * s, pal().muted).tabular();
             let kind_w = m.width(&kind);
             l.texts.push(kind.on_baseline(geo.x + geo.w - pad - kind_w, y + geo.row * 0.62));
             let room = geo.w - 2.0 * pad - kind_w - 12.0 * s;
             let name = fit(
                 m,
-                Text::new(sug.name.as_str(), Face::Sans, 14.0 * s, if on { INK } else { fade(INK, 0.85) }),
+                Text::new(
+                    sug.name.as_str(),
+                    Face::Sans,
+                    size::LEAD * s,
+                    if on { pal().ink } else { fade(pal().ink, 0.85) },
+                ),
                 room,
             );
             l.texts.push(name.on_baseline(geo.x + pad, y + geo.row * 0.64));
@@ -211,6 +212,9 @@ impl Shelf {
 fn drop_geo(d: &ShelfData, shelf: &Shelf, view: (f32, f32), s: f32) -> DropGeo {
     let bar = BarGeo::new(d, view.0, s, !shelf.search.is_empty());
     let w = (380.0 * s).max(bar.search_w).min(view.0 - 16.0 * s).round();
-    let x = (bar.search_x + bar.search_w - w).clamp(8.0 * s, (view.0 - w - 8.0 * s).max(8.0 * s)).round();
+    // i suggerimenti cominciano dove comincia cio' che si scrive (26 punti
+    // dentro il campo, 14 dentro la tendina); se a destra non c'e' posto, si
+    // spostano a sinistra
+    let x = (bar.search_x + 12.0 * s).clamp(8.0 * s, (view.0 - w - 8.0 * s).max(8.0 * s)).round();
     DropGeo { x, y: (ui::hud_height(s) + 6.0 * s).round(), w, row: (36.0 * s).round(), head: (30.0 * s).round() }
 }

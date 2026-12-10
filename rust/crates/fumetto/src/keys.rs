@@ -161,14 +161,14 @@ impl Bind {
             Bind::Tags => t("Tag del volume", "Volume tags"),
             Bind::Save => t("Salva la pagina", "Save the page"),
             Bind::Copy => t("Copia la pagina", "Copy the page"),
-            Bind::Open => t("Apri", "Open"),
-            Bind::OpenFolder => t("Apri cartella", "Open folder"),
+            Bind::Open => t("Apri un volume", "Open a volume"),
+            Bind::OpenFolder => t("Apri una cartella", "Open a folder"),
             Bind::Library => t("Libreria", "Library"),
             Bind::Close => t("Chiudi il volume", "Close the volume"),
             Bind::Fullscreen => t("Schermo intero", "Full screen"),
             Bind::Hud => t("Barra in alto", "Top bar"),
             Bind::Settings => t("Impostazioni", "Settings"),
-            Bind::Back => t("Torna alla libreria", "Back to the library"),
+            Bind::Back => t("Indietro", "Back"),
             Bind::Quit => t("Esci", "Quit"),
         }
     }
@@ -436,6 +436,25 @@ pub fn clear(chosen: &mut BTreeMap<String, Vec<String>>, bind: Bind) {
     chosen.insert(bind.id().to_owned(), Vec::new());
 }
 
+/// Le scelte salvate da una versione vecchia, rimesse al passo. Fino alla
+/// 0.5.1 Esc chiudeva l'app: chi aveva cambiato i tasti di "esci" se lo
+/// ritrova scritto li', e vincerebbe su Esc che torna indietro. Esc si toglie
+/// da "esci" (senza altri tasti, "esci" torna a quelli di serie). `true` se
+/// e' cambiato qualcosa, da salvare.
+pub fn migrate(chosen: &mut BTreeMap<String, Vec<String>>) -> bool {
+    let quit = Bind::Quit.id();
+    let (Some(keys), Some(esc)) = (chosen.get_mut(quit), Combo::parse("Escape")) else { return false };
+    let before = keys.len();
+    keys.retain(|k| Combo::parse(k).as_ref() != Some(&esc));
+    if keys.len() == before {
+        return false;
+    }
+    if keys.is_empty() {
+        chosen.remove(quit);
+    }
+    true
+}
+
 /// Quello che serve sapere per tradurre un comando in un'azione.
 pub struct KeyContext {
     pub manga: bool,
@@ -570,6 +589,24 @@ mod tests {
         assert_eq!(action(Bind::Back, &k(false, false, true)), Action::ToggleFullscreen);
         assert_eq!(action(Bind::Back, &k(false, false, false)), Action::Back);
         assert_eq!(action(Bind::Quit, &k(false, false, true)), Action::Quit);
+    }
+
+    #[test]
+    fn le_scelte_vecchie_non_tengono_esc_per_uscire() {
+        // "esci" cambiato prima della 0.5.2: Esc li' vincerebbe sul "torna" di serie
+        let mut chosen = BTreeMap::from([("esci".to_owned(), vec!["Escape".to_owned()])]);
+        assert!(migrate(&mut chosen));
+        assert!(chosen.is_empty(), "torna ai tasti di serie");
+        let km = Keymap::new(&chosen);
+        assert_eq!(km.lookup(&combo("Escape")), Some(Bind::Back));
+        assert_eq!(km.lookup(&combo("Ctrl+Q")), Some(Bind::Quit));
+        // con un altro tasto, resta quello
+        let mut chosen = BTreeMap::from([("esci".to_owned(), vec!["Escape".to_owned(), "Ctrl+X".to_owned()])]);
+        assert!(migrate(&mut chosen));
+        assert_eq!(chosen["esci"], ["Ctrl+X"]);
+        // niente da cambiare
+        assert!(!migrate(&mut chosen));
+        assert!(!migrate(&mut BTreeMap::new()));
     }
 
     #[test]

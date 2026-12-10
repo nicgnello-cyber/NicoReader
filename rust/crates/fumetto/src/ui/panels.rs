@@ -1,5 +1,5 @@
 //! Cio' che sta sopra la tavola oltre alla barra: la didascalia, il
-//! righello, vai a pagina, la galleria vuota, la lente, gli avvisi.
+//! righello, vai a pagina, la lente, gli avvisi.
 
 use super::*;
 
@@ -10,12 +10,12 @@ use super::*;
 fn ribbon(l: &mut Layer, x: f32, y: f32, w: f32, h: f32, a: f32) {
     let notch = (w * 0.7).round().max(2.0);
     let body = h - notch;
-    l.rects.push(Rect::new(x, y, w, body, alpha(ACCENT, a)));
+    l.rects.push(Rect::new(x, y, w, body, alpha(pal().accent, a)));
     for k in 0..notch as usize {
         let leg = (w / 2.0 * (1.0 - (k as f32 + 0.5) / notch)).max(0.5);
         let row = y + body + k as f32;
-        l.rects.push(Rect::new(x, row, leg, 1.0, alpha(ACCENT, a)));
-        l.rects.push(Rect::new(x + w - leg, row, leg, 1.0, alpha(ACCENT, a)));
+        l.rects.push(Rect::new(x, row, leg, 1.0, alpha(pal().accent, a)));
+        l.rects.push(Rect::new(x + w - leg, row, leg, 1.0, alpha(pal().accent, a)));
     }
 }
 
@@ -27,12 +27,15 @@ pub(super) fn caption(ctx: &Context, b: &BookInfo, a: f32, toast: Option<(&str, 
     let bottom = vh - 38.0 * s;
     let mut l = Layer::default();
 
-    let title = Text::new(b.title, Face::Serif, 26.0 * s, fade(INK, a));
-    let modes = caps(&b.modes.join("  \u{00b7}  "), 11.5 * s, fade(MUTED, a));
-    let folio = Text::new(b.folio.as_str(), Face::Serif, FOLIO * s, fade(INK, a));
-    let of =
-        caps(&if italian() { format!("di {}", b.pages) } else { format!("of {}", b.pages) }, 11.5 * s, fade(MUTED, a))
-            .tabular();
+    let title = Text::new(b.title, Face::Serif, size::TITLE * s, fade(pal().ink, a));
+    let modes = caps(&b.modes.join("  \u{00b7}  "), size::LABEL * s, fade(pal().muted, a));
+    let folio = Text::new(b.folio.as_str(), Face::Serif, FOLIO * s, fade(pal().ink, a));
+    let of = caps(
+        &if italian() { format!("di {}", b.pages) } else { format!("of {}", b.pages) },
+        size::LABEL * s,
+        fade(pal().muted, a),
+    )
+    .tabular();
     // nei margini se ci stanno, il titolo anche su due righe come
     // un'etichetta da museo; se no le pagine arrivano ai bordi, e una
     // sfumatura dal basso rende leggibile cio' che ci si scrive sopra
@@ -45,7 +48,8 @@ pub(super) fn caption(ctx: &Context, b: &BookInfo, a: f32, toast: Option<(&str, 
     let visible = a.max(toast.map_or(0.0, |t| t.1));
     if banded {
         let h = 240.0 * s;
-        l.rects.push(Rect::new(0.0, vh - h, vw, h, [0.0, 0.0, 0.0, 0.0]).to([0.0, 0.0, 0.0, 0.9 * visible]));
+        let ground = pal().ground;
+        l.rects.push(Rect::new(0.0, vh - h, vw, h, alpha(ground, 0.0)).to(alpha(ground, 0.9 * visible)));
     }
 
     if a > 0.0 {
@@ -81,9 +85,9 @@ pub(super) fn caption(ctx: &Context, b: &BookInfo, a: f32, toast: Option<(&str, 
         // sopra il numero di pagina, separato da un filo
         let line_y = (bottom - 24.0 * s - FOLIO * s * 0.72 - 22.0 * s).round();
         let lw = 40.0 * s;
-        l.rects.push(Rect::new((vw - pad - lw).round(), line_y, lw.round(), s.round(), alpha(TICK, ta)));
+        l.rects.push(Rect::new((vw - pad - lw).round(), line_y, lw.round(), s.round(), alpha(pal().tick, ta)));
         let bw = 400.0 * s;
-        let text = Text::new(text, Face::Sans, 15.0 * s, fade(INK, ta)).weight(500).boxed(bw, Align::Right);
+        let text = Text::new(text, Face::Sans, size::LEAD * s, fade(pal().ink, ta)).weight(500).boxed(bw, Align::Right);
         // su piu' righe si alza: l'ultima resta sopra il filo
         let up = (m.lines(&text).max(1) - 1) as f32 * (15.0 * s * 1.3).ceil();
         l.texts.push(text.on_baseline(vw - pad - bw, line_y - 15.0 * s - up));
@@ -109,23 +113,26 @@ pub(super) fn goto(ctx: &Context, g: &GoTo, m: &mut dyn Measure) -> Layer {
     // la pagina resta appena visibile, per sapere dove si e'; dietro il
     // numero e il righello un alone piu' scuro, dai bordi morbidi, perche'
     // il testo della pagina non si legga sotto le cifre
-    l.rects.push(Rect::new(0.0, 0.0, vw, vh, [0.0, 0.0, 0.0, 0.9]));
+    l.rects.push(Rect::new(0.0, 0.0, vw, vh, alpha(pal().ground, 0.9)));
     let (x0, w, ruler_y) = ruler(ctx);
     let (top, bottom) = (vh / 2.0 - 200.0 * s, ruler_y + 110.0 * s);
     let pad = 140.0 * s;
-    let pool = Rect::new(x0 - pad, top, w + 2.0 * pad, bottom - top, [0.0, 0.0, 0.0, 0.99]);
+    let pool = Rect::new(x0 - pad, top, w + 2.0 * pad, bottom - top, alpha(pal().ground, 0.99));
     l.rects.push(pool.radius(pad).blur(110.0 * s));
     draw_number(&mut l, ctx, g, m);
     let y = draw_ruler(&mut l, ctx, g);
     let (hint, color) = if g.valid() {
-        (t("Invio per andare   \u{00b7}   Esc per restare", "Enter to go   \u{00b7}   Esc to stay").to_owned(), MUTED)
+        (
+            t("Invio per andare   \u{00b7}   Esc per restare", "Enter to go   \u{00b7}   Esc to stay").to_owned(),
+            pal().muted,
+        )
     } else if italian() {
-        (format!("Il volume ha {} pagine", g.pages), ACCENT_TEXT)
+        (format!("Il volume ha {} pagine", g.pages), pal().accent_text)
     } else {
-        (format!("This volume has {} pages", g.pages), ACCENT_TEXT)
+        (format!("This volume has {} pages", g.pages), pal().accent_text)
     };
     l.texts.push(
-        Text::new(hint, Face::Sans, 12.5 * s, color)
+        Text::new(hint, Face::Sans, size::SMALL * s, color)
             .boxed(500.0 * s, Align::Center)
             .on_baseline(cx - 250.0 * s, y + 70.0 * s),
     );
@@ -138,20 +145,28 @@ fn draw_number(l: &mut Layer, ctx: &Context, g: &GoTo, m: &mut dyn Measure) {
     let cx = ctx.view.0 / 2.0;
     let base = ctx.view.1 / 2.0 + 10.0 * s;
     l.texts.push(
-        caps(t("Vai a pagina", "Go to page"), 11.0 * s, MUTED)
+        caps(t("Vai a pagina", "Go to page"), size::LABEL * s, pal().muted)
             .boxed(400.0 * s, Align::Center)
             .on_baseline(cx - 200.0 * s, base - 150.0 * s),
     );
-    let (digits, color) = if g.typed.is_empty() { (g.page().to_string(), MUTED) } else { (g.typed.clone(), INK) };
-    let size = 156.0 * s;
-    let number = Text::new(digits, Face::Serif, size, color);
+    let (digits, color) =
+        if g.typed.is_empty() { (g.page().to_string(), pal().muted) } else { (g.typed.clone(), pal().ink) };
+    // il numero che si scrive, grande come una pagina di calendario
+    let big = 156.0 * s;
+    let number = Text::new(digits, Face::Serif, big, color);
     let of = if italian() { format!("di {}", g.pages) } else { format!("of {}", g.pages) };
-    let of = Text::new(of, Face::Serif, 30.0 * s, MUTED);
+    let of = Text::new(of, Face::Serif, size::HEAD * s, pal().muted);
     let (wn, wo, gap) = (m.width(&number), m.width(&of), 34.0 * s);
     let x0 = (cx - (wn + gap + wo) / 2.0).round();
     l.texts.push(number.on_baseline(x0, base));
-    let caret_h = (size * 0.66).round();
-    l.rects.push(Rect::new((x0 + wn + 12.0 * s).round(), (base - caret_h).round(), (2.0 * s).round(), caret_h, ACCENT));
+    let caret_h = (big * 0.66).round();
+    l.rects.push(Rect::new(
+        (x0 + wn + 12.0 * s).round(),
+        (base - caret_h).round(),
+        (2.0 * s).round(),
+        caret_h,
+        pal().accent,
+    ));
     l.texts.push(of.on_baseline(x0 + wn + gap, base));
 }
 
@@ -163,13 +178,13 @@ fn draw_ruler(l: &mut Layer, ctx: &Context, g: &GoTo) -> f32 {
     let (x0, w, y) = ruler(ctx);
     let last = (g.pages.max(2) - 1) as f32;
     let at = |page: usize| (x0 + w * page as f32 / last).round();
-    l.rects.push(Rect::new(x0, y, w, s.round(), HAIR));
+    l.rects.push(Rect::new(x0, y, w, s.round(), pal().hair));
     let every =
         [1usize, 2, 5, 10, 20, 50, 100, 200, 500].into_iter().find(|&k| w / last * k as f32 >= 4.0 * s).unwrap_or(1000);
     for p in (0..g.pages).step_by(every) {
         let major = (p + 1) % (every * 10) == 0 || p == 0;
         let h = if major { 9.0 } else { 5.0 } * s;
-        l.rects.push(Rect::new(at(p), y - h, s.round(), h, if major { TICK } else { HAIR }));
+        l.rects.push(Rect::new(at(p), y - h, s.round(), h, if major { pal().tick } else { pal().hair }));
     }
     let label_every = [10usize, 20, 25, 50, 100, 200, 250, 500, 1000, 2000]
         .into_iter()
@@ -177,7 +192,7 @@ fn draw_ruler(l: &mut Layer, ctx: &Context, g: &GoTo) -> f32 {
         .unwrap_or(5000);
     for p in (label_every..=g.pages).step_by(label_every) {
         l.texts.push(
-            Text::new(p.to_string(), Face::Sans, 10.5 * s, MUTED)
+            Text::new(p.to_string(), Face::Sans, size::LABEL * s, pal().muted)
                 .tabular()
                 .boxed(60.0 * s, Align::Center)
                 .on_baseline(at(p - 1) - 30.0 * s, y + 26.0 * s),
@@ -187,15 +202,17 @@ fn draw_ruler(l: &mut Layer, ctx: &Context, g: &GoTo) -> f32 {
         ribbon(l, (at(p) - 3.0 * s).round(), y + 5.0 * s, (7.0 * s).round(), (13.0 * s).round(), 1.0);
     }
     let here = at(g.here);
-    l.rects.push(Rect::new(here, y - 16.0 * s, s.round(), 16.0 * s, INK_F));
+    l.rects.push(Rect::new(here, y - 16.0 * s, s.round(), 16.0 * s, pal().ink_f));
     l.texts.push(
-        caps(t("qui", "here"), 9.0 * s, INK).boxed(60.0 * s, Align::Center).on_baseline(here - 30.0 * s, y - 22.0 * s),
+        caps(t("qui", "here"), size::MICRO * s, pal().ink)
+            .boxed(60.0 * s, Align::Center)
+            .on_baseline(here - 30.0 * s, y - 22.0 * s),
     );
     if g.valid() && g.page() - 1 != g.here {
         let x = at(g.page() - 1);
-        l.rects.push(Rect::new(x - s, y - 24.0 * s, (2.0 * s).round(), 24.0 * s, ACCENT));
+        l.rects.push(Rect::new(x - s, y - 24.0 * s, (2.0 * s).round(), 24.0 * s, pal().accent));
         let d = 7.0 * s;
-        l.rects.push(Rect::new(x - d / 2.0, y - 24.0 * s - d / 2.0, d, d, ACCENT).radius(d));
+        l.rects.push(Rect::new(x - d / 2.0, y - 24.0 * s - d / 2.0, d, d, pal().accent).radius(d));
     }
     y
 }
@@ -209,7 +226,7 @@ pub(super) fn lens_ring(x: f32, y: f32, r: f32, s: f32) -> Layer {
         Rect::new(x - rr, y - rr, 2.0 * rr, 2.0 * rr, color).radius(rr).stroke(width).blur(blur)
     };
     l.rects.push(ring(6.0 * s, 8.0 * s, [0.0, 0.0, 0.0, 0.45], 8.0 * s));
-    l.rects.push(ring(1.5 * s, 2.0 * s, alpha(INK_F, 0.9), 0.0));
+    l.rects.push(ring(1.5 * s, 2.0 * s, alpha(pal().ink_f, 0.9), 0.0));
     l.rects.push(ring(3.0 * s, 1.0 * s, alpha(BLACK, 0.8), 0.0));
     l
 }
@@ -220,16 +237,13 @@ pub(super) fn toast_only(ctx: &Context, text: &str, a: f32, m: &mut dyn Measure)
     let (vw, vh) = ctx.view;
     let mut l = Layer::default();
     let bw = 500.0 * s;
-    let text = Text::new(text, Face::Sans, 15.0 * s, fade(INK, a)).weight(500).boxed(bw, Align::Right);
+    let text = Text::new(text, Face::Sans, size::LEAD * s, fade(pal().ink, a)).weight(500).boxed(bw, Align::Right);
     // su piu' righe si alza: l'ultima resta al suo posto
     let up = (m.lines(&text).max(1) - 1) as f32 * (15.0 * s * 1.3).ceil();
     let base = vh - 40.0 * s - up;
-    l.rects.push(Rect::new(vw - 460.0 * s, vh - 90.0 * s - up, 460.0 * s, 90.0 * s + up, [0.0, 0.0, 0.0, 0.0]).to([
-        0.0,
-        0.0,
-        0.0,
-        0.7 * a,
-    ]));
+    let ground = pal().ground;
+    let band = Rect::new(vw - 460.0 * s, vh - 90.0 * s - up, 460.0 * s, 90.0 * s + up, alpha(ground, 0.0));
+    l.rects.push(band.to(alpha(ground, 0.7 * a)));
     l.texts.push(text.on_baseline(vw - 40.0 * s - bw, base));
     l
 }

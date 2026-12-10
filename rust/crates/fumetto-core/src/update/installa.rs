@@ -157,7 +157,7 @@ pub fn download(asset: &Asset) -> Result<PathBuf, String> {
 /// Il file e' quello che dice GitHub: stessa misura, stessa impronta.
 fn check(file: &Path, asset: &Asset) -> Result<(), String> {
     let damaged =
-        || t("il file scaricato non e' quello della Release", "the downloaded file isn't the Release's").to_owned();
+        || t("il file scaricato non è quello della Release", "the downloaded file isn’t the Release’s").to_owned();
     let mut f = std::fs::File::open(file).map_err(|e| e.to_string())?;
     let mut hash = Sha256::new();
     let mut buf = vec![0; 1 << 16];

@@ -12,7 +12,8 @@ organized by series (from ComicInfo.xml when a volume has one, so manga also
 open right to left on their own) and tags (characters, authors, genres...
 that you can also add while reading), thumbnails, bookmarks, two-page spreads, a vertical strip
 for webtoons (detected automatically), zoom, a magnifier,
-brightness/contrast/gamma, customizable keys, and optional AI upscaling
+brightness/contrast/gamma, customizable keys, four themes (Black, Graphite,
+Paper and Neon, in Settings → Reading), and optional AI upscaling
 (Real-ESRGAN, on the graphics card, nothing to download). The library can
 also show the volumes of a Komga or Kavita server, read page by page
 without downloading them. The interface is
@@ -72,7 +73,7 @@ The code also builds for Linux ARM64, but there are no packages for it yet.
 
 NicoReader always starts from the **Home** page: buttons for the library,
 the tags, opening a file or a folder, adding a folder or a server to the
-library, the settings; and below, "Keep reading" with the volumes you read
+library, the settings; and below, "Continue reading" with the volumes you read
 last. The little house at the top left (in the reader and in the library)
 takes you back Home, and so does closing a volume or Esc from the library.
 To reopen the last volume at launch instead, turn on "Reopen the last
@@ -256,13 +257,13 @@ every `v*` tag, and for pull requests that touch the code.
 To publish a new version, with the Download links following it
 automatically: raise `version` in `rust/Cargo.toml`, merge, then create the
 tag, either from the GitHub website (Releases → Draft a new release → tag
-`v0.5.3`, create on publish → Publish release) or with
+`v0.6.0`, create on publish → Publish release) or with
 
-    git tag v0.5.3
-    git push origin v0.5.3
+    git tag v0.6.0
+    git push origin v0.6.0
 
 Actions builds the packages for every system and publishes them in the
-`v0.5.3` Release, under the version-less names the links use (it stops if the
+`v0.6.0` Release, under the version-less names the links use (it stops if the
 tag doesn't match the version in Cargo.toml), with the notes from
 `.github/note-release.md` if the Release has none. To rewrite only the notes
 of the current version: Run workflow with "note" checked.

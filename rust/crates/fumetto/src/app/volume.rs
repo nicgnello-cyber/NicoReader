@@ -290,8 +290,8 @@ impl App {
         false
     }
 
-    /// Chiude il volume: resta la galleria vuota, e il file si libera (lo si
-    /// puo' spostare o cancellare).
+    /// Chiude il volume: resta la Home, e il file si libera (lo si puo'
+    /// spostare o cancellare).
     pub(super) fn close_book(&mut self) {
         if self.book.is_none() {
             return;
@@ -385,7 +385,7 @@ impl App {
         if let Err(e) = self.progress.save() {
             eprintln!("progressi non salvati: {e}");
             if !std::mem::replace(&mut self.save_failed, true) {
-                let head = t("Impossibile salvare il punto di lettura.", "Can't save the reading position.");
+                let head = t("Impossibile salvare il punto di lettura.", "Can’t save the reading position.");
                 self.notify(format!("{head}\n\n{e}"));
             }
         }

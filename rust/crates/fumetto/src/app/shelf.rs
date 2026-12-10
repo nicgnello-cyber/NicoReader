@@ -180,7 +180,7 @@ impl App {
                 self.refresh_shelf();
             }
             Err(e) => {
-                let head = t("Impossibile scaricare", "Can't download");
+                let head = t("Impossibile scaricare", "Can’t download");
                 self.notify(format!("{head} \u{ab}{title}\u{bb}.\n\n{e}"));
             }
         }
@@ -198,7 +198,7 @@ impl App {
                 self.ui.toast(t("Copia scaricata tolta", "Downloaded copy removed"), Instant::now());
                 self.refresh_shelf();
             }
-            Err(e) => self.notify(format!("{}\n\n{e}", t("Impossibile togliere la copia.", "Can't remove the copy."))),
+            Err(e) => self.notify(format!("{}\n\n{e}", t("Impossibile togliere la copia.", "Can’t remove the copy."))),
         }
         self.changed();
     }
@@ -299,7 +299,7 @@ impl App {
                     reader.manga = rtl.or(book.info.as_ref().and_then(|i| i.right_to_left)).unwrap_or(false);
                 }
                 let note = if reset {
-                    t("Tornati i dati del file", "Back to the file's details")
+                    t("Tornati i dati del file", "Back to the file’s details")
                 } else {
                     t("Dati del volume salvati", "Volume details saved")
                 };
@@ -330,7 +330,7 @@ impl App {
         }
         self.ui.shelf = fumetto::shelf::Shelf::default();
         let text = t(
-            "Un errore nella libreria: riparte dall'inizio. I dettagli sono in errori.txt",
+            "Un errore nella libreria: riparte dall’inizio. I dettagli sono in errori.txt",
             "An error in the library: it starts over. The details are in errori.txt",
         );
         self.ui.toast(text, Instant::now());

@@ -81,7 +81,7 @@ pub enum Action {
     /// Apre un volume con la finestra di sistema (o una cartella).
     Open,
     OpenFolder,
-    /// Chiude il volume: resta la galleria vuota.
+    /// Chiude il volume: si torna alla Home.
     Close,
     /// Indietro: dalla lettura alla libreria. Non esce mai dall'app.
     Back,

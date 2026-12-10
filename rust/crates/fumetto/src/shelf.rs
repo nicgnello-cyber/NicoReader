@@ -31,10 +31,7 @@ use fumetto_render::{Align, Face, Layer, Measure, Rect, Text};
 
 use crate::reader::Action;
 use crate::strip::Glide;
-use crate::ui::{
-    self, ACCENT, Command, HAIR, Handled, INK, INK_F, Icon, Key, MUTED, MUTED_F, PLATE, TICK, alpha, caps, draw_icon,
-    fade, fit,
-};
+use crate::ui::{self, Command, Handled, Icon, Key, alpha, caps, draw_icon, fade, fit, pal, panel, radius, size};
 
 /// Cio' che la libreria deve sapere, dall'app.
 pub struct ShelfData<'a> {
@@ -183,6 +180,8 @@ pub enum Hit {
     Suggestion(usize),
     /// Salva la ricerca (o, se lo e' gia', la toglie dalle salvate).
     SaveSearch,
+    /// Un tasto della libreria vuota (indice in `Shelf::empty_buttons`).
+    Empty(usize),
     /// La barra dei volumi scelti: "Tag…", la crocetta.
     PickTags,
     PickClear,
@@ -400,12 +399,19 @@ impl Shelf {
             y += (128.0 * s).round();
         }
         let mut totals = (0, 0);
-        for sec in self.sections(d) {
+        let sections = self.sections(d);
+        // sotto un'intestazione che dice gia' quanti volumi, una sezione sola
+        // non ha bisogno del suo titolo
+        let lone = head.is_some() && sections.len() == 1;
+        for sec in sections {
             for tile in &sec.tiles {
                 let (n, done) = tile.counts(d.status);
                 totals = (totals.0 + n, totals.1 + done);
             }
-            if !sec.title.is_empty() {
+            // una sezione vuota non ha titolo (se no "Trovati" sopra "Nessun
+            // risultato"), a meno che dica che il server sta cercando
+            let empty = sec.tiles.is_empty() && !d.searching;
+            if !sec.title.is_empty() && !lone && !empty {
                 heads.push((sec.title.clone(), y + (18.0 * s).round()));
                 y += (44.0 * s).round();
             }

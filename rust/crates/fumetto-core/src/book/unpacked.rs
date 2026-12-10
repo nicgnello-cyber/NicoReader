@@ -111,7 +111,7 @@ impl Unpacked {
                 File::open(file)?.take(max as u64).read_to_end(&mut out)?;
                 Ok(out)
             }
-            _ => Err(io::Error::new(io::ErrorKind::NotFound, format!("{name}: non e' nell'archivio"))),
+            _ => Err(io::Error::new(io::ErrorKind::NotFound, format!("{name}: non è nell’archivio"))),
         }
     }
 

@@ -66,7 +66,7 @@ impl Menu {
                 at += row.height() * s;
             }
         }
-        (Rect::new(x.round(), y.round(), w.round(), h.round(), BLACK), spots)
+        (Rect::new(x.round(), y.round(), w.round(), h.round(), pal().ground), spots)
     }
 
     /// La riga in (`x`, `y`), se e' sul menu.
@@ -113,30 +113,24 @@ impl Menu {
         let s = ctx.scale;
         let (f, spots) = self.frame(ctx);
         let mut l = Layer::default();
-        // ombra morbida (si vede sulle pagine chiare), filo, fondo
-        l.rects.push(Rect::new(f.x, f.y + 10.0 * s, f.w, f.h, [0.0, 0.0, 0.0, 0.55]).radius(12.0 * s).blur(26.0 * s));
-        l.rects.push(Rect::new(f.x, f.y, f.w, f.h, [1.0, 1.0, 1.0, 0.09]).radius(12.0 * s));
-        l.rects.push(
-            Rect::new(f.x + s, f.y + s, f.w - 2.0 * s, f.h - 2.0 * s, alpha(rgb(0x11, 0x10, 0x0E), 0.98))
-                .radius(11.0 * s),
-        );
+        panel(&mut l, [f.x, f.y, f.w, f.h], radius::LARGE * s, s);
         for (i, (row, spot)) in self.rows.iter().zip(&spots).enumerate() {
             let Some((x, top)) = *spot else { continue };
             let selected = self.selected == Some(i);
             if selected {
                 let (cw, h) = (self.width, row.height() * s);
                 l.rects.push(
-                    Rect::new(x + 6.0 * s, top + 2.0 * s, cw - 12.0 * s, h - 4.0 * s, [1.0, 1.0, 1.0, 0.065])
-                        .radius(7.0 * s),
+                    Rect::new(x + 6.0 * s, top + 2.0 * s, cw - 12.0 * s, h - 4.0 * s, pal().fill_hover)
+                        .radius(radius::SMALL * s),
                 );
             }
             self.draw_row(&mut l, row, (x, top), selected, s, m);
         }
         // fra le colonne un filo, come la piega fra due pagine
-        let mut fold = f.x + self.width;
-        while fold < f.x + f.w - 1.0 {
-            l.rects.push(Rect::new(fold.round(), f.y + 18.0 * s, s.round(), f.h - 36.0 * s, HAIR));
-            fold += self.width;
+        let columns = (f.w / self.width).round() as usize;
+        for n in 1..columns {
+            let fold = (f.x + n as f32 * self.width).round();
+            l.rects.push(Rect::new(fold, f.y + 18.0 * s, s.round(), f.h - 36.0 * s, pal().hair));
         }
         l
     }
@@ -153,25 +147,36 @@ impl Menu {
             Row::Item { label, key, on, .. } => {
                 if *on {
                     let d = 6.0 * s;
-                    l.rects.push(Rect::new(x + 17.0 * s - d / 2.0, top + h / 2.0 - d / 2.0, d, d, ACCENT).radius(d));
+                    l.rects
+                        .push(Rect::new(x + 17.0 * s - d / 2.0, top + h / 2.0 - d / 2.0, d, d, pal().accent).radius(d));
                 }
-                l.texts
-                    .push(Text::new(*label, Face::Sans, 13.5 * s, INK).weight(450).on_baseline(left, top + 22.0 * s));
-                l.texts.push(right_box(Text::new(key.as_str(), Face::Sans, 12.0 * s, MUTED).tabular()));
+                l.texts.push(
+                    Text::new(*label, Face::Sans, size::BODY * s, pal().ink)
+                        .weight(450)
+                        .on_baseline(left, top + 22.0 * s),
+                );
+                l.texts.push(right_box(Text::new(key.as_str(), Face::Sans, size::SMALL * s, pal().muted).tabular()));
             }
             Row::Recent { title, place, .. } => {
-                let title = Text::new(title.as_str(), Face::Serif, 17.0 * s, INK);
+                let title = Text::new(title.as_str(), Face::Serif, size::CARD * s, pal().ink);
                 l.texts.push(fit(m, title, cw - 34.0 * s - 100.0 * s).on_baseline(left, top + 23.0 * s));
-                l.texts.push(right_box(Text::new(place.as_str(), Face::Sans, 12.0 * s, MUTED).tabular()));
+                l.texts.push(right_box(Text::new(place.as_str(), Face::Sans, size::SMALL * s, pal().muted).tabular()));
+            }
+            Row::Mark { label, place, .. } => {
+                let label = Text::new(label.as_str(), Face::Sans, size::BODY * s, pal().ink).weight(450);
+                l.texts.push(label.on_baseline(left, top + 22.0 * s));
+                l.texts.push(right_box(Text::new(place.as_str(), Face::Sans, size::SMALL * s, pal().muted)));
             }
             Row::Folder { label, .. } => {
-                let shown = Text::new(label.as_str(), Face::Sans, 13.0 * s, INK);
+                let shown = Text::new(label.as_str(), Face::Sans, size::BODY * s, pal().ink);
                 l.texts.push(fit(m, shown, cw - 34.0 * s - 70.0 * s).on_baseline(left, top + 22.0 * s));
                 let hint = if selected { t("togli", "remove") } else { "" };
-                l.texts.push(right_box(Text::new(hint, Face::Sans, 12.0 * s, ACCENT_TEXT)));
+                l.texts.push(right_box(Text::new(hint, Face::Sans, size::SMALL * s, pal().accent_text)));
             }
-            Row::Head(text) => l.texts.push(caps(text, 10.0 * s, MUTED).on_baseline(left, top + 21.0 * s)),
-            Row::Sep => l.rects.push(Rect::new(x + 18.0 * s, (top + 6.0 * s).round(), cw - 36.0 * s, s.round(), HAIR)),
+            Row::Head(text) => l.texts.push(caps(text, size::LABEL * s, pal().muted).on_baseline(left, top + 21.0 * s)),
+            Row::Sep => {
+                l.rects.push(Rect::new(x + 18.0 * s, (top + 6.0 * s).round(), cw - 36.0 * s, s.round(), pal().hair))
+            }
         }
     }
 }
@@ -184,8 +189,17 @@ pub(crate) enum Row {
         on: bool,
         cmd: Command,
     },
+    /// Un volume (recente, o accanto nella serie): il titolo in serif, come
+    /// sulle copertine, e a destra dove si e' arrivati.
     Recent {
         title: String,
+        place: String,
+        cmd: Command,
+    },
+    /// Un segnalibro: scritto come le altre voci, con a destra "qui" se e' la
+    /// pagina di adesso.
+    Mark {
+        label: String,
         place: String,
         cmd: Command,
     },
@@ -212,7 +226,7 @@ impl Row {
 
     fn height(&self) -> f32 {
         match self {
-            Row::Item { .. } | Row::Recent { .. } | Row::Folder { .. } => 34.0,
+            Row::Item { .. } | Row::Recent { .. } | Row::Mark { .. } | Row::Folder { .. } => 34.0,
             Row::Head(_) => 30.0,
             Row::Sep => 13.0,
         }
@@ -220,7 +234,9 @@ impl Row {
 
     pub(super) fn command(&self) -> Option<&Command> {
         match self {
-            Row::Item { cmd, .. } | Row::Recent { cmd, .. } | Row::Folder { cmd, .. } => Some(cmd),
+            Row::Item { cmd, .. } | Row::Recent { cmd, .. } | Row::Mark { cmd, .. } | Row::Folder { cmd, .. } => {
+                Some(cmd)
+            }
             _ => None,
         }
     }
@@ -282,13 +298,13 @@ pub(super) fn main_rows(ctx: &Context) -> Vec<Row> {
 fn general_rows(ctx: &Context) -> Vec<Row> {
     let i = |label, bind, on, action| item(ctx, label, bind, on, action);
     let mut rows = vec![
-        i(t("Apri\u{2026}", "Open\u{2026}"), Bind::Open, false, Action::Open),
-        i(t("Apri cartella\u{2026}", "Open folder\u{2026}"), Bind::OpenFolder, false, Action::OpenFolder),
+        i(t("Apri un volume\u{2026}", "Open a volume\u{2026}"), Bind::Open, false, Action::Open),
+        i(t("Apri una cartella\u{2026}", "Open a folder\u{2026}"), Bind::OpenFolder, false, Action::OpenFolder),
         i(t("Libreria", "Library"), Bind::Library, ctx.shelf.is_some(), Action::ToggleLibrary),
     ];
     if !ctx.recent.is_empty() {
         rows.push(Row::Sep);
-        rows.push(Row::Head(t("Recenti", "Recent")));
+        rows.push(Row::Head(t("Continua a leggere", "Continue reading")));
         rows.extend(ctx.recent.iter().take(RECENT).map(|r| Row::Recent {
             title: r.title.clone(),
             place: r.place.clone(),
@@ -322,7 +338,7 @@ fn reader_rows(ctx: &Context, b: &BookInfo) -> Vec<Row> {
         for p in near {
             let title = if italian() { format!("Pagina {}", p + 1) } else { format!("Page {}", p + 1) };
             let place = if p == b.here { t("qui", "here").to_owned() } else { String::new() };
-            rows.push(Row::Recent { title, place, cmd: Command::Act(Action::GoTo(p)) });
+            rows.push(Row::Mark { label: title, place, cmd: Command::Act(Action::GoTo(p)) });
         }
     }
     let neighbours = [(b.prev, t("prima", "before")), (b.next, t("dopo", "after"))];

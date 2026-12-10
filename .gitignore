@@ -1,6 +1,7 @@
 # risultati della compilazione: si rifanno
 rust/target/
 rust/dist/
+rust/scatti/
 
 # pdfium per gli altri sistemi: lo scaricano pacchetto.ps1, pacchetto.sh e
 # pacchetto-mac.sh

@@ -18,7 +18,7 @@ impl ApplicationHandler<UserEvent> for App {
         let window = match event_loop.create_window(attrs) {
             Ok(w) => Arc::new(w),
             Err(e) => {
-                crate::fatal(&format!("{}\n\n{e}", t("Impossibile creare la finestra.", "Can't create the window.")))
+                crate::fatal(&format!("{}\n\n{e}", t("Impossibile creare la finestra.", "Can’t create the window.")))
             }
         };
         #[cfg(windows)]
@@ -281,8 +281,8 @@ impl App {
         }
     }
 
-    /// Prima l'interfaccia: con un menu aperto, nella galleria vuota, nella
-    /// libreria e fra le miniature le frecce e Invio sono sue. `true` se il
+    /// Prima l'interfaccia: con un menu aperto, nella Home, nella libreria e
+    /// fra le miniature le frecce e Invio sono sue. `true` se il
     /// tasto non va oltre.
     fn ui_key_first(&mut self, key: Option<ui::Key>, event_loop: &ActiveEventLoop) -> bool {
         let covering = self.ui.modal() || self.shelf_shown() || self.thumbs_shown();

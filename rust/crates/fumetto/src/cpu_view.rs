@@ -58,18 +58,18 @@ impl CpuView {
         Ok(CpuView { surface, _context: context, soft: SoftOverlay::new() })
     }
 
-    /// Disegna le pagine sul nero, sopra l'interfaccia, e consegna alla
-    /// finestra. `table`: luminosita', contrasto e gamma, come valore per
-    /// valore (la stessa formula che usera' la scheda video, cosi' il
-    /// passaggio non si vede).
+    /// Disegna le pagine sul fondo `ground` (il colore del tema, 0x00RRGGBB),
+    /// sopra l'interfaccia, e consegna alla finestra. `table`: luminosita',
+    /// contrasto e gamma, come valore per valore (la stessa formula che usera'
+    /// la scheda video, cosi' il passaggio non si vede).
     pub fn draw(
-        &mut self, size: (u32, u32), items: &[Item], table: Option<&[u8; 256]>, scene: &Scene,
+        &mut self, size: (u32, u32), items: &[Item], table: Option<&[u8; 256]>, ground: u32, scene: &Scene,
     ) -> Result<(), String> {
         let (vw, vh) = size;
         let (Some(w), Some(h)) = (NonZeroU32::new(vw), NonZeroU32::new(vh)) else { return Ok(()) };
         self.surface.resize(w, h).map_err(|e| e.to_string())?;
         let mut buffer = self.surface.buffer_mut().map_err(|e| e.to_string())?;
-        buffer.fill(0);
+        buffer.fill(ground);
         for it in items {
             let (w, h) = (it.w.round().max(1.0) as u32, it.h.round().max(1.0) as u32);
             // di solito la pagina e' gia' della misura giusta; se la finestra e'
@@ -86,7 +86,7 @@ impl CpuView {
                     &scaled
                 }
             };
-            let look = Look { table: table.filter(|_| it.adjusted), radius: it.radius, opacity: it.opacity };
+            let look = Look { table: table.filter(|_| it.adjusted), radius: it.radius, opacity: it.opacity, ground };
             blit(&mut buffer, vw, vh, page, it.x.round() as i64, it.y.round() as i64, &look);
         }
         self.soft.draw(&mut Canvas { pixels: &mut buffer, width: vw, height: vh }, scene);
@@ -99,11 +99,14 @@ struct Look<'a> {
     table: Option<&'a [u8; 256]>,
     radius: f32,
     opacity: f32,
+    /// Il fondo, 0x00RRGGBB: sotto le parti trasparenti della pagina.
+    ground: u32,
 }
 
 /// Copia `page` in (x, y), tagliando quello che esce dalla finestra.
-/// softbuffer vuole 0x00RRGGBB; l'alfa si compone sul nero, e le copertine
-/// (angoli tondi, dissolvenza) sopra cio' che c'e' sotto.
+/// softbuffer vuole 0x00RRGGBB; l'alfa si compone sul fondo, e le copertine
+/// (angoli tondi, dissolvenza) sopra cio' che c'e' sotto. Come present.wgsl:
+/// prima le regolazioni, poi il fondo.
 fn blit(buffer: &mut [u32], vw: u32, vh: u32, page: &Page, x: i64, y: i64, look: &Look) {
     let identity: [u8; 256] = std::array::from_fn(|i| i as u8);
     let lut = look.table.unwrap_or(&identity);
@@ -119,8 +122,11 @@ fn blit(buffer: &mut [u32], vw: u32, vh: u32, page: &Page, x: i64, y: i64, look:
         let plain = look.radius <= 0.0 && look.opacity >= 1.0;
         for (sx, (d, p)) in (x0..x1).zip(dst.iter_mut().zip(src.as_chunks::<4>().0)) {
             let a = p[3] as u32;
-            let c = |v: u8| lut[((v as u32 * a + 127) / 255) as usize] as u32;
-            let color = (c(p[0]) << 16) | (c(p[1]) << 8) | c(p[2]);
+            let c = |v: u8, shift: u32| {
+                let under = (look.ground >> shift) & 0xff;
+                (lut[v as usize] as u32 * a + under * (255 - a) + 127) / 255
+            };
+            let color = (c(p[0], 16) << 16) | (c(p[1], 8) << 8) | c(p[2], 0);
             *d = if plain {
                 color
             } else {
@@ -168,23 +174,27 @@ mod tests {
             opaque: false,
         };
         let mut buffer = vec![7u32; 9];
-        let plain = Look { table: None, radius: 0.0, opacity: 1.0 };
+        let plain = Look { table: None, radius: 0.0, opacity: 1.0, ground: 0 };
         blit(&mut buffer, 3, 3, &page, 2, -1, &plain); // sporge a destra e in alto
         assert_eq!(buffer, [7, 7, 0x0000ff, 7, 7, 7, 7, 7, 7]);
         let mut buffer = vec![7u32; 9];
         blit(&mut buffer, 3, 3, &page, 0, 0, &plain);
-        assert_eq!(&buffer[..5], &[0xff0000, 0x00ff00, 7, 0x0000ff, 0]); // alfa 0 = nero
+        assert_eq!(&buffer[..5], &[0xff0000, 0x00ff00, 7, 0x0000ff, 0]); // alfa 0 = il fondo, nero
+        // su un fondo chiaro, il trasparente e' il fondo
+        let mut buffer = vec![7u32; 9];
+        blit(&mut buffer, 3, 3, &page, 0, 0, &Look { ground: 0xf3eee4, ..plain });
+        assert_eq!(buffer[4], 0xf3eee4);
     }
 
     #[test]
     fn copertine_con_gli_angoli_tondi_e_la_dissolvenza() {
         let white = Page { width: 20, height: 20, rgba: vec![255; 20 * 20 * 4], opaque: true };
         let mut buffer = vec![0u32; 400];
-        blit(&mut buffer, 20, 20, &white, 0, 0, &Look { table: None, radius: 8.0, opacity: 1.0 });
+        blit(&mut buffer, 20, 20, &white, 0, 0, &Look { table: None, radius: 8.0, opacity: 1.0, ground: 0 });
         assert_eq!(buffer[0], 0, "l'angolo resta fuori");
         assert_eq!(buffer[10 * 20 + 10], 0xffffff, "il centro c'e' tutto");
         let mut buffer = vec![0u32; 400];
-        blit(&mut buffer, 20, 20, &white, 0, 0, &Look { table: None, radius: 0.0, opacity: 0.5 });
+        blit(&mut buffer, 20, 20, &white, 0, 0, &Look { table: None, radius: 0.0, opacity: 0.5, ground: 0 });
         assert_eq!(buffer[10 * 20 + 10], 0x808080, "a meta' della dissolvenza");
     }
 }

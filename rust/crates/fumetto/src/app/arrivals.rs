@@ -33,7 +33,7 @@ impl App {
                 self.rescan();
             }
             Err(e) => self
-                .notify(format!("{}\n\n{e}", t("Impossibile spostarlo nel cestino.", "Can't move it to the trash."))),
+                .notify(format!("{}\n\n{e}", t("Impossibile spostarlo nel cestino.", "Can’t move it to the trash."))),
         }
     }
 
@@ -68,7 +68,7 @@ impl App {
             if self.settings.upscale {
                 self.toggle_upscale();
             }
-            let head = t("Il miglioramento con l'AI non si può usare qui.", "AI enhancement can't be used here.");
+            let head = t("Il miglioramento con l’AI non si può usare qui.", "AI enhancement can’t be used here.");
             return self.notify(format!("{head}\n\n{e}"));
         }
         let current = self.reader.as_ref().map(|r| r.target());

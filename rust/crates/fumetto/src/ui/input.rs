@@ -197,8 +197,8 @@ impl Ui {
             let handled = self.shelf.key(key, d, ctx.view, ctx.scale);
             return self.after_shelf(handled, ctx);
         }
-        if ctx.book.is_none() && recent_shown(ctx) > 0 {
-            return self.key_welcome(key, ctx);
+        if ctx.book.is_none() {
+            return self.key_home(key, ctx);
         }
         Handled::No
     }
@@ -266,14 +266,37 @@ impl Ui {
         None
     }
 
-    /// Nella galleria vuota: le frecce scelgono fra gli ultimi letti, Invio
-    /// lo apre.
-    fn key_welcome(&mut self, key: Key, ctx: &Context) -> Handled {
-        let n = recent_shown(ctx);
+    /// Nella Home: ← e → scelgono fra i tasti, ↑ e ↓ fra gli ultimi letti;
+    /// Invio fa cio' che e' scelto. Una cosa scelta alla volta: un tasto o
+    /// un ultimo letto.
+    fn key_home(&mut self, key: Key, ctx: &Context) -> Handled {
+        let (buttons, recent) = (home_buttons(), recent_shown(ctx));
         match key {
-            Key::Down => self.selected = Some(self.selected.map_or(0, |i| (i + 1) % n)),
-            Key::Up => self.selected = Some(self.selected.map_or(n - 1, |i| (i + n - 1) % n)),
-            Key::Enter => return Handled::Yes(self.selected.map(|i| Command::Open(ctx.recent[i].path.clone()))),
+            Key::Right | Key::Left => {
+                let next = match (self.home_hover, key == Key::Right) {
+                    (None, true) => 0,
+                    (None, false) => buttons - 1,
+                    (Some(i), true) => (i + 1) % buttons,
+                    (Some(i), false) => (i + buttons - 1) % buttons,
+                };
+                (self.home_hover, self.selected) = (Some(next), None);
+            }
+            Key::Down | Key::Up if recent > 0 => {
+                let next = match (self.selected, key == Key::Down) {
+                    (None, true) => 0,
+                    (None, false) => recent - 1,
+                    (Some(i), true) => (i + 1) % recent,
+                    (Some(i), false) => (i + recent - 1) % recent,
+                };
+                (self.selected, self.home_hover) = (Some(next), None);
+            }
+            Key::Enter => {
+                if let Some(cmd) = self.home_hover.and_then(home_command) {
+                    return Handled::Yes(self.internal(Some(cmd), ctx));
+                }
+                let open = self.selected.filter(|&i| i < recent).map(|i| Command::Open(ctx.recent[i].path.clone()));
+                return Handled::Yes(open);
+            }
             _ => return Handled::No,
         }
         Handled::Yes(None)

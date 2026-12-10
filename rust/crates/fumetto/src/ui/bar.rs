@@ -10,7 +10,8 @@ pub(crate) enum Icon {
     Open,
     /// Una casetta: la Home.
     Home,
-    Gallery,
+    /// Una griglia: le miniature delle pagine.
+    Grid,
     Prev,
     Next,
     Single,
@@ -22,9 +23,11 @@ pub(crate) enum Icon {
     Plus,
     Full,
     FullExit,
-    Thumbs,
     Bookmark,
+    /// Dei dorsi su una mensola: la libreria.
     Shelf,
+    /// Un cartellino: i tag.
+    Tag,
     /// Le cartelle una dentro l'altra: la vista per cartelle.
     Tree,
     /// Righe sempre piu' corte: l'ordine.
@@ -147,8 +150,8 @@ fn left_buttons(ctx: &Context) -> Vec<Button> {
     let btn = BTN * s;
     [
         (Icon::Home, Action::Home, "Home".to_owned()),
-        (Icon::Gallery, Action::ToggleLibrary, tip(t("Libreria", "Library"), &ctx.keys.label(Bind::Library))),
-        (Icon::Thumbs, Action::ToggleThumbs, tip(t("Miniature", "Thumbnails"), &ctx.keys.label(Bind::Thumbs))),
+        (Icon::Shelf, Action::ToggleLibrary, tip(t("Libreria", "Library"), &ctx.keys.label(Bind::Library))),
+        (Icon::Grid, Action::ToggleThumbs, tip(t("Miniature", "Thumbnails"), &ctx.keys.label(Bind::Thumbs))),
     ]
     .into_iter()
     .enumerate()
@@ -318,8 +321,8 @@ pub(super) fn hud_hit(ctx: &Context, x: f32, y: f32) -> Option<Button> {
 /// miniature): nero come la galleria, un filo la separa da cio' che sta sotto.
 pub(crate) fn bar_layer(vw: f32, h: f32, s: f32) -> Layer {
     let mut l = Layer::default();
-    l.rects.push(Rect::new(0.0, 0.0, vw, h, BLACK));
-    l.rects.push(Rect::new(0.0, h - s.round(), vw, s.round(), alpha(HAIR, 0.8)));
+    l.rects.push(Rect::new(0.0, 0.0, vw, h, pal().ground));
+    l.rects.push(Rect::new(0.0, h - s.round(), vw, s.round(), alpha(pal().hair, 0.8)));
     l
 }
 
@@ -338,7 +341,7 @@ pub(super) fn hud(ctx: &Context, b: &BookInfo, hover: Option<Hover>, m: &mut dyn
         let gap = w[1].x - (w[0].x + w[0].w);
         if (12.0 * s..30.0 * s).contains(&gap) {
             let x = (w[0].x + w[0].w + gap / 2.0).round();
-            l.rects.push(Rect::new(x, (cy - 9.0 * s).round(), s.round(), (18.0 * s).round(), HAIR));
+            l.rects.push(Rect::new(x, (cy - 9.0 * s).round(), s.round(), (18.0 * s).round(), pal().hair));
         }
     }
     // dopo i tre tasti di sinistra comincia il centro
@@ -348,7 +351,7 @@ pub(super) fn hud(ctx: &Context, b: &BookInfo, hover: Option<Hover>, m: &mut dyn
     let title_x = buttons[2].x + buttons[2].w + 16.0 * s;
     let room = center_start - 24.0 * s - title_x;
     if room > 60.0 * s {
-        let title = Text::new(b.title, Face::Serif, 19.0 * s, INK);
+        let title = Text::new(b.title, Face::Serif, size::CARD * s, pal().ink);
         l.texts.push(fit(m, title, room).on_baseline(title_x, cy + 6.5 * s));
     }
 
@@ -356,22 +359,22 @@ pub(super) fn hud(ctx: &Context, b: &BookInfo, hover: Option<Hover>, m: &mut dyn
         let enabled = btn.cmd.is_some();
         let hovered = hover == Some(btn.id()) && enabled;
         if hovered {
-            l.rects.push(Rect::new(btn.x, by, btn.w, bh, [1.0, 1.0, 1.0, 0.075]).radius(8.0 * s));
+            l.rects.push(Rect::new(btn.x, by, btn.w, bh, pal().fill_hover).radius(radius::MEDIUM * s));
         }
         let color = if !enabled && matches!(btn.face, Look::Zoom(_)) {
-            alpha(MUTED_F, 0.6) // "adatta": un'informazione, non un tasto spento
+            alpha(pal().muted_f, 0.6) // "adatta": un'informazione, non un tasto spento
         } else if !enabled {
-            alpha(MUTED_F, 0.35)
+            alpha(pal().muted_f, 0.35)
         } else if btn.on || hovered {
-            INK_F
+            pal().ink_f
         } else {
-            MUTED_F
+            pal().muted_f
         };
         let cx = btn.x + btn.w / 2.0;
         match &btn.face {
             Look::Icon(icon) => draw_icon(&mut l, *icon, cx.round(), cy.round(), s, color),
             Look::Folio(label) => l.texts.push(
-                Text::new(label.as_str(), Face::Serif, 19.0 * s, INK)
+                Text::new(label.as_str(), Face::Serif, size::CARD * s, pal().ink)
                     .boxed(btn.w, Align::Center)
                     .on_baseline(btn.x, cy + 6.5 * s),
             ),
@@ -379,7 +382,7 @@ pub(super) fn hud(ctx: &Context, b: &BookInfo, hover: Option<Hover>, m: &mut dyn
                 // acceso, con la punta in giu' del menu che apre
                 let arrow = if enabled { 14.0 * s } else { 0.0 };
                 l.texts.push(
-                    Text::new(label.as_str(), Face::Sans, 12.5 * s, to_u8(color))
+                    Text::new(label.as_str(), Face::Sans, size::SMALL * s, to_u8(color))
                         .weight(500)
                         .tabular()
                         .boxed(btn.w - arrow, Align::Center)
@@ -393,7 +396,7 @@ pub(super) fn hud(ctx: &Context, b: &BookInfo, hover: Option<Hover>, m: &mut dyn
         if btn.on {
             // la voce scelta: un punto rosso sotto
             let d = 4.0 * s;
-            l.rects.push(Rect::new(cx - d / 2.0, by + bh - 1.0 * s, d, d, ACCENT).radius(d));
+            l.rects.push(Rect::new(cx - d / 2.0, by + bh - 1.0 * s, d, d, pal().accent).radius(d));
         }
     }
 
@@ -406,15 +409,12 @@ pub(super) fn hud(ctx: &Context, b: &BookInfo, hover: Option<Hover>, m: &mut dyn
 
 /// Un'etichetta sotto un tasto della barra, centrata in `cx`.
 pub(crate) fn tooltip(l: &mut Layer, m: &mut dyn Measure, tip: &str, cx: f32, bar_h: f32, vw: f32, s: f32) {
-    let text = Text::new(tip, Face::Sans, 12.5 * s, INK).weight(450);
+    let text = Text::new(tip, Face::Sans, size::SMALL * s, pal().ink).weight(450);
     let w = (m.width(&text) + 24.0 * s).round();
     let x = (cx - w / 2.0).clamp(8.0 * s, vw - w - 8.0 * s).round();
     let y = (bar_h + 8.0 * s).round();
     let th = (30.0 * s).round();
-    l.rects.push(Rect::new(x, y + 4.0 * s, w, th, [0.0, 0.0, 0.0, 0.5]).radius(8.0 * s).blur(10.0 * s));
-    l.rects.push(Rect::new(x, y, w, th, [1.0, 1.0, 1.0, 0.1]).radius(8.0 * s));
-    l.rects
-        .push(Rect::new(x + s, y + s, w - 2.0 * s, th - 2.0 * s, alpha(rgb(0x14, 0x13, 0x11), 0.98)).radius(7.0 * s));
+    panel(l, [x, y, w, th], radius::MEDIUM * s, s);
     l.texts.push(text.boxed(w, Align::Center).on_baseline(x, y + th / 2.0 + 4.5 * s));
 }
 
@@ -439,7 +439,7 @@ pub(crate) fn draw_icon(l: &mut Layer, icon: Icon, cx: f32, cy: f32, s: f32, col
             line(&[(-8.0, -0.5), (0.0, -8.0), (8.0, -0.5)]);
             boxes.push((-5.5, -2.5, 11.0, 9.5));
         }
-        Icon::Gallery => {
+        Icon::Grid => {
             boxes.extend([(-7.0, -7.0, 6.0, 6.0), (1.0, -7.0, 6.0, 6.0), (-7.0, 1.0, 6.0, 6.0), (1.0, 1.0, 6.0, 6.0)])
         }
         Icon::Prev => line(&[(3.0, -6.0), (-3.0, 0.0), (3.0, 6.0)]),
@@ -472,7 +472,6 @@ pub(crate) fn draw_icon(l: &mut Layer, icon: Icon, cx: f32, cy: f32, s: f32, col
         }
         Icon::Down => line(&[(-3.5, -1.75), (0.0, 1.75), (3.5, -1.75)]),
         // tre pagine in fila, come un provino
-        Icon::Thumbs => boxes.extend([(-8.5, -5.5, 4.5, 11.0), (-2.25, -5.5, 4.5, 11.0), (4.0, -5.5, 4.5, 11.0)]),
         // un nastrino con la coda a V
         Icon::Bookmark => line(&[(-4.5, -7.5), (4.5, -7.5), (4.5, 7.5), (0.0, 3.5), (-4.5, 7.5), (-4.5, -7.5)]),
         // due dorsi dritti e uno appoggiato, su una mensola
@@ -480,6 +479,11 @@ pub(crate) fn draw_icon(l: &mut Layer, icon: Icon, cx: f32, cy: f32, s: f32, col
             boxes.extend([(-8.0, -5.0, 4.0, 11.0), (-3.0, -7.5, 4.0, 13.5)]);
             line(&[(2.0, 6.0), (5.5, -6.0), (8.8, -5.0), (5.6, 6.0)]);
             line(&[(-9.5, 7.75), (9.5, 7.75)]);
+        }
+        // la punta a sinistra, con il buco per il filo
+        Icon::Tag => {
+            line(&[(-8.5, 0.0), (-3.5, -6.0), (8.0, -6.0), (8.0, 6.0), (-3.5, 6.0), (-8.5, 0.0)]);
+            ring = Some((-4.75, -1.25, 2.5));
         }
         Icon::Sort => {
             line(&[(-8.0, -5.5), (8.0, -5.5)]);

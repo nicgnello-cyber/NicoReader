@@ -1,6 +1,6 @@
 //! Scatti dell'interfaccia vera, fuori schermo: le pagine di un volume vero,
 //! preparate come le prepara l'app, e sopra la didascalia, "vai a pagina", il
-//! menu, la galleria vuota. Per guardare il risultato senza aprire finestre
+//! menu, la Home. Per guardare il risultato senza aprire finestre
 //! (e senza disturbare chi sta usando il computer).
 
 use std::collections::HashMap;
@@ -12,6 +12,7 @@ use fumetto::keys::Keymap;
 use fumetto::reader::{Action, Item, Pages, Reader, Zoom};
 use fumetto::thumbs::{Thumbs, ThumbsData};
 use fumetto::ui::{self, BookInfo, Context, Key, Recent, Ui};
+use fumetto_core::lingua::t;
 use fumetto_core::{Book, Fit, Loaded, Loader, Settings, Target, decode_page, to_screen};
 use fumetto_render::{Adjust, GpuImage, OFFSCREEN_FORMAT, Overlay, Pass, Placement, Renderer, wgpu};
 
@@ -19,8 +20,15 @@ mod libreria;
 
 pub use libreria::libreria;
 
-/// Le impostazioni di serie, per gli scatti che non ne vogliono altre.
-static DEFAULTS: std::sync::LazyLock<Settings> = std::sync::LazyLock::new(Settings::default);
+/// Le impostazioni di serie, per gli scatti che non ne vogliono altre (con il
+/// tema degli scatti, scelto prima).
+static DEFAULTS: std::sync::LazyLock<Settings> =
+    std::sync::LazyLock::new(|| Settings { theme: ui::theme(), ..Settings::default() });
+
+/// Come si disegnano le pagine: sul fondo del tema.
+fn themed() -> Pass {
+    Pass { ground: ui::ground(), ..Pass::PLAIN }
+}
 
 struct Ready(HashMap<usize, (GpuImage, Target)>);
 
@@ -42,7 +50,7 @@ pub fn run(
     let mut studio = Studio::new(book, &renderer, overlay, out, size, scale, neighbours(volume));
     reading_shots(&mut studio)?;
     miniature(&studio.book, &renderer, &mut studio.overlay, out, size, scale, studio.start)?;
-    gallery(&mut studio)
+    home(&mut studio)
 }
 
 /// Cio' che serve agli scatti di lettura: il volume e chi ne prepara le
@@ -150,22 +158,21 @@ impl<'a> Studio<'a> {
         dress(&mut ui, &ctx);
         let scene = ui.scene(&ctx, self.later, &mut self.overlay);
         let (renderer, overlay) = (self.renderer, &mut self.overlay);
-        let rgba =
-            renderer.render_to_rgba_with(size, &placements, Pass { adjust, ..Pass::PLAIN }, |encoder, target| {
-                if let Some(circle) = ctx.lens {
-                    renderer.draw(
-                        encoder,
-                        target,
-                        OFFSCREEN_FORMAT,
-                        size,
-                        &lens_placements,
-                        Pass { clear: false, adjust, clip: Some(circle) },
-                    );
-                }
-                if let Err(e) = overlay.draw(encoder, target, size, &scene) {
-                    eprintln!("{name}: {e}");
-                }
-            });
+        let rgba = renderer.render_to_rgba_with(size, &placements, Pass { adjust, ..themed() }, |encoder, target| {
+            if let Some(circle) = ctx.lens {
+                renderer.draw(
+                    encoder,
+                    target,
+                    OFFSCREEN_FORMAT,
+                    size,
+                    &lens_placements,
+                    Pass { clear: false, adjust, clip: Some(circle), ground: ui::ground() },
+                );
+            }
+            if let Err(e) = overlay.draw(encoder, target, size, &scene) {
+                eprintln!("{name}: {e}");
+            }
+        });
         crate::save(&self.out.join(format!("{name}.png")), &rgba, size.0, size.1)?;
         println!("{name}.png");
         Ok(())
@@ -248,7 +255,7 @@ fn reading_shots(studio: &mut Studio) -> Result<(), String> {
         // il mouse sopra "doppia pagina": si vede il suo nome
         let x = ctx.view.0 - 350.0 * ctx.scale;
         ui.motion(x, 20.0, ctx, now);
-        ui.toast("Doppia pagina", now);
+        ui.toast(t("Doppia pagina", "Two pages"), now);
     })?;
     let to_width = |r: &mut Reader| {
         r.act(Action::ZoomTo(Zoom::Width), now);
@@ -263,7 +270,7 @@ fn reading_shots(studio: &mut Studio) -> Result<(), String> {
     })?;
     studio.shot("lettura-doppia", Look::bare(), &double, &|ui, _| {
         ui.poke(now);
-        ui.toast("Doppia pagina", now);
+        ui.toast(t("Doppia pagina", "Two pages"), now);
     })?;
     let strip = |r: &mut Reader| {
         r.act(Action::ToggleStrip, now);
@@ -280,7 +287,7 @@ fn reading_shots(studio: &mut Studio) -> Result<(), String> {
     };
     studio.shot("segnalibro", Look::bare(), &mark, &|ui, _| {
         ui.poke(now);
-        ui.toast("Pagina segnata", now);
+        ui.toast(t("Pagina segnata", "Page bookmarked"), now);
     })?;
     studio.shot("tag", Look::bar(), &unchanged, &|ui, ctx| {
         // un volume con qualche tag, una libreria che ne conosce altri, e
@@ -346,7 +353,7 @@ fn reading_shots(studio: &mut Studio) -> Result<(), String> {
 fn settings_shots(studio: &mut Studio, now: Instant, unchanged: &dyn Fn(&mut Reader)) -> Result<(), String> {
     // con la luminosita' e il contrasto alzati: le pagine a sinistra si
     // vedono gia' regolate
-    let bright = Settings { brightness: 20, contrast: 25, ..Settings::default() };
+    let bright = Settings { brightness: 20, contrast: 25, ..DEFAULTS.clone() };
     studio.shot("impostazioni", Look { settings: &bright, ..Look::bar() }, unchanged, &|ui, ctx| {
         ui.toggle_prefs();
         ui.motion(ctx.view.0 - 200.0 * ctx.scale, 200.0 * ctx.scale, ctx, now);
@@ -377,8 +384,9 @@ fn settings_shots(studio: &mut Studio, now: Instant, unchanged: &dyn Fn(&mut Rea
     })
 }
 
-/// La galleria vuota: nessun volume, gli ultimi letti, uno scelto.
-fn gallery(studio: &mut Studio) -> Result<(), String> {
+/// La Home: nessun volume aperto, gli ultimi letti, il secondo scelto con le
+/// frecce.
+fn home(studio: &mut Studio) -> Result<(), String> {
     let (size, view) = (studio.size, studio.view());
     let ctx = Context {
         view,
@@ -413,13 +421,13 @@ fn gallery(studio: &mut Studio) -> Result<(), String> {
     let placements: Vec<Placement> =
         covers.iter().map(|(image, s)| Placement::new(image, s.x, s.y, s.w, s.h).rounded(s.radius)).collect();
     let overlay = &mut studio.overlay;
-    let rgba = studio.renderer.render_to_rgba(size, &placements, |encoder, target| {
+    let rgba = studio.renderer.render_to_rgba_with(size, &placements, themed(), |encoder, target| {
         if let Err(e) = overlay.draw(encoder, target, size, &scene) {
-            eprintln!("galleria: {e}");
+            eprintln!("home: {e}");
         }
     });
-    crate::save(&studio.out.join("galleria.png"), &rgba, size.0, size.1)?;
-    println!("galleria.png");
+    crate::save(&studio.out.join("home.png"), &rgba, size.0, size.1)?;
+    println!("home.png");
     Ok(())
 }
 
@@ -487,7 +495,7 @@ fn miniature(
     ui.thumbs.open(here);
     ui.key(Key::Right, &ctx);
     let scene = ui.scene(&ctx, Instant::now() + Duration::from_millis(700), overlay);
-    let rgba = renderer.render_to_rgba(size, &placements, |encoder, target| {
+    let rgba = renderer.render_to_rgba_with(size, &placements, themed(), |encoder, target| {
         if let Err(e) = overlay.draw(encoder, target, size, &scene) {
             eprintln!("miniature: {e}");
         }
@@ -519,7 +527,7 @@ fn neighbours(volume: &Path) -> Vec<Recent> {
         .enumerate()
         .map(|(i, path)| Recent {
             title: fumetto_core::title_of(&path),
-            place: if i % 3 == 2 { "letto".into() } else { format!("{} / {}", 12 + i * 31, 180 + i * 7) },
+            place: if i % 3 == 2 { t("letto", "read").into() } else { format!("{} / {}", 12 + i * 31, 180 + i * 7) },
             path,
         })
         .collect()

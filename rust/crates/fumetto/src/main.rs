@@ -1,4 +1,4 @@
-//! Fumetto: un lettore di fumetti, manga e webtoon.
+//! NicoReader: un lettore di fumetti, manga e webtoon.
 //!
 //! La galleria nera: esiste solo la tavola, resa in luce lineare.
 //!
@@ -12,16 +12,16 @@
 //! larghezza; M manga (da destra a sinistra); + e - zoom (o Ctrl + rotella sul
 //! puntatore), 0 pagina intera, frecce o trascinamento per spostarsi; F o F11
 //! schermo intero; G luce lineare/gamma (per confronto); Ctrl+O apre un volume,
-//! Ctrl+Maiusc+O una cartella, Ctrl+W lo chiude (Cmd su macOS); nella galleria
-//! vuota basta un clic per aprire; Ctrl+G vai a pagina; tasto destro, il
-//! menu (con i recenti); H mostra o nasconde la barra in alto; 1 larga quanto
-//! la finestra, 2 pixel reali; T le miniature di tutte le pagine; R e
-//! Maiusc+R girano le pagine; C rifila i margini; S la presentazione; U
-//! migliora le scansioni piccole con l'AI (scaricata al primo uso); Ctrl+B
-//! segna la pagina; Ctrl+S la salva, Ctrl+C la copia; doppio clic al centro,
+//! Ctrl+Maiusc+O una cartella, Ctrl+W lo chiude e torna alla Home (Cmd su
+//! macOS); Ctrl+G vai a pagina; tasto destro, il menu; H mostra o nasconde
+//! la barra in alto; 1 larga quanto la finestra, 2 pixel reali; T le
+//! miniature di tutte le pagine; R e Maiusc+R girano le pagine; C rifila i
+//! margini; S la presentazione; U migliora le scansioni piccole con l'AI
+//! (dentro il programma, sulla scheda video); Ctrl+B segna la pagina; Ctrl+S la salva, Ctrl+C la copia; doppio clic al centro,
 //! schermo intero; L la lente; Ctrl+, le impostazioni (luminosita',
 //! contrasto, gamma, lente, e tutti questi tasti, che si possono cambiare);
-//! Esc esce.
+//! Esc torna indietro (dalla lettura alla libreria, dalla libreria alla
+//! Home) e non chiude mai l'app; Ctrl+Q esce.
 //!
 //! I webtoon (strisce molto piu' alte che larghe) si riconoscono all'apertura
 //! e si leggono a nastro; l'opzione sta nel menu.
@@ -152,12 +152,11 @@ fn settings(prova: bool, own_dir: bool, crashed: bool) -> (Settings, Option<Path
     (settings, path)
 }
 
-/// Avviato senza volume: quale riprendere, tra quelli gia' letti. `None`: si
-/// chiede cosa aprire (la finestra di sistema, sopra la galleria vuota).
+/// Avviato senza volume, con "Riapri l'ultimo volume all'avvio": quale
+/// riprendere. `None`: si parte dalla Home.
 fn resume(progress: &Progress) -> Option<PathBuf> {
     // l'ultimo letto, anche se finito, e nessun altro: riaprirne uno piu'
-    // vecchio sorprenderebbe. Se non c'e' piu' si chiede, e la finestra di
-    // sistema riparte dall'ultima cartella usata, dove di solito sta il seguito
+    // vecchio sorprenderebbe. Se non c'e' piu', la Home
     progress.recent().into_iter().next().map(|(path, _)| path).filter(|p| fumetto_core::exists(p))
 }
 

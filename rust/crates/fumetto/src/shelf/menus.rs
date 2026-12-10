@@ -9,7 +9,7 @@ impl Shelf {
     pub(crate) fn tile_menu(&self, d: &ShelfData, tile: &Tile) -> Vec<Row> {
         let mut rows = Vec::new();
         if self.picked.len() > 1 && self.is_picked(d, tile) {
-            let label = t("Tag dei volumi scelti\u{2026}", "Tags of the picked volumes\u{2026}");
+            let label = t("Tag dei volumi selezionati\u{2026}", "Tags of the selected volumes\u{2026}");
             rows.push(Row::plain(label, Command::EditTags(TagsOf::Volumes(self.picked.clone()))));
             rows.push(Row::Sep);
         }
@@ -111,7 +111,8 @@ fn folder_menu(path: &Path) -> Vec<Row> {
 /// ha ne' l'una ne' l'altro), la copia da leggere senza rete.
 fn volume_menu(d: &ShelfData, i: usize) -> Vec<Row> {
     let path = &d.entries[i].path;
-    let mut rows = vec![Row::plain(t("Leggi", "Read"), Command::Open(path.clone())), Row::Sep];
+    // come le altre celle, il menu dice di cosa e'
+    let mut rows = vec![Row::Head("Volume"), Row::plain(t("Leggi", "Read"), Command::Open(path.clone())), Row::Sep];
     if d.status[i] != Status::Done {
         rows.push(Row::plain(t("Segna come letto", "Mark as read"), Command::MarkRead(path.clone(), true)));
     }
@@ -121,7 +122,7 @@ fn volume_menu(d: &ShelfData, i: usize) -> Vec<Row> {
     rows.push(Row::plain(t("Tag\u{2026}", "Tags\u{2026}"), Command::EditTags(TagsOf::Volume(path.clone()))));
     rows.push(Row::plain(t("Modifica i dati\u{2026}", "Edit details\u{2026}"), Command::EditVolume(path.clone())));
     if d.edited.get(i) == Some(&true) {
-        let label = t("Torna ai dati del file", "Back to the file's details");
+        let label = t("Torna ai dati del file", "Back to the file’s details");
         rows.push(Row::plain(label, Command::ResetVolume(path.clone())));
     }
     if remote::is_remote(path) {

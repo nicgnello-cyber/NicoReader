@@ -6,15 +6,16 @@
 //! dell'interfaccia, qui si decide cosa sta dove e cosa fanno tasti e clic;
 //! le scelte escono come [`Pref`] e le applica (e salva) l'app.
 
-use fumetto_core::Settings;
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use fumetto_core::lingua::{italian, t};
+use fumetto_core::{Settings, Theme};
 use fumetto_render::{Align, Face, Layer, Measure, Rect, Text};
 
 use crate::keys::{Bind, Combo, Keymap};
 use crate::reader::Action;
-use crate::ui::{
-    ACCENT, Command, HAIR, Handled, INK, INK_F, Icon, Key, MUTED, MUTED_F, TICK, alpha, caps, draw_icon, fit, rgb,
-};
+use crate::ui::{Command, Handled, Icon, Key, Palette, alpha, caps, draw_icon, fade, fit, pal, radius, size};
 
 mod draw;
 mod rows;
@@ -51,6 +52,8 @@ pub enum Pref {
     Unbind(Bind),
     /// Tutti i tasti di serie.
     ResetKeys,
+    /// L'aspetto dell'app.
+    Theme(Theme),
 }
 
 /// Cio' che il foglio mostra: le impostazioni, i tasti, e le regolazioni
@@ -155,22 +158,46 @@ impl Slider {
 #[derive(Clone, Debug)]
 enum Row {
     Head(&'static str),
-    Slider { label: &'static str, which: Slider },
-    Toggle { label: &'static str, on: bool, pref: Pref },
-    Stepper { label: &'static str, value: String, less: Pref, more: Pref },
-    Button { label: &'static str, pref: Pref },
-    Key { bind: Bind, keys: Vec<String> },
+    Slider {
+        label: &'static str,
+        which: Slider,
+    },
+    Toggle {
+        label: &'static str,
+        on: bool,
+        pref: Pref,
+    },
+    Stepper {
+        label: &'static str,
+        value: String,
+        less: Pref,
+        more: Pref,
+    },
+    Button {
+        label: &'static str,
+        pref: Pref,
+    },
+    Key {
+        bind: Bind,
+        keys: Vec<String>,
+    },
     Note(&'static str),
+    /// I temi, uno accanto all'altro: un campione per ognuno.
+    Themes {
+        current: Theme,
+    },
 }
 
 impl Row {
-    fn height(&self) -> f32 {
+    /// L'altezza in punti; di una nota, con le sue `lines` righe.
+    fn height(&self, lines: usize) -> f32 {
         match self {
             Row::Head(_) => 44.0,
             Row::Slider { .. } => 66.0,
             Row::Toggle { .. } | Row::Stepper { .. } | Row::Button { .. } => 46.0,
             Row::Key { .. } => 38.0,
-            Row::Note(_) => 56.0,
+            Row::Note(_) => 40.0 + NOTE_LINE * lines.saturating_sub(1) as f32,
+            Row::Themes { .. } => 122.0,
         }
     }
 
@@ -188,9 +215,13 @@ enum Hit {
     /// Il meno e il piu' di una riga a passi.
     Less(usize),
     More(usize),
+    /// Il campione di un tema, nella sua riga.
+    Swatch(usize, Theme),
 }
 
 const WIDTH: f32 = 440.0;
+/// Da una riga all'altra di una nota, in punti.
+const NOTE_LINE: f32 = 16.0;
 /// Dove cominciano le righe, sotto titolo e sezioni.
 const HEADER: f32 = 124.0;
 
@@ -223,6 +254,26 @@ impl Geo {
         let tw = (self.w - 2.0 * self.pad) / Tab::ALL.len() as f32;
         (self.x + self.pad + i as f32 * tw, tw)
     }
+
+    /// I campioni dei temi in una riga con la cima in `top`: x, y,
+    /// larghezza, altezza di ognuno, nell'ordine di `Theme::ALL`.
+    fn swatches(&self, top: f32) -> [[f32; 4]; 4] {
+        let s = self.s;
+        let gap = (10.0 * s).round();
+        let w = ((self.w - 2.0 * self.pad - 3.0 * gap) / 4.0).floor();
+        let (y, h) = ((top + 42.0 * s).round(), (48.0 * s).round());
+        std::array::from_fn(|i| [self.x + self.pad + i as f32 * (w + gap), y, w, h])
+    }
+}
+
+/// Il nome di un tema.
+fn theme_name(theme: Theme) -> &'static str {
+    match theme {
+        Theme::Black => t("Nero", "Black"),
+        Theme::Graphite => t("Grafite", "Graphite"),
+        Theme::Paper => t("Carta", "Paper"),
+        Theme::Neon => "Neon",
+    }
 }
 
 #[derive(Default)]
@@ -236,6 +287,9 @@ pub struct Prefs {
     capture: Option<Bind>,
     /// La regolazione che si sta trascinando.
     drag: Option<Slider>,
+    /// Quante righe prende ogni nota, misurate disegnando: le note di una
+    /// riga non lasciano il vuoto di due. Finche' non si e' disegnato, due.
+    note_lines: RefCell<HashMap<&'static str, usize>>,
 }
 
 impl Prefs {
@@ -265,19 +319,28 @@ impl Prefs {
     }
 
     /// La cima di ogni riga, in pixel della finestra (gia' scorse).
+    /// L'altezza di una riga, in punti (di una nota, con le righe misurate).
+    fn row_h(&self, row: &Row) -> f32 {
+        let lines = match row {
+            Row::Note(text) => self.note_lines.borrow().get(text).copied().unwrap_or(2),
+            _ => 1,
+        };
+        row.height(lines)
+    }
+
     fn tops(&self, rows: &[Row], g: &Geo) -> Vec<f32> {
         let mut at = HEADER * g.s - self.scroll;
         rows.iter()
             .map(|r| {
                 let top = at;
-                at += r.height() * g.s;
+                at += self.row_h(r) * g.s;
                 top
             })
             .collect()
     }
 
     fn max_scroll(&self, rows: &[Row], g: &Geo) -> f32 {
-        let content: f32 = rows.iter().map(Row::height).sum::<f32>() * g.s;
+        let content: f32 = rows.iter().map(|r| self.row_h(r)).sum::<f32>() * g.s;
         (content + 40.0 * g.s - (g.view.1 - HEADER * g.s)).max(0.0)
     }
 
@@ -298,7 +361,7 @@ impl Prefs {
             return tab.map(|i| Hit::Tab(Tab::ALL[i]));
         }
         let tops = self.tops(rows, g);
-        let i = tops.iter().zip(rows).position(|(&top, r)| y >= top && y < top + r.height() * s)?;
+        let i = tops.iter().zip(rows).position(|(&top, r)| y >= top && y < top + self.row_h(r) * s)?;
         if let Row::Stepper { .. } = rows[i] {
             let right = g.x + g.w - g.pad;
             if x >= right - 28.0 * s {
@@ -306,6 +369,12 @@ impl Prefs {
             }
             if x >= right - 110.0 * s && x < right - 76.0 * s {
                 return Some(Hit::Less(i));
+            }
+        }
+        if let Row::Themes { .. } = rows[i] {
+            let found = g.swatches(tops[i]).iter().position(|&[sx, _, sw, _]| x >= sx && x < sx + sw);
+            if let Some(k) = found {
+                return Some(Hit::Swatch(i, Theme::ALL[k]));
             }
         }
         rows[i].selectable().then_some(Hit::Row(i))
@@ -367,6 +436,10 @@ impl Prefs {
                 Row::Stepper { more, .. } => Some(Command::Pref(more.clone())),
                 _ => None,
             },
+            Some(Hit::Swatch(i, theme)) => {
+                self.selected = Some(i);
+                Some(Command::Pref(Pref::Theme(theme)))
+            }
             Some(Hit::Row(i)) if !was_drag => {
                 self.selected = Some(i);
                 self.choose(&rows[i])
@@ -435,6 +508,11 @@ impl Prefs {
                         Some(Command::Pref(if more { plus.clone() } else { less.clone() }))
                     }
                     Some(Row::Toggle { on, pref, .. }) if *on != more => Some(Command::Pref(pref.clone())),
+                    Some(Row::Themes { current }) => {
+                        let at = Theme::ALL.iter().position(|t| t == current).unwrap_or(0);
+                        let next = if more { (at + 1).min(Theme::ALL.len() - 1) } else { at.saturating_sub(1) };
+                        (next != at).then(|| Command::Pref(Pref::Theme(Theme::ALL[next])))
+                    }
                     _ => None,
                 }
             }
@@ -453,7 +531,7 @@ impl Prefs {
     fn reveal_selected(&mut self, rows: &[Row], g: &Geo) {
         let Some(i) = self.selected else { return };
         let top = self.tops(rows, g)[i];
-        let h = rows[i].height() * g.s;
+        let h = self.row_h(&rows[i]) * g.s;
         let (lo, hi) = (HEADER * g.s, g.view.1 - 16.0 * g.s);
         let delta = if top < lo {
             top - lo

@@ -1,4 +1,4 @@
-// Mette un tassello di pagina a schermo, sul nero.
+// Mette un tassello di pagina a schermo, sul fondo.
 //
 // Due modi:
 //   0  copia esatta: il tassello e' gia' alla misura dello schermo (lo ha
@@ -7,9 +7,10 @@
 //      Ingrandire non crea moire', basta interpolare bene, e lo si fa qui a
 //      ogni fotogramma invece di tenere in memoria una copia ingrandita.
 //
-// Con un raggio, gli angoli dell'immagine si arrotondano sfumando sul nero,
-// che e' lo sfondo dove si disegna (le copertine); con un'opacita' minore di
-// 1 l'immagine si vede solo in parte, sempre sul nero (mentre compare).
+// Con un raggio, gli angoli dell'immagine si arrotondano sfumando sul fondo
+// (il colore del tema, dove si disegna: le copertine); con un'opacita' minore
+// di 1 l'immagine si vede solo in parte, sempre sul fondo (mentre compare).
+// Le parti trasparenti di una pagina mostrano il fondo.
 
 struct Quad {
     rect: vec4f,      // x, y, larghezza, altezza sullo schermo, in pixel
@@ -20,7 +21,8 @@ struct Quad {
     adjust: vec4f,    // luminosita', contrasto, 1/gamma, 1 = da applicare
     clip: vec4f,      // centro x, y e raggio di un cerchio, 1 = solo dentro (la lente)
     whole: vec4f,     // tutta l'immagine sullo schermo, di cui il tassello e' un pezzo
-    opacity: f32,     // quanto si vede, sul nero
+    ground: vec4f,    // il fondo, in sRGB (rgb)
+    opacity: f32,     // quanto si vede, sul fondo
 }
 
 @group(0) @binding(0) var tex: texture_2d<f32>;
@@ -85,14 +87,17 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
         }
         c = clamp(c, vec4f(0.0), vec4f(1.0));
     }
-    var rgb = c.rgb * c.a;   // sul nero
+    var rgb = c.rgb;
     if q.adjust.w > 0.5 {
         // come Adjust::apply: gamma, contrasto attorno al grigio medio, luminosita'
         rgb = pow(clamp(rgb, vec3f(0.0), vec3f(1.0)), vec3f(q.adjust.z));
         rgb = clamp((rgb - 0.5) * q.adjust.y + 0.5 + q.adjust.x, vec3f(0.0), vec3f(1.0));
     }
+    // quanto si vede della pagina sopra il fondo: la sua trasparenza, gli
+    // angoli, l'opacita' (le regolazioni non toccano il fondo)
+    var k = c.a * q.opacity;
     if q.radius > 0.0 {
-        rgb *= inside_corners(pos.xy);
+        k *= inside_corners(pos.xy);
     }
-    return vec4f(rgb * q.opacity, 1.0);
+    return vec4f(mix(q.ground.rgb, rgb, k), 1.0);
 }

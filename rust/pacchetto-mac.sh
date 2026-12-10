@@ -22,7 +22,8 @@
 #      (senza un account sviluppatore Apple: vedi il README)
 #   5. dist/NicoReader-<versione>-macos.dmg, da mettere nelle Release
 #
-# L'ingranditore AI non c'e': lo scarica chi lo vuole, al primo uso.
+# L'ingranditore AI sta gia' dentro l'eseguibile (i pesi, circa 1,2 MB): non serve
+# scaricare niente.
 set -euo pipefail
 cd "$(dirname "$0")"
 

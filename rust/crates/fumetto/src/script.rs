@@ -52,7 +52,7 @@ impl Script {
     pub fn step(&mut self, app: &App) -> Step {
         let now = Instant::now();
         if now - self.started > Duration::from_secs(60) {
-            eprintln!("[prova] tempo scaduto: qualcosa si e' incastrato ({})", app.describe_state());
+            eprintln!("[prova] tempo scaduto: qualcosa si è incastrato ({})", app.describe_state());
             return Step::Done;
         }
         if now < self.next_at {

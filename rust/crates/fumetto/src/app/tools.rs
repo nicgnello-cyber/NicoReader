@@ -56,7 +56,7 @@ impl App {
         self.settings.upscale = true;
         self.save_settings();
         self.upscale_failed.clear();
-        self.ui.toast(t("Scansioni migliorate con l'AI", "Scans enhanced with AI"), now);
+        self.ui.toast(t("Scansioni migliorate con l’AI", "Scans enhanced with AI"), now);
         self.changed();
     }
 
@@ -176,7 +176,7 @@ impl App {
             self.lens_pages.start(&self.book);
         }
         let note = if self.lens {
-            t("Lente: la rotella cambia l'ingrandimento", "Magnifier: the wheel changes the magnification")
+            t("Lente: la rotella cambia l’ingrandimento", "Magnifier: the wheel changes the magnification")
         } else {
             t("Lente spenta", "Magnifier off")
         };
@@ -214,7 +214,7 @@ impl App {
 /// pagina, i suoi byte cosi' come sono nell'archivio (nessuna perdita); se no
 /// (o se viene da un PDF) i suoi pixel, nel formato che dice l'estensione.
 pub(super) fn save_page(book: &Book, index: usize, path: &Path) -> Result<(), String> {
-    let fail = |e: String| format!("{}\n\n{e}", t("Impossibile salvare la pagina.", "Can't save the page."));
+    let fail = |e: String| format!("{}\n\n{e}", t("Impossibile salvare la pagina.", "Can’t save the page."));
     let want = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     let same = |name: &str| {
         let have = Path::new(name).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
@@ -257,7 +257,7 @@ fn copier(jobs: mpsc::Receiver<(Arc<Book>, usize, Target)>, proxy: EventLoopProx
         });
         let done = done
             .map(|_| t("Pagina copiata", "Page copied"))
-            .map_err(|e| format!("{}\n\n{e}", t("Impossibile copiare la pagina.", "Can't copy the page.")));
+            .map_err(|e| format!("{}\n\n{e}", t("Impossibile copiare la pagina.", "Can’t copy the page.")));
         let _ = proxy.send_event(UserEvent::Done(done));
     }
 }

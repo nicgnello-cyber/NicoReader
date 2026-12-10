@@ -4,7 +4,7 @@
 //! quando serve. In alto una barra sottile con i tasti (H la nasconde, e
 //! allora titolo e pagina compaiono muovendo il mouse); cambiando modo, una
 //! riga dice cosa e' cambiato; Ctrl+G chiede la pagina; il tasto destro apre
-//! il menu; senza volume, la galleria mostra gli ultimi letti.
+//! il menu; senza volume, la Home (vedi `welcome`).
 //!
 //! Qui non c'e' niente di grafico ne' di winit: si decide cosa mostrare e
 //! dove (una [`Scene`] da disegnare) e cosa fare di tasti e clic. Cosi' si
@@ -14,7 +14,9 @@
 //! in maiuscolo spaziato per le etichette. Avorio caldo invece del bianco,
 //! che sul nero abbaglia; un solo accento, rosso lacca, per cio' che e'
 //! scelto. Le icone sono tratti sottili disegnati qui, alla scala dello
-//! schermo: niente immagini, niente caratteri di icone.
+//! schermo: niente immagini, niente caratteri di icone. La scala dei
+//! caratteri, i raggi, le velature e i pannelli stanno in `style`: ogni
+//! schermata usa quelli, non numeri suoi.
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -48,13 +50,12 @@ pub(crate) use menu::Row;
 use menu::{Menu, main_rows};
 use motion::{Motion, Part, appear, veil};
 use panels::{caption, goto, lens_ring, ruler, to_u8, toast_only};
-pub(crate) use style::{
-    ACCENT, ACCENT_TEXT, BLACK, HAIR, INK, INK_F, MUTED, MUTED_F, PLATE, TICK, alpha, caps, fade, fit, rgb,
-};
+pub(crate) use style::{BLACK, BUTTON, Palette, alpha, button, caps, fade, fit, pal, panel, radius, size};
+pub use style::{ground, ground_pixel, set_theme, theme};
 use tags::TagsForm;
 pub use tags::{Reach, TagScope, TagsOf};
 pub use welcome::welcome_covers;
-use welcome::{home_button_at, recent_shown, welcome, welcome_hit};
+use welcome::{home_button_at, home_buttons, home_command, recent_shown, welcome, welcome_hit};
 
 /// Quanto resta la didascalia dopo l'ultimo movimento del mouse.
 const CAPTION_HOLD: Duration = Duration::from_millis(2400);
@@ -355,6 +356,14 @@ impl Ui {
         self.form = Some(Form::volume(form::VolumeData { path, name, initial, existing, right_to_left }));
     }
 
+    /// Il modulo per aggiungere un server OPDS (indirizzo, nome, password).
+    pub fn ask_server(&mut self) {
+        self.menu = None;
+        self.goto = None;
+        self.prefs = None;
+        self.form = Some(Form::server());
+    }
+
     /// Chiede la password di un PDF protetto, per aprirlo.
     pub fn ask_password(&mut self, path: PathBuf, title: String) {
         self.menu = None;
@@ -561,10 +570,7 @@ impl Ui {
                 None
             }
             Command::AskServer => {
-                self.menu = None;
-                self.goto = None;
-                self.prefs = None;
-                self.form = Some(Form::server());
+                self.ask_server();
                 None
             }
             Command::AskRenameTag(kind, name) => {
@@ -590,6 +596,7 @@ impl Ui {
         self.goto = None;
         self.menu = None;
         self.selected = None;
+        self.home_hover = None;
     }
 
     /// Quando ridisegnare, se non succede nient'altro: `now` mentre qualcosa

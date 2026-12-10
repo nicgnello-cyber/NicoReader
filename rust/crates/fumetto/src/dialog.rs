@@ -33,13 +33,16 @@ pub fn open(window: &Window, folder: bool, near: Option<&Path>, library: bool, p
         d = d.set_directory(dir);
     }
     if folder {
-        let title =
-            if library { t("Aggiungi alla libreria", "Add to the library") } else { t("Apri cartella", "Open folder") };
+        let title = if library {
+            t("Aggiungi alla libreria", "Add to the library")
+        } else {
+            t("Apri una cartella", "Open a folder")
+        };
         let chosen = d.set_title(title).pick_folder();
         run(async move { chosen.await.map(|f| f.path().to_owned()) }, move |p| UserEvent::Chosen(p, library), proxy);
     } else {
         let chosen = d
-            .set_title(t("Apri fumetto", "Open comic"))
+            .set_title(t("Apri un volume", "Open a volume"))
             .add_filter(t("Fumetti e immagini", "Comics and images"), EXTENSIONS)
             .add_filter(t("Tutti i file", "All files"), &["*"])
             .pick_file();
@@ -75,11 +78,11 @@ pub fn offer_update(
     let text = if fumetto_core::lingua::italian() {
         format!(
             "È uscito NicoReader {new} (questo è il {this}).\n\nApro la sua pagina su GitHub, con le novità e \
-             i file da scaricare?\n\nL'avviso si può spegnere nelle impostazioni (Lettura)."
+             i file da scaricare?\n\nL’avviso si può spegnere nelle impostazioni (Lettura)."
         )
     } else {
         format!(
-            "NicoReader {new} is out (this is {this}).\n\nOpen its page on GitHub, with what's new and the \
+            "NicoReader {new} is out (this is {this}).\n\nOpen its page on GitHub, with what’s new and the \
              files to download?\n\nThis notice can be turned off in the settings (Reading)."
         )
     };
@@ -106,7 +109,7 @@ fn offer_install(window: &Window, release: &fumetto_core::update::Release, proxy
     let text = if it {
         format!(
             "È uscito NicoReader {new} (questo è il {this}).\n\nAggiornando, NicoReader scarica la versione nuova, \
-             si chiude, la installa e si riapre dove eri.\n\nL'avviso si può spegnere nelle impostazioni (Lettura)."
+             si chiude, la installa e si riapre dove eri.\n\nL’avviso si può spegnere nelle impostazioni (Lettura)."
         )
     } else {
         format!(
@@ -115,7 +118,7 @@ fn offer_install(window: &Window, release: &fumetto_core::update::Release, proxy
         )
     };
     let (update, news, later) =
-        if it { ("Aggiorna", "Novit\u{e0}", "Pi\u{f9} tardi") } else { ("Update", "What's new", "Later") };
+        if it { ("Aggiorna", "Novit\u{e0}", "Pi\u{f9} tardi") } else { ("Update", "What’s new", "Later") };
     let asked = AsyncMessageDialog::new()
         .set_parent(window)
         .set_level(MessageLevel::Info)
@@ -186,7 +189,7 @@ pub fn confirm_untag(
     };
     let more = fumetto_core::lingua::t(
         "I file non si toccano: si pu\u{f2} sempre rimettere a mano.",
-        "The files aren't touched: it can always be added back by hand.",
+        "The files aren’t touched: it can always be added back by hand.",
     );
     let asked = AsyncMessageDialog::new()
         .set_parent(window)
@@ -218,7 +221,7 @@ pub fn cant_open(path: &Path, e: &fumetto_core::Error) -> String {
     let head = if fumetto_core::lingua::italian() {
         format!("Impossibile aprire «{name}».")
     } else {
-        format!("Can't open \u{201c}{name}\u{201d}.")
+        format!("Can’t open \u{201c}{name}\u{201d}.")
     };
     format!("{head}\n\n{e}")
 }

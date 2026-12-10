@@ -736,7 +736,7 @@ fn piu_volumi_scelti_con_ctrl_clic() {
     assert!(matches!(&rows[0], Row::Item { cmd, .. } if *cmd == all));
     // in basso la barra: "Tag…" apre i tag dei volumi scelti, si vede
     let layers = shelf.layers(&d, view, 1.0, &mut fumetto_render::Estimate);
-    assert!(layers.iter().flat_map(|l| &l.texts).any(|t| t.text.starts_with("3 volumes picked")));
+    assert!(layers.iter().flat_map(|l| &l.texts).any(|t| t.text.starts_with("3 volumes selected")));
     let tags = layers.iter().flat_map(|l| &l.texts).find(|t| t.text == "Tags\u{2026}").expect("il tasto");
     assert_eq!(shelf.click(&d, view, 1.0, tags.x + 20.0, tags.y + 5.0), Handled::Yes(Some(all)));
     // di nuovo Ctrl+clic: la si lascia; Esc lascia tutto
@@ -827,4 +827,50 @@ fn le_ricerche_salvate_stanno_fra_i_tag() {
     assert_eq!(shelf.click(&d, view, 1.0, x, y), Handled::Yes(Some(Command::ForgetSearch("Wolverine".into()))));
     shelf.search = "tipo:manga ".into();
     assert_eq!(shelf.click(&d, view, 1.0, x, y), Handled::Yes(Some(Command::AskSaveSearch("tipo:manga".into()))));
+}
+
+#[test]
+fn la_libreria_vuota_dice_cosa_fare() {
+    let d = data(&[], &[], &[]);
+    let view = (1600.0, 1000.0);
+    let mut shelf = Shelf::default();
+    let g = Geo::new(view, 1.0);
+    let buttons = shelf.empty_buttons(&d, &g);
+    let commands: Vec<&Command> = buttons.iter().map(|(.., cmd)| cmd).collect();
+    assert_eq!(commands, [&Command::Act(Action::AddLibraryFolder), &Command::AskServer]);
+    // i tasti stanno al centro, uno accanto all'altro
+    let ([x0, y, w, h], [x1, ..]) = (buttons[0].0, buttons[1].0);
+    assert!((x0 + (x1 + w) - view.0).abs() <= 1.0, "centrati: {x0} {x1}");
+    let at = (x1 + w / 2.0, y + h / 2.0);
+    assert_eq!(shelf.click(&d, view, 1.0, at.0, at.1), Handled::Yes(Some(Command::AskServer)));
+    assert_eq!(shelf.key(Key::Enter, &d, view, 1.0), Handled::Yes(Some(Command::Act(Action::AddLibraryFolder))));
+    // cercando, o fra i tag, niente tasti: non c'e' niente da aggiungere
+    shelf.search = "zzqx".into();
+    assert!(shelf.empty_buttons(&d, &g).is_empty());
+    assert!(shelf.empty(&d).note.is_some_and(|n| n.contains("\u{201c}zzqx\u{201d}")));
+    shelf.search.clear();
+    shelf.groups = true;
+    assert!(shelf.empty_buttons(&d, &g).is_empty());
+    // con dei volumi, nessuno
+    let (e, st, at) = library();
+    assert!(Shelf::default().empty_buttons(&data(&e, &st, &at), &g).is_empty());
+}
+
+#[test]
+fn dentro_una_serie_o_una_cartella_il_nome_non_si_ripete() {
+    let e = Entry {
+        path: PathBuf::from("/f/Saga/Saga v03.cbz"),
+        title: "Saga v03".into(),
+        series: Some("Saga".into()),
+        number: Some(3),
+        ..Entry::default()
+    };
+    // fuori, il titolo intero; dentro la serie o la sua cartella, "Vol. 3"
+    assert_eq!(Shelf::default().volume_title(&e, None), "Saga v03");
+    let mut in_series = Shelf::default();
+    in_series.enter_series("Saga".into());
+    assert_eq!(in_series.volume_title(&e, None), "Vol. 3");
+    let in_folder = Shelf { folders: true, ..Shelf::default() };
+    assert_eq!(in_folder.volume_title(&e, Some("Saga")), "Vol. 3");
+    assert_eq!(in_folder.volume_title(&e, Some("Fumetti")), "Saga v03");
 }

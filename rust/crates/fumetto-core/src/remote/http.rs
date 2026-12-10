@@ -93,7 +93,7 @@ pub(super) fn explain(stderr: &str) -> String {
     } else if raw.starts_with("(6)") {
         t("indirizzo sconosciuto", "unknown address")
     } else if raw.starts_with("(7)") {
-        t("il server non risponde: \u{e8} acceso?", "the server doesn't answer: is it on?")
+        t("il server non risponde: \u{e8} acceso?", "the server doesn’t answer: is it on?")
     } else if raw.starts_with("(28)") {
         t("il server ci mette troppo a rispondere", "the server takes too long to answer")
     } else {

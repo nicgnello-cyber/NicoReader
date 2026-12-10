@@ -22,7 +22,8 @@
 #      (installer\nicoreader.iss), se c'e' Inno Setup 6 (jrsoftware.org, o
 #      `winget install JRSoftware.InnoSetup`); senza, lo dice e si ferma allo zip
 #
-# L'ingranditore AI non c'e': lo scarica chi lo vuole, al primo uso.
+# L'ingranditore AI sta gia' dentro l'eseguibile (i pesi, circa 1,2 MB): non serve
+# scaricare niente.
 param([switch]$SenzaProve, [ValidateSet("", "x64", "arm64")][string]$Arch = "")
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
