@@ -136,15 +136,18 @@ impl Adjust {
 /// Come disegnare un gruppo di immagini.
 #[derive(Clone, Copy, Debug)]
 pub struct Pass {
-    /// Prima si cancella tutto sul nero (il primo gruppo di un fotogramma).
+    /// Prima si cancella tutto con il fondo (il primo gruppo di un fotogramma).
     pub clear: bool,
     pub adjust: Adjust,
     /// Solo dentro questo cerchio: centro e raggio, in pixel (la lente).
     pub clip: Option<(f32, f32, f32)>,
+    /// Il fondo, in sRGB da 0 a 1: dove non c'e' niente, fuori dagli angoli
+    /// arrotondati, sotto un'immagine che compare o che e' trasparente.
+    pub ground: [f32; 3],
 }
 
 impl Pass {
-    pub const PLAIN: Pass = Pass { clear: true, adjust: Adjust::NONE, clip: None };
+    pub const PLAIN: Pass = Pass { clear: true, adjust: Adjust::NONE, clip: None, ground: [0.0; 3] };
 }
 
 /// Dove disegnare un'immagine, in pixel del bersaglio.
@@ -154,9 +157,9 @@ pub struct Placement<'a> {
     pub y: f32,
     pub w: f32,
     pub h: f32,
-    /// Il raggio degli angoli, in pixel: fuori dagli angoli resta il nero.
+    /// Il raggio degli angoli, in pixel: fuori dagli angoli resta il fondo.
     pub radius: f32,
-    /// Quanto si vede, sul nero: meno di 1 mentre compare.
+    /// Quanto si vede, sul fondo: meno di 1 mentre compare.
     pub opacity: f32,
 }
 
@@ -192,7 +195,9 @@ struct QuadUniform {
     /// tutta l'immagine sullo schermo (un tassello ne e' solo una striscia):
     /// gli angoli arrotondati sono i suoi
     whole: [f32; 4],
-    /// quanto si vede, sul nero
+    /// il fondo, in sRGB (il quarto non si usa)
+    ground: [f32; 4],
+    /// quanto si vede, sul fondo
     opacity: f32,
     _pad: [f32; 3],
 }
@@ -358,7 +363,7 @@ impl Renderer {
             .clone()
     }
 
-    /// Disegna le immagini (sul nero, se `pass.clear`). Il bersaglio deve
+    /// Disegna le immagini (sul fondo, se `pass.clear`). Il bersaglio deve
     /// essere in un formato *non* sRGB: i valori delle pagine sono gia'
     /// codificati e vanno copiati.
     pub fn draw(
@@ -412,6 +417,7 @@ impl Renderer {
                         adjust,
                         clip,
                         whole: [x, y, it.w, it.h],
+                        ground: [pass.ground[0], pass.ground[1], pass.ground[2], 1.0],
                         opacity: it.opacity,
                         _pad: [0.0; 3],
                     },
@@ -438,6 +444,7 @@ impl Renderer {
             self.queue.write_buffer(&qb.buffer, first as u64 * stride as u64, &bytes);
         }
 
+        let [r, g, b] = pass.ground.map(f64::from);
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("schermo"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -445,7 +452,12 @@ impl Renderer {
                 depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations {
-                    load: if pass.clear { wgpu::LoadOp::Clear(wgpu::Color::BLACK) } else { wgpu::LoadOp::Load },
+                    // il bersaglio non e' sRGB: il fondo si scrive gia' codificato
+                    load: if pass.clear {
+                        wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a: 1.0 })
+                    } else {
+                        wgpu::LoadOp::Load
+                    },
                     store: wgpu::StoreOp::Store,
                 },
             })],

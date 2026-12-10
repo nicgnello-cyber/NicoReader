@@ -260,11 +260,11 @@ fn la_didascalia_compare_e_poi_svanisce() {
 
 #[test]
 fn un_titolo_troppo_lungo_si_taglia_con_i_puntini() {
-    let t = Text::new("Il Guardiano del Faro e la Lanterna Perduta", Face::Serif, 20.0, INK);
+    let t = Text::new("Il Guardiano del Faro e la Lanterna Perduta", Face::Serif, 20.0, pal().ink);
     let cut = fit(&mut fumetto_render::Estimate, t, 200.0);
     assert!(cut.text.ends_with('\u{2026}'), "{}", cut.text);
     assert!(fumetto_render::Estimate.width(&cut) <= 200.0);
-    let short = fit(&mut fumetto_render::Estimate, Text::new("Lanterne", Face::Serif, 20.0, INK), 200.0);
+    let short = fit(&mut fumetto_render::Estimate, Text::new("Lanterne", Face::Serif, 20.0, pal().ink), 200.0);
     assert_eq!(short.text, "Lanterne");
 }
 

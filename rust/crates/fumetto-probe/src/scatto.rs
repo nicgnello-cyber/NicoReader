@@ -20,8 +20,15 @@ mod libreria;
 
 pub use libreria::libreria;
 
-/// Le impostazioni di serie, per gli scatti che non ne vogliono altre.
-static DEFAULTS: std::sync::LazyLock<Settings> = std::sync::LazyLock::new(Settings::default);
+/// Le impostazioni di serie, per gli scatti che non ne vogliono altre (con il
+/// tema degli scatti, scelto prima).
+static DEFAULTS: std::sync::LazyLock<Settings> =
+    std::sync::LazyLock::new(|| Settings { theme: ui::theme(), ..Settings::default() });
+
+/// Come si disegnano le pagine: sul fondo del tema.
+fn themed() -> Pass {
+    Pass { ground: ui::ground(), ..Pass::PLAIN }
+}
 
 struct Ready(HashMap<usize, (GpuImage, Target)>);
 
@@ -151,22 +158,21 @@ impl<'a> Studio<'a> {
         dress(&mut ui, &ctx);
         let scene = ui.scene(&ctx, self.later, &mut self.overlay);
         let (renderer, overlay) = (self.renderer, &mut self.overlay);
-        let rgba =
-            renderer.render_to_rgba_with(size, &placements, Pass { adjust, ..Pass::PLAIN }, |encoder, target| {
-                if let Some(circle) = ctx.lens {
-                    renderer.draw(
-                        encoder,
-                        target,
-                        OFFSCREEN_FORMAT,
-                        size,
-                        &lens_placements,
-                        Pass { clear: false, adjust, clip: Some(circle) },
-                    );
-                }
-                if let Err(e) = overlay.draw(encoder, target, size, &scene) {
-                    eprintln!("{name}: {e}");
-                }
-            });
+        let rgba = renderer.render_to_rgba_with(size, &placements, Pass { adjust, ..themed() }, |encoder, target| {
+            if let Some(circle) = ctx.lens {
+                renderer.draw(
+                    encoder,
+                    target,
+                    OFFSCREEN_FORMAT,
+                    size,
+                    &lens_placements,
+                    Pass { clear: false, adjust, clip: Some(circle), ground: ui::ground() },
+                );
+            }
+            if let Err(e) = overlay.draw(encoder, target, size, &scene) {
+                eprintln!("{name}: {e}");
+            }
+        });
         crate::save(&self.out.join(format!("{name}.png")), &rgba, size.0, size.1)?;
         println!("{name}.png");
         Ok(())
@@ -347,7 +353,7 @@ fn reading_shots(studio: &mut Studio) -> Result<(), String> {
 fn settings_shots(studio: &mut Studio, now: Instant, unchanged: &dyn Fn(&mut Reader)) -> Result<(), String> {
     // con la luminosita' e il contrasto alzati: le pagine a sinistra si
     // vedono gia' regolate
-    let bright = Settings { brightness: 20, contrast: 25, ..Settings::default() };
+    let bright = Settings { brightness: 20, contrast: 25, ..DEFAULTS.clone() };
     studio.shot("impostazioni", Look { settings: &bright, ..Look::bar() }, unchanged, &|ui, ctx| {
         ui.toggle_prefs();
         ui.motion(ctx.view.0 - 200.0 * ctx.scale, 200.0 * ctx.scale, ctx, now);
@@ -415,7 +421,7 @@ fn home(studio: &mut Studio) -> Result<(), String> {
     let placements: Vec<Placement> =
         covers.iter().map(|(image, s)| Placement::new(image, s.x, s.y, s.w, s.h).rounded(s.radius)).collect();
     let overlay = &mut studio.overlay;
-    let rgba = studio.renderer.render_to_rgba(size, &placements, |encoder, target| {
+    let rgba = studio.renderer.render_to_rgba_with(size, &placements, themed(), |encoder, target| {
         if let Err(e) = overlay.draw(encoder, target, size, &scene) {
             eprintln!("home: {e}");
         }
@@ -489,7 +495,7 @@ fn miniature(
     ui.thumbs.open(here);
     ui.key(Key::Right, &ctx);
     let scene = ui.scene(&ctx, Instant::now() + Duration::from_millis(700), overlay);
-    let rgba = renderer.render_to_rgba(size, &placements, |encoder, target| {
+    let rgba = renderer.render_to_rgba_with(size, &placements, themed(), |encoder, target| {
         if let Err(e) = overlay.draw(encoder, target, size, &scene) {
             eprintln!("miniature: {e}");
         }

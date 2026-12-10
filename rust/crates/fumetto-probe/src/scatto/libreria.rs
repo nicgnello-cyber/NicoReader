@@ -149,7 +149,7 @@ impl Shelves<'_> {
             })
             .collect();
         let overlay = &mut self.overlay;
-        let rgba = self.renderer.render_to_rgba(size, &placements, |encoder, target| {
+        let rgba = self.renderer.render_to_rgba_with(size, &placements, themed(), |encoder, target| {
             if let Err(e) = overlay.draw(encoder, target, size, &scene) {
                 eprintln!("{name}: {e}");
             }

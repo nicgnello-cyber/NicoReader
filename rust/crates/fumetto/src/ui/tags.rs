@@ -311,7 +311,7 @@ impl TagsForm {
         let mut hits = Vec::new();
         // nero pieno: le trasparenze si mescolano in luce lineare, e anche a
         // 0,99 il testo chiaro di una pagina si leggerebbe sotto i tag
-        l.rects.push(Rect::new(0.0, 0.0, vw, vh, BLACK));
+        l.rects.push(Rect::new(0.0, 0.0, vw, vh, pal().ground));
         // in una finestra bassa, piu' raccolto: senza la riga d'aiuto
         let compact = vh / s < 620.0;
         let top = if compact { 34.0 * s } else { (vh / 2.0 - 300.0 * s).max(40.0 * s) }.round();
@@ -325,15 +325,17 @@ impl TagsForm {
                 format!("{} \u{00b7} {n}", t("Tag dei volumi selezionati", "Tags of the selected volumes"))
             }
         };
-        l.texts.push(caps(&head, size::LABEL * s, MUTED).on_baseline(x0, top));
-        let title = fit(m, Text::new(self.title.as_str(), Face::Serif, size::HEAD * s, INK), w);
+        l.texts.push(caps(&head, size::LABEL * s, pal().muted).on_baseline(x0, top));
+        let title = fit(m, Text::new(self.title.as_str(), Face::Serif, size::HEAD * s, pal().ink), w);
         l.texts.push(title.on_baseline(x0, top + 40.0 * s));
         if !compact {
             let help = t(
                 "Chi c\u{2019}\u{e8}, chi l\u{2019}ha fatto, di che genere \u{e8}: per ritrovare gli altri volumi con lo stesso tag.",
                 "Who\u{2019}s in it, who made it, what kind it is: to find the other volumes with the same tag.",
             );
-            l.texts.push(fit(m, Text::new(help, Face::Sans, size::BODY * s, MUTED), w).on_baseline(x0, top + 66.0 * s));
+            l.texts.push(
+                fit(m, Text::new(help, Face::Sans, size::BODY * s, pal().muted), w).on_baseline(x0, top + 66.0 * s),
+            );
         }
         let mut kinds_y = top + if compact { 62.0 } else { 92.0 } * s;
         if self.scopes.len() > 1 {
@@ -363,7 +365,7 @@ impl TagsForm {
                 "\u{2190} \u{2192} category   \u{00b7}   \u{2191} \u{2193} suggestions   \u{00b7}   Enter adds   \u{00b7}   click a tag to see the other volumes   \u{00b7}   Esc closes"
             }
         };
-        let keys = fit(m, Text::new(keys, Face::Sans, size::SMALL * s, fade(MUTED, 0.8)), vw - 48.0 * s);
+        let keys = fit(m, Text::new(keys, Face::Sans, size::SMALL * s, fade(pal().muted, 0.8)), vw - 48.0 * s);
         l.texts.push(keys.boxed(vw - 48.0 * s, Align::Center).on_baseline(24.0 * s, vh - 28.0 * s));
         *self.hits.borrow_mut() = hits;
         l
@@ -386,26 +388,27 @@ impl TagsForm {
                 Reach::Picked => format!("{} \u{00b7} {n}", t("I volumi selezionati", "The selected volumes")),
             };
             let color = if on {
-                INK
+                pal().ink
             } else if hovered {
-                fade(INK, 0.9)
+                fade(pal().ink, 0.9)
             } else {
-                MUTED
+                pal().muted
             };
             let text = fit(m, Text::new(label, Face::Sans, size::BODY * s, color), w / 2.0 - 2.0 * pad);
             let cw = (m.width(&text) + 2.0 * pad).round();
             let fill = if on {
-                FILL_STRONG
+                pal().fill_strong
             } else if hovered {
-                FILL_HOVER
+                pal().fill_hover
             } else {
                 [0.0; 4]
             };
             l.rects.push(Rect::new(x, y, cw, h, fill).radius(h / 2.0));
             if on {
-                l.rects.push(Rect::new(x, y, cw, h, alpha(ACCENT, 0.9)).radius(h / 2.0).stroke(s.round().max(1.0)));
+                l.rects
+                    .push(Rect::new(x, y, cw, h, alpha(pal().accent, 0.9)).radius(h / 2.0).stroke(s.round().max(1.0)));
             } else {
-                l.rects.push(Rect::new(x, y, cw, h, alpha(HAIR, 0.9)).radius(h / 2.0).stroke(s.round().max(1.0)));
+                l.rects.push(Rect::new(x, y, cw, h, alpha(pal().hair, 0.9)).radius(h / 2.0).stroke(s.round().max(1.0)));
             }
             l.texts.push(text.on_baseline(x + pad, y + h / 2.0 + 4.5 * s));
             hits.push(([x, y, cw, h], Hit::Scope(i)));
@@ -425,21 +428,22 @@ impl TagsForm {
         for (k, kind) in KINDS.iter().enumerate() {
             let on = k == self.kind;
             let hovered = self.hover == Some(Hit::Kind(k));
-            let text = caps(kind_label(*kind, false), size::LABEL * s, if on || hovered { INK } else { MUTED });
+            let text =
+                caps(kind_label(*kind, false), size::LABEL * s, if on || hovered { pal().ink } else { pal().muted });
             let cw = (m.width(&text) + 2.0 * pad).round();
             if x + cw > x0 + w && x > x0 {
                 (x, y) = (x0, y + h + gap);
             }
             let fill = if on {
-                FILL_STRONG
+                pal().fill_strong
             } else if hovered {
-                FILL_HOVER
+                pal().fill_hover
             } else {
                 [0.0; 4]
             };
             l.rects.push(Rect::new(x, y, cw, h, fill).radius(h / 2.0));
             if !on {
-                l.rects.push(Rect::new(x, y, cw, h, alpha(HAIR, 0.9)).radius(h / 2.0).stroke(s.round().max(1.0)));
+                l.rects.push(Rect::new(x, y, cw, h, alpha(pal().hair, 0.9)).radius(h / 2.0).stroke(s.round().max(1.0)));
             }
             l.texts.push(text.on_baseline(x + pad, y + h / 2.0 + 3.5 * s));
             hits.push(([x, y, cw, h], Hit::Kind(k)));
@@ -455,13 +459,19 @@ impl TagsForm {
         } else {
             format!("Add: {}", kind_label(KINDS[self.kind], false).to_lowercase())
         };
-        l.texts.push(caps(&label, size::MICRO * s, INK).on_baseline(x0, y - 30.0 * s));
-        let text = fit(m, Text::new(self.typed.as_str(), Face::Sans, size::INPUT * s, INK), w - 12.0 * s);
+        l.texts.push(caps(&label, size::MICRO * s, pal().ink).on_baseline(x0, y - 30.0 * s));
+        let text = fit(m, Text::new(self.typed.as_str(), Face::Sans, size::INPUT * s, pal().ink), w - 12.0 * s);
         let tw = if self.typed.is_empty() { 0.0 } else { m.width(&text) };
         l.texts.push(text.on_baseline(x0, y));
-        l.rects.push(Rect::new(x0, (y + 9.0 * s).round(), w, (2.0 * s).round(), ACCENT));
+        l.rects.push(Rect::new(x0, (y + 9.0 * s).round(), w, (2.0 * s).round(), pal().accent));
         let h = (20.0 * s).round();
-        l.rects.push(Rect::new((x0 + tw + 2.0 * s).round(), (y - h + 4.0 * s).round(), s.round().max(1.0), h, ACCENT));
+        l.rects.push(Rect::new(
+            (x0 + tw + 2.0 * s).round(),
+            (y - h + 4.0 * s).round(),
+            s.round().max(1.0),
+            h,
+            pal().accent,
+        ));
     }
 
     /// Sotto il campo, i tag della libreria che vanno bene (con quanti volumi
@@ -482,18 +492,19 @@ impl TagsForm {
                 (false, true) => format!("Invio per il nuovo tag \u{201c}{typed}\u{201d}"),
                 (false, false) => format!("Enter for the new tag \u{201c}{typed}\u{201d}"),
             };
-            let text = fit(m, Text::new(line, Face::Sans, size::BODY * s, MUTED), w);
+            let text = fit(m, Text::new(line, Face::Sans, size::BODY * s, pal().muted), w);
             l.texts.push(text.on_baseline(x0, y0 + row * 0.7));
         }
         for (i, (g, count)) in found.iter().enumerate() {
             let y = y0 + i as f32 * row;
             let on = self.pick == Some(i) || self.hover == Some(Hit::Suggestion(i));
             if on {
-                l.rects.push(Rect::new(x0 - 10.0 * s, y, w + 20.0 * s, row, FILL_HOVER).radius(radius::SMALL * s));
+                l.rects
+                    .push(Rect::new(x0 - 10.0 * s, y, w + 20.0 * s, row, pal().fill_hover).radius(radius::SMALL * s));
             }
             let name = fit(
                 m,
-                Text::new(g.name.as_str(), Face::Sans, size::LEAD * s, if on { INK } else { MUTED }),
+                Text::new(g.name.as_str(), Face::Sans, size::LEAD * s, if on { pal().ink } else { pal().muted }),
                 w - 190.0 * s,
             );
             l.texts.push(name.on_baseline(x0, y + row * 0.68));
@@ -502,8 +513,9 @@ impl TagsForm {
                 true => volumes(*count),
                 false => format!("{} \u{00b7} {}", kind_label(g.kind, false), volumes(*count)),
             };
-            let n =
-                Text::new(n, Face::Sans, size::SMALL * s, fade(MUTED, 0.8)).tabular().boxed(180.0 * s, Align::Right);
+            let n = Text::new(n, Face::Sans, size::SMALL * s, fade(pal().muted, 0.8))
+                .tabular()
+                .boxed(180.0 * s, Align::Right);
             l.texts.push(n.on_baseline(x0 + w - 180.0 * s, y + row * 0.68));
             hits.push(([x0 - 10.0 * s, y, w + 20.0 * s, row], Hit::Suggestion(i)));
         }
@@ -529,11 +541,11 @@ impl TagsForm {
             (Reach::Picked, true) => format!("Sui volumi selezionati \u{00b7} {}", tags.len()),
             (Reach::Picked, false) => format!("On the selected volumes \u{00b7} {}", tags.len()),
         };
-        l.texts.push(caps(&head, size::LABEL * s, MUTED).on_baseline(x0, y0));
-        l.rects.push(Rect::new(x0, (y0 + 10.0 * s).round(), w, s.round(), alpha(HAIR, 0.7)));
+        l.texts.push(caps(&head, size::LABEL * s, pal().muted).on_baseline(x0, y0));
+        l.rects.push(Rect::new(x0, (y0 + 10.0 * s).round(), w, s.round(), alpha(pal().hair, 0.7)));
         if tags.is_empty() {
             let none = t("Nessun tag, per ora.", "No tags yet.");
-            l.texts.push(Text::new(none, Face::Sans, size::BODY * s, MUTED).on_baseline(x0, y0 + 40.0 * s));
+            l.texts.push(Text::new(none, Face::Sans, size::BODY * s, pal().muted).on_baseline(x0, y0 + 40.0 * s));
             return;
         }
         let (h, gap, label_w) = ((28.0 * s).round(), 8.0 * s, (128.0 * s).round());
@@ -548,18 +560,18 @@ impl TagsForm {
                 hidden += mine.len();
                 continue;
             }
-            let label = caps(kind_label(kind, mine.len() > 1), size::MICRO * s, MUTED);
+            let label = caps(kind_label(kind, mine.len() > 1), size::MICRO * s, pal().muted);
             l.texts.push(fit(m, label, label_w - 10.0 * s).on_baseline(x0, y + h / 2.0 + 3.5 * s));
             let mut x = x0 + label_w;
             for i in mine {
                 let (shown, close) = (Hit::Show(i), Hit::Remove(i));
-                let name_color = if self.hover == Some(shown) { INK } else { fade(INK, 0.9) };
+                let name_color = if self.hover == Some(shown) { pal().ink } else { fade(pal().ink, 0.9) };
                 let (tag, count) = &tags[i];
                 let name = fit(m, Text::new(tag.name.as_str(), Face::Sans, size::BODY * s, name_color), w * 0.6);
                 // su quanti volumi dell'ambito, se non tutti
                 let part = (!scope.complete(*count)).then(|| {
                     let n = format!("{count}/{}", scope.paths.len());
-                    Text::new(n, Face::Sans, size::SMALL * s, fade(MUTED, 0.9)).tabular()
+                    Text::new(n, Face::Sans, size::SMALL * s, fade(pal().muted, 0.9)).tabular()
                 });
                 let pw = part.as_ref().map_or(0.0, |p| m.width(p) + 7.0 * s);
                 let (nw, xw) = (m.width(&name), (22.0 * s).round());
@@ -572,14 +584,14 @@ impl TagsForm {
                     }
                 }
                 let hovered = matches!(self.hover, Some(Hit::Show(j) | Hit::Remove(j)) if j == i);
-                let fill = if hovered { FILL_HOVER } else { FILL_SOFT };
+                let fill = if hovered { pal().fill_hover } else { pal().fill_soft };
                 l.rects.push(Rect::new(x, y, cw, h, fill).radius(h / 2.0));
                 l.texts.push(name.on_baseline(x + 12.0 * s, y + h / 2.0 + 4.5 * s));
                 if let Some(part) = part {
                     l.texts.push(part.on_baseline(x + 12.0 * s + nw + 7.0 * s, y + h / 2.0 + 4.0 * s));
                 }
                 let xx = x + cw - xw;
-                let x_color = if self.hover == Some(close) { INK_F } else { MUTED_F };
+                let x_color = if self.hover == Some(close) { pal().ink_f } else { pal().muted_f };
                 draw_icon(l, Icon::Close, (xx + xw / 2.0 - 3.0 * s).round(), (y + h / 2.0).round(), s * 0.6, x_color);
                 hits.push(([x, y, cw - xw, h], shown));
                 hits.push(([xx, y, xw, h], close));
@@ -589,7 +601,9 @@ impl TagsForm {
         }
         if hidden > 0 {
             let more = if italian() { format!("e altri {hidden}") } else { format!("and {hidden} more") };
-            l.texts.push(Text::new(more, Face::Sans, size::SMALL * s, MUTED).on_baseline(x0 + label_w, y + 14.0 * s));
+            l.texts.push(
+                Text::new(more, Face::Sans, size::SMALL * s, pal().muted).on_baseline(x0 + label_w, y + 14.0 * s),
+            );
         }
     }
 }

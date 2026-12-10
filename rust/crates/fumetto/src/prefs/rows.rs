@@ -46,6 +46,7 @@ fn image_rows(volume: Option<bool>) -> Vec<Row> {
 fn reading_rows(settings: &Settings) -> Vec<Row> {
     let secs = settings.slideshow.max(1);
     vec![
+        Row::Themes { current: settings.theme },
         toggle(t("Riconosci i webtoon", "Detect webtoons"), settings.webtoon, Pref::Webtoon),
         Row::Note(t(
             "Un volume mai aperto con le pagine a strisce si apre a nastro.",

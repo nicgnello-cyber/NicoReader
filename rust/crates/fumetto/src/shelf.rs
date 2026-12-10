@@ -31,10 +31,7 @@ use fumetto_render::{Align, Face, Layer, Measure, Rect, Text};
 
 use crate::reader::Action;
 use crate::strip::Glide;
-use crate::ui::{
-    self, ACCENT, Command, FILL_HOVER, FILL_SOFT, FILL_STRONG, HAIR, Handled, INK, INK_F, Icon, Key, MUTED, MUTED_F,
-    OUTLINE, PLATE, TICK, alpha, caps, draw_icon, fade, fit, panel, radius, size,
-};
+use crate::ui::{self, Command, Handled, Icon, Key, alpha, caps, draw_icon, fade, fit, pal, panel, radius, size};
 
 /// Cio' che la libreria deve sapere, dall'app.
 pub struct ShelfData<'a> {

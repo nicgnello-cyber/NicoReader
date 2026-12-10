@@ -1,42 +1,240 @@
-//! Lo stile dell'interfaccia, in un posto solo: i colori, la scala dei
-//! caratteri, i raggi degli angoli, le velature per "sotto il mouse" e
-//! "scelto", i pannelli che stanno sopra il resto; il maiuscolo spaziato
-//! delle etichette, i testi tagliati perche' stiano nel loro spazio.
+//! Lo stile dell'interfaccia, in un posto solo: i colori di ogni tema, la
+//! scala dei caratteri, i raggi degli angoli, le velature per "sotto il
+//! mouse" e "scelto", i pannelli che stanno sopra il resto; il maiuscolo
+//! spaziato delle etichette, i testi tagliati perche' stiano nel loro spazio.
 //!
 //! Chi disegna usa questi valori, non numeri suoi: cosi' menu, tendine,
 //! moduli, libreria e Home si somigliano, e cambiarne uno li cambia tutti.
 
+use std::cell::Cell;
+
+use fumetto_core::Theme;
 use fumetto_render::{Align, Face, Layer, Measure, Rect, Text};
 
-pub(crate) const INK: [u8; 4] = [0xED, 0xE8, 0xDF, 0xFF];
-pub(crate) const MUTED: [u8; 4] = [0x9D, 0x97, 0x8B, 0xFF];
-pub(crate) const ACCENT_TEXT: [u8; 4] = [0xE0, 0x6A, 0x50, 0xFF];
-pub(crate) const HAIR: [f32; 4] = rgb(0x3B, 0x38, 0x33);
-pub(crate) const TICK: [f32; 4] = rgb(0x5F, 0x5A, 0x52);
-pub(crate) const ACCENT: [f32; 4] = rgb(0xC9, 0x55, 0x3C);
+/// I colori di un tema. Chi disegna li prende da [`pal`], mai da numeri suoi:
+/// cambiare tema cambia tutto insieme.
+#[derive(Debug, PartialEq)]
+pub(crate) struct Palette {
+    /// Il fondo: dove stanno le tavole e le copertine, sotto le barre e i
+    /// pannelli che coprono tutto (i tag, i moduli).
+    pub(crate) ground: [f32; 4],
+    /// I testi: quelli che si leggono, quelli che accompagnano, quelli accesi
+    /// (un errore, un'azione che aspetta).
+    pub(crate) ink: [u8; 4],
+    pub(crate) muted: [u8; 4],
+    pub(crate) accent_text: [u8; 4],
+    /// Gli stessi, come colori dei rettangoli.
+    pub(crate) ink_f: [f32; 4],
+    pub(crate) muted_f: [f32; 4],
+    /// I fili (separatori, piste) e le tacche, piu' marcate.
+    pub(crate) hair: [f32; 4],
+    pub(crate) tick: [f32; 4],
+    /// L'accento, uno solo: cio' che e' scelto.
+    pub(crate) accent: [f32; 4],
+    /// Dove un'immagine non c'e' ancora (una copertina, una miniatura).
+    pub(crate) plate: [f32; 4],
+    /// Il fondo dei pannelli che stanno sopra il resto (menu, tendine, avvisi
+    /// sotto i tasti, il foglio delle impostazioni): appena diverso dal
+    /// fondo; e lo stesso pieno, dove sotto scorre qualcosa.
+    pub(crate) surface: [f32; 4],
+    pub(crate) surface_solid: [f32; 4],
+    /// Il filo attorno a un pannello o a una copertina, e l'ombra sotto un
+    /// pannello.
+    pub(crate) outline: [f32; 4],
+    pub(crate) shadow: [f32; 4],
+    /// Le velature, dalla piu' leggera: il fondo di un tasto fermo, cio' che
+    /// sta sotto il mouse (o scelto con le frecce), cio' che e' acceso.
+    pub(crate) fill_soft: [f32; 4],
+    pub(crate) fill_hover: [f32; 4],
+    pub(crate) fill_strong: [f32; 4],
+    /// La manopola di una regolazione, ferma (sotto il mouse e' `ink_f`).
+    pub(crate) knob: [f32; 4],
+    /// Cio' che sta sull'accento: il pallino di un interruttore acceso, il
+    /// segno di un volume selezionato.
+    pub(crate) on_accent: [f32; 4],
+}
+
+/// Un colore pieno, da `0xRRGGBB`: per i testi, e per i rettangoli.
+const fn hex(c: u32) -> [u8; 4] {
+    [(c >> 16) as u8, (c >> 8) as u8, c as u8, 0xFF]
+}
+
+const fn solid(c: u32) -> [f32; 4] {
+    float(hex(c))
+}
+
+/// Un tema da pochi colori; gli altri si ricavano. `light`: chiaro (le
+/// velature scuriscono invece di schiarire).
+struct Base {
+    ground: u32,
+    ink: u32,
+    muted: u32,
+    accent: u32,
+    accent_text: u32,
+    hair: u32,
+    tick: u32,
+    plate: u32,
+    surface: u32,
+    knob: u32,
+    on_accent: u32,
+    /// Il colore delle velature e del filo (bianco sugli scuri, nero sul
+    /// chiaro, azzurrato sul neon) e quanto sono forti filo e ombra.
+    veil: [f32; 3],
+    outline: f32,
+    shadow: f32,
+}
+
+impl Palette {
+    const fn of(b: Base) -> Palette {
+        let [r, g, bl] = b.veil;
+        let surface = solid(b.surface);
+        Palette {
+            ground: solid(b.ground),
+            ink: hex(b.ink),
+            muted: hex(b.muted),
+            accent_text: hex(b.accent_text),
+            ink_f: solid(b.ink),
+            muted_f: solid(b.muted),
+            hair: solid(b.hair),
+            tick: solid(b.tick),
+            accent: solid(b.accent),
+            plate: solid(b.plate),
+            surface: [surface[0], surface[1], surface[2], 0.98],
+            surface_solid: surface,
+            outline: [r, g, bl, b.outline],
+            shadow: [0.0, 0.0, 0.0, b.shadow],
+            fill_soft: [r, g, bl, 0.05],
+            fill_hover: [r, g, bl, 0.07],
+            fill_strong: [r, g, bl, 0.12],
+            knob: solid(b.knob),
+            on_accent: solid(b.on_accent),
+        }
+    }
+}
+
+/// Nero: le tavole sul nero, come quadri in una galleria. Il tema di sempre.
+const BLACK_THEME: Palette = Palette::of(Base {
+    ground: 0x000000,
+    ink: 0xEDE8DF,
+    muted: 0x9D978B,
+    accent: 0xC9553C,
+    accent_text: 0xE06A50,
+    hair: 0x3B3833,
+    tick: 0x5F5A52,
+    plate: 0x171614,
+    surface: 0x141311,
+    knob: 0xD6D0C5,
+    on_accent: 0xEDE8DF,
+    veil: [1.0, 1.0, 1.0],
+    outline: 0.09,
+    shadow: 0.55,
+});
+
+/// Grafite: un grigio caldo al posto del nero, meno contrasto per la sera.
+const GRAPHITE: Palette = Palette::of(Base {
+    ground: 0x1E1D1B,
+    ink: 0xE6E1D8,
+    muted: 0xA29C91,
+    accent: 0xC9553C,
+    accent_text: 0xE5735A,
+    hair: 0x46423D,
+    tick: 0x6B665E,
+    plate: 0x2C2A27,
+    surface: 0x2A2826,
+    knob: 0xD2CCC1,
+    on_accent: 0xE6E1D8,
+    veil: [1.0, 1.0, 1.0],
+    outline: 0.08,
+    shadow: 0.45,
+});
+
+/// Carta: fondo avorio e inchiostro scuro, per il giorno. L'accento e' un
+/// rosso piu' scuro, che sul chiaro si legge.
+const PAPER: Palette = Palette::of(Base {
+    ground: 0xF2EDE3,
+    ink: 0x24211D,
+    muted: 0x6E675C,
+    accent: 0xB9472F,
+    accent_text: 0xA8402A,
+    hair: 0xD3CBBD,
+    tick: 0xA9A091,
+    plate: 0xE5DED1,
+    surface: 0xFBF8F2,
+    knob: 0x5C564D,
+    on_accent: 0xFFFFFF,
+    veil: [0.0, 0.0, 0.0],
+    outline: 0.10,
+    shadow: 0.16,
+});
+
+/// Neon: un nero bluastro, testi freddi, l'accento fucsia acceso; i fili e
+/// le velature azzurrati, come una luce al neon.
+const NEON: Palette = Palette::of(Base {
+    ground: 0x08080F,
+    ink: 0xE9EEFF,
+    muted: 0x8A90B5,
+    accent: 0xFF2E97,
+    accent_text: 0xFF5AAE,
+    hair: 0x2B2D48,
+    tick: 0x4C5080,
+    plate: 0x15152A,
+    surface: 0x11111D,
+    knob: 0xD8DCF5,
+    on_accent: 0xFFFFFF,
+    veil: [0.6, 0.7, 1.0],
+    outline: 0.16,
+    shadow: 0.6,
+});
+
+impl Palette {
+    pub(crate) fn of_theme(theme: Theme) -> &'static Palette {
+        match theme {
+            Theme::Black => &BLACK_THEME,
+            Theme::Graphite => &GRAPHITE,
+            Theme::Paper => &PAPER,
+            Theme::Neon => &NEON,
+        }
+    }
+}
+
+thread_local! {
+    /// Il tema dell'interfaccia: uno per filo, perche' l'interfaccia si
+    /// disegna su un filo solo (e le prove, ognuna sul suo, non si pestano).
+    static THEME: Cell<Theme> = const { Cell::new(Theme::Black) };
+}
+
+/// Cambia il tema dell'interfaccia (lo fa l'app, all'avvio e dalle
+/// impostazioni).
+pub fn set_theme(theme: Theme) {
+    THEME.with(|t| t.set(theme));
+}
+
+/// Il tema di adesso.
+pub fn theme() -> Theme {
+    THEME.with(Cell::get)
+}
+
+/// I colori del tema di adesso.
+pub(crate) fn pal() -> &'static Palette {
+    Palette::of_theme(theme())
+}
+
+/// Il fondo del tema di adesso, per la scheda video (sRGB, senza alfa).
+pub fn ground() -> [f32; 3] {
+    let [r, g, b, _] = pal().ground;
+    [r, g, b]
+}
+
+/// Il fondo del tema di adesso, come pixel 0x00RRGGBB (per il disegno dal
+/// processore).
+pub fn ground_pixel() -> u32 {
+    let [r, g, b] = ground().map(|c| (c * 255.0).round() as u32);
+    (r << 16) | (g << 8) | b
+}
+
+/// Il nero vero, che non cambia con il tema: per i contrasti sopra le pagine
+/// (il bordo della lente), che sono quelle che sono.
 pub(crate) const BLACK: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
-/// Dove un'immagine non c'e' ancora (una copertina, una miniatura).
-pub(crate) const PLATE: [f32; 4] = rgb(0x17, 0x16, 0x14);
-
-pub(crate) const INK_F: [f32; 4] = float(INK);
-pub(crate) const MUTED_F: [f32; 4] = float(MUTED);
-
-/// Il fondo dei pannelli che stanno sopra il resto (menu, tendine, avvisi
-/// sotto i tasti, il foglio delle impostazioni): uno solo, appena piu'
-/// chiaro del nero della galleria.
-pub(crate) const SURFACE: [f32; 4] = [0x14 as f32 / 255.0, 0x13 as f32 / 255.0, 0x11 as f32 / 255.0, 0.98];
-/// Lo stesso, pieno: dove sotto scorre qualcosa che non deve trasparire.
-pub(crate) const SURFACE_SOLID: [f32; 4] = [SURFACE[0], SURFACE[1], SURFACE[2], 1.0];
-/// Il filo chiaro attorno a un pannello o a una copertina.
-pub(crate) const OUTLINE: [f32; 4] = [1.0, 1.0, 1.0, 0.09];
-/// L'ombra sotto un pannello.
-const SHADOW: [f32; 4] = [0.0, 0.0, 0.0, 0.55];
-
-/// Le velature chiare, dalla piu' leggera: il fondo di un tasto fermo,
-/// cio' che sta sotto il mouse (o scelto con le frecce), cio' che e' acceso.
-pub(crate) const FILL_SOFT: [f32; 4] = [1.0, 1.0, 1.0, 0.05];
-pub(crate) const FILL_HOVER: [f32; 4] = [1.0, 1.0, 1.0, 0.07];
-pub(crate) const FILL_STRONG: [f32; 4] = [1.0, 1.0, 1.0, 0.12];
 
 /// La scala dei caratteri, in punti. Ogni testo ne usa un gradino: fra uno
 /// e l'altro la differenza si vede, e due testi dello stesso ruolo hanno la
@@ -83,10 +281,6 @@ pub(crate) mod radius {
     pub(crate) const LARGE: f32 = 12.0;
 }
 
-pub(crate) const fn rgb(r: u8, g: u8, b: u8) -> [f32; 4] {
-    [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, 1.0]
-}
-
 /// Un colore dei testi come colore dei rettangoli.
 const fn float(c: [u8; 4]) -> [f32; 4] {
     [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, c[3] as f32 / 255.0]
@@ -105,9 +299,10 @@ pub(crate) fn alpha(c: [f32; 4], a: f32) -> [f32; 4] {
 /// pagine chiare), il filo chiaro tutt'intorno, il fondo. Lo stesso per
 /// menu, tendine, avvisi sotto i tasti, la barra della selezione.
 pub(crate) fn panel(l: &mut Layer, [x, y, w, h]: [f32; 4], r: f32, s: f32) {
-    l.rects.push(Rect::new(x, y + 8.0 * s, w, h, SHADOW).radius(r).blur(20.0 * s));
-    l.rects.push(Rect::new(x, y, w, h, OUTLINE).radius(r));
-    l.rects.push(Rect::new(x + s, y + s, w - 2.0 * s, h - 2.0 * s, SURFACE).radius((r - s).max(0.0)));
+    let p = pal();
+    l.rects.push(Rect::new(x, y + 8.0 * s, w, h, p.shadow).radius(r).blur(20.0 * s));
+    l.rects.push(Rect::new(x, y, w, h, p.outline).radius(r));
+    l.rects.push(Rect::new(x + s, y + s, w - 2.0 * s, h - 2.0 * s, p.surface).radius((r - s).max(0.0)));
 }
 
 /// Un tasto con la scritta (la Home, la libreria vuota), in punti:
@@ -118,9 +313,10 @@ pub(crate) const BUTTON: (f32, f32, f32) = (184.0, 46.0, 12.0);
 /// con il filo; sotto il mouse o scelto con le frecce (`on`), piu' chiaro.
 /// Tutti uguali: il rosso lacca resta per cio' che e' scelto.
 pub(crate) fn button(l: &mut Layer, m: &mut dyn Measure, label: &str, [x, y, w, h]: [f32; 4], on: bool, s: f32) {
-    l.rects.push(Rect::new(x, y, w, h, if on { FILL_STRONG } else { FILL_SOFT }).radius(radius::MEDIUM * s));
-    l.rects.push(Rect::new(x, y, w, h, HAIR).radius(radius::MEDIUM * s).stroke(s.round().max(1.0)));
-    let color = if on { INK } else { fade(INK, 0.85) };
+    let p = pal();
+    l.rects.push(Rect::new(x, y, w, h, if on { p.fill_strong } else { p.fill_soft }).radius(radius::MEDIUM * s));
+    l.rects.push(Rect::new(x, y, w, h, p.hair).radius(radius::MEDIUM * s).stroke(s.round().max(1.0)));
+    let color = if on { p.ink } else { fade(p.ink, 0.85) };
     let text = Text::new(label, Face::Sans, size::LEAD * s, color).weight(500);
     l.texts.push(fit(m, text, w - 20.0 * s).boxed(w, Align::Center).on_baseline(x, y + h / 2.0 + 5.0 * s));
 }
@@ -153,10 +349,53 @@ pub(crate) fn fit(m: &mut dyn Measure, t: Text, room: f32) -> Text {
 mod tests {
     use super::*;
 
+    /// Il contrasto fra due colori pieni, come lo misura il WCAG (da 1 a 21).
+    fn contrast(a: [f32; 4], b: [f32; 4]) -> f32 {
+        let lum = |c: [f32; 4]| {
+            let ch = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+            0.2126 * ch(c[0]) + 0.7152 * ch(c[1]) + 0.0722 * ch(c[2])
+        };
+        let (x, y) = (lum(a), lum(b));
+        (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    }
+
+    #[test]
+    fn ogni_tema_si_legge() {
+        for theme in Theme::ALL {
+            let p = Palette::of_theme(theme);
+            for (what, back) in [("fondo", p.ground), ("pannelli", p.surface_solid)] {
+                // il testo almeno AAA, quello che accompagna e gli avvisi almeno AA
+                assert!(contrast(p.ink_f, back) >= 7.0, "{theme:?}: testo sul {what}");
+                assert!(contrast(p.muted_f, back) >= 4.5, "{theme:?}: testo tenue sul {what}");
+                assert!(contrast(float(p.accent_text), back) >= 4.5, "{theme:?}: testo acceso sul {what}");
+            }
+            // l'accento e le tacche si vedono sul fondo; il segno sull'accento
+            assert!(contrast(p.accent, p.ground) >= 3.0, "{theme:?}: accento");
+            assert!(contrast(p.on_accent, p.accent) >= 3.0, "{theme:?}: sopra l'accento");
+            assert!(contrast(p.knob, p.surface_solid) >= 3.0, "{theme:?}: la manopola");
+        }
+    }
+
+    #[test]
+    fn il_tema_si_cambia_su_questo_filo() {
+        assert_eq!(theme(), Theme::Black, "di partenza il nero");
+        set_theme(Theme::Paper);
+        assert_eq!(pal(), &PAPER);
+        assert_eq!(ground_pixel(), 0xF2EDE3);
+        set_theme(Theme::Black);
+        assert_eq!(ground_pixel(), 0);
+    }
+
     #[test]
     fn i_colori_dei_testi_e_dei_rettangoli_sono_gli_stessi() {
-        assert_eq!(INK_F, rgb(0xED, 0xE8, 0xDF));
-        assert_eq!(MUTED_F, rgb(0x9D, 0x97, 0x8B));
+        for theme in Theme::ALL {
+            let p = Palette::of_theme(theme);
+            assert_eq!(p.ink_f, float(p.ink), "{theme:?}");
+            assert_eq!(p.muted_f, float(p.muted), "{theme:?}");
+        }
+        // il Nero e' quello di sempre
+        assert_eq!(BLACK_THEME.ink_f, solid(0xEDE8DF));
+        assert_eq!(BLACK_THEME.ground, BLACK);
     }
 
     #[test]
@@ -164,6 +403,6 @@ mod tests {
         let mut l = Layer::default();
         panel(&mut l, [10.0, 20.0, 200.0, 100.0], 12.0, 1.0);
         assert_eq!(l.rects.len(), 3);
-        assert_eq!(l.rects[2].top, SURFACE, "il fondo sopra il filo");
+        assert_eq!(l.rects[2].top, pal().surface, "il fondo sopra il filo");
     }
 }

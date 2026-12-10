@@ -60,6 +60,7 @@ fn con_la_tastiera() {
         Handled::Yes(Some(Command::Pref(Pref::Brightness(5))))
     );
     p.key(Key::PageDown, &View::of(&st, &km), VIEW, 1.0); // Lettura
+    p.key(Key::Down, &View::of(&st, &km), VIEW, 1.0); // il tema
     p.key(Key::Down, &View::of(&st, &km), VIEW, 1.0); // webtoon, acceso di serie
     assert_eq!(
         p.key(Key::Enter, &View::of(&st, &km), VIEW, 1.0),
@@ -132,4 +133,29 @@ fn le_regolazioni_solo_per_un_volume() {
     assert_eq!(toggle(&mine), Some((true, Pref::VolumeImage(false))));
     assert_eq!(Slider::Brightness.value(&mine), 30.0);
     assert_eq!(Slider::Contrast.value(&mine), -10.0);
+}
+
+#[test]
+fn il_tema_si_sceglie_dai_campioni() {
+    let (mut p, mut st, km) = open(Tab::Reading);
+    let g = Geo::new(VIEW, 1.0);
+    let rows = p.rows(&View::of(&st, &km));
+    assert!(matches!(rows[0], Row::Themes { current: Theme::Black }), "in cima alla lettura, il nero di serie");
+    let swatches = g.swatches(p.tops(&rows, &g)[0]);
+    // un clic sul terzo campione: Carta
+    let [x, y, w, h] = swatches[2];
+    assert_eq!(
+        p.click(&View::of(&st, &km), VIEW, 1.0, x + w / 2.0, y + h / 2.0),
+        Handled::Yes(Some(Command::Pref(Pref::Theme(Theme::Paper))))
+    );
+    // da tastiera: la riga e' scelta, le frecce passano al tema accanto (non oltre l'ultimo)
+    st.theme = Theme::Paper;
+    let v = View::of(&st, &km);
+    assert_eq!(p.key(Key::Right, &v, VIEW, 1.0), Handled::Yes(Some(Command::Pref(Pref::Theme(Theme::Neon)))));
+    assert_eq!(p.key(Key::Left, &v, VIEW, 1.0), Handled::Yes(Some(Command::Pref(Pref::Theme(Theme::Graphite)))));
+    st.theme = Theme::Neon;
+    assert_eq!(p.key(Key::Right, &View::of(&st, &km), VIEW, 1.0), Handled::Yes(None));
+    // i campioni stanno nel foglio, uno accanto all'altro
+    assert!(swatches.windows(2).all(|p| p[0][0] + p[0][2] < p[1][0]));
+    assert!(swatches[3][0] + swatches[3][2] <= g.x + g.w - g.pad + 0.5);
 }

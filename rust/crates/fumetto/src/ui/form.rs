@@ -290,15 +290,16 @@ impl Form {
         let (vw, vh) = ctx.view;
         let (x0, w, ys) = geo(ctx);
         let mut l = Layer::default();
-        // quasi nero: le trasparenze si mescolano in luce lineare, e a 0,96 le
-        // copertine dietro si vedevano ancora sotto i campi
-        l.rects.push(Rect::new(0.0, 0.0, vw, vh, [0.0, 0.0, 0.0, 0.99]));
+        // quasi pieno: a 0,96 le copertine dietro si vedevano ancora sotto i campi
+        l.rects.push(Rect::new(0.0, 0.0, vw, vh, alpha(pal().ground, 0.99)));
         let top = ys[0] - 178.0 * s;
         let (kind, title, help) = self.heading();
-        l.texts.push(caps(kind, size::LABEL * s, MUTED).on_baseline(x0, top));
-        l.texts.push(fit(m, Text::new(title, Face::Serif, size::DISPLAY * s, INK), w).on_baseline(x0, top + 46.0 * s));
+        l.texts.push(caps(kind, size::LABEL * s, pal().muted).on_baseline(x0, top));
+        l.texts.push(
+            fit(m, Text::new(title, Face::Serif, size::DISPLAY * s, pal().ink), w).on_baseline(x0, top + 46.0 * s),
+        );
         for (k, line) in help.into_iter().enumerate() {
-            let text = Text::new(line, Face::Sans, size::BODY * s, MUTED);
+            let text = Text::new(line, Face::Sans, size::BODY * s, pal().muted);
             l.texts.push(fit(m, text, w).on_baseline(x0, top + (78.0 + 20.0 * k as f32) * s));
         }
         for ((i, &y), label) in ys[..self.count()].iter().enumerate().zip(self.labels()) {
@@ -401,10 +402,12 @@ impl Form {
         &self, l: &mut Layer, (x0, w, y): (f32, f32, f32), label: &str, i: usize, s: f32, m: &mut dyn Measure,
     ) {
         let focused = i == self.focus && !self.busy;
-        l.texts.push(caps(label, size::MICRO * s, if focused { INK } else { MUTED }).on_baseline(x0, y - 30.0 * s));
+        l.texts.push(
+            caps(label, size::MICRO * s, if focused { pal().ink } else { pal().muted }).on_baseline(x0, y - 30.0 * s),
+        );
         let field = &self.fields[i];
         let shown = if self.masked(i) { "\u{2022}".repeat(field.chars().count()) } else { field.clone() };
-        let text = Text::new(tail(m, &shown, size::INPUT * s, w - 12.0 * s), Face::Sans, size::INPUT * s, INK);
+        let text = Text::new(tail(m, &shown, size::INPUT * s, w - 12.0 * s), Face::Sans, size::INPUT * s, pal().ink);
         let tw = m.width(&text);
         l.texts.push(text.on_baseline(x0, y));
         underline(l, (x0, w, y), focused, s);
@@ -415,7 +418,7 @@ impl Form {
                 (y - h + 4.0 * s).round(),
                 s.round().max(1.0),
                 h,
-                ACCENT,
+                pal().accent,
             ));
         }
     }
@@ -423,8 +426,11 @@ impl Form {
     /// La riga del verso di lettura: si cambia con le frecce.
     fn draw_direction(&self, l: &mut Layer, (x0, w, y): (f32, f32, f32), right_to_left: Option<bool>, s: f32) {
         let focused = self.focus == DIRECTION && !self.busy;
-        let label =
-            caps(t("Verso di lettura", "Reading direction"), size::MICRO * s, if focused { INK } else { MUTED });
+        let label = caps(
+            t("Verso di lettura", "Reading direction"),
+            size::MICRO * s,
+            if focused { pal().ink } else { pal().muted },
+        );
         l.texts.push(label.on_baseline(x0, y - 30.0 * s));
         let value = match right_to_left {
             None => t("Come dice il file", "As the file says"),
@@ -432,14 +438,14 @@ impl Form {
             Some(true) => t("Da destra a sinistra (manga)", "Right to left (manga)"),
         };
         let shown = format!("\u{2039}   {value}   \u{203a}");
-        l.texts.push(Text::new(shown, Face::Sans, size::INPUT * s, INK).on_baseline(x0, y));
+        l.texts.push(Text::new(shown, Face::Sans, size::INPUT * s, pal().ink).on_baseline(x0, y));
         underline(l, (x0, w, y), focused, s);
     }
 
     /// La riga in fondo: cosa si sta facendo, l'errore, o i tasti.
     fn status(&self) -> (String, [u8; 4]) {
         if let Some(e) = self.error.as_ref().filter(|_| !self.busy) {
-            return (e.clone(), ACCENT_TEXT);
+            return (e.clone(), pal().accent_text);
         }
         let line = match (&self.purpose, self.busy) {
             (Purpose::Pdf(..), true) => t("Apertura\u{2026}", "Opening\u{2026}"),
@@ -466,13 +472,13 @@ impl Form {
                 "Tab for the next field   \u{00b7}   Enter to add   \u{00b7}   Esc to cancel",
             ),
         };
-        (line.to_owned(), MUTED)
+        (line.to_owned(), pal().muted)
     }
 }
 
 /// La riga sotto un campo: piu' spessa e rossa se e' quello scelto.
 fn underline(l: &mut Layer, (x0, w, y): (f32, f32, f32), focused: bool, s: f32) {
-    let (thick, color) = if focused { ((2.0 * s).round(), ACCENT) } else { (s.round(), HAIR) };
+    let (thick, color) = if focused { ((2.0 * s).round(), pal().accent) } else { (s.round(), pal().hair) };
     l.rects.push(Rect::new(x0, (y + 9.0 * s).round(), w, thick, color));
 }
 
@@ -490,7 +496,7 @@ fn geo(ctx: &Context) -> (f32, f32, [f32; 4]) {
 /// La fine del testo, se tutto non ci sta: mentre si scrive un indirizzo
 /// lungo si vede l'ultimo pezzo, quello che si sta scrivendo.
 fn tail(m: &mut dyn Measure, text: &str, size: f32, room: f32) -> String {
-    if m.width(&Text::new(text, Face::Sans, size, INK)) <= room {
+    if m.width(&Text::new(text, Face::Sans, size, pal().ink)) <= room {
         return text.to_owned();
     }
     let chars: Vec<char> = text.chars().collect();
@@ -499,7 +505,7 @@ fn tail(m: &mut dyn Measure, text: &str, size: f32, room: f32) -> String {
     while lo < hi {
         let mid = (lo + hi) / 2;
         let candidate: String = std::iter::once('\u{2026}').chain(chars[mid..].iter().copied()).collect();
-        if m.width(&Text::new(candidate, Face::Sans, size, INK)) <= room {
+        if m.width(&Text::new(candidate, Face::Sans, size, pal().ink)) <= room {
             hi = mid;
         } else {
             lo = mid + 1;

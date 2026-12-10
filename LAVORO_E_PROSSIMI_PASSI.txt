@@ -1129,6 +1129,16 @@ Il capitolo 7 ne tiene la memoria e i numeri.
          volume dice "Volume" come quelli delle altre celle; i moduli su un
          nero vero (a 0,96 in luce lineare le copertine dietro si vedevano),
          il modulo del server si chiama "Un server OPDS".
+     - Temi (Impostazioni -> Lettura, quattro campioni; Settings.theme):
+       Nero (quello di sempre), Grafite (scuro morbido), Carta (chiaro,
+       avorio) e Neon (nero bluastro, accento fucsia). Tutti i colori
+       passano da style::pal() (una tavolozza per tema, il tema per filo in
+       un thread_local); il fondo del tema sta anche attorno alle tavole:
+       Pass::ground per la scheda video (present.wgsl compone trasparenze,
+       angoli e dissolvenze sul fondo, non piu' sul nero) e ground_pixel per
+       il disegno dal processore. Una prova controlla il contrasto WCAG di
+       ogni tema (testi AAA, testi tenui e accesi AA). Gli scatti si fanno
+       con ogni tema (fumetto-probe --tema=..., scatti/<tema>/).
   5. Distribuzione (capitolo 5).
 
   Da decidere tu, quando vuoi:

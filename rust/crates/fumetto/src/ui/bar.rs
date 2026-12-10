@@ -321,8 +321,8 @@ pub(super) fn hud_hit(ctx: &Context, x: f32, y: f32) -> Option<Button> {
 /// miniature): nero come la galleria, un filo la separa da cio' che sta sotto.
 pub(crate) fn bar_layer(vw: f32, h: f32, s: f32) -> Layer {
     let mut l = Layer::default();
-    l.rects.push(Rect::new(0.0, 0.0, vw, h, BLACK));
-    l.rects.push(Rect::new(0.0, h - s.round(), vw, s.round(), alpha(HAIR, 0.8)));
+    l.rects.push(Rect::new(0.0, 0.0, vw, h, pal().ground));
+    l.rects.push(Rect::new(0.0, h - s.round(), vw, s.round(), alpha(pal().hair, 0.8)));
     l
 }
 
@@ -341,7 +341,7 @@ pub(super) fn hud(ctx: &Context, b: &BookInfo, hover: Option<Hover>, m: &mut dyn
         let gap = w[1].x - (w[0].x + w[0].w);
         if (12.0 * s..30.0 * s).contains(&gap) {
             let x = (w[0].x + w[0].w + gap / 2.0).round();
-            l.rects.push(Rect::new(x, (cy - 9.0 * s).round(), s.round(), (18.0 * s).round(), HAIR));
+            l.rects.push(Rect::new(x, (cy - 9.0 * s).round(), s.round(), (18.0 * s).round(), pal().hair));
         }
     }
     // dopo i tre tasti di sinistra comincia il centro
@@ -351,7 +351,7 @@ pub(super) fn hud(ctx: &Context, b: &BookInfo, hover: Option<Hover>, m: &mut dyn
     let title_x = buttons[2].x + buttons[2].w + 16.0 * s;
     let room = center_start - 24.0 * s - title_x;
     if room > 60.0 * s {
-        let title = Text::new(b.title, Face::Serif, size::CARD * s, INK);
+        let title = Text::new(b.title, Face::Serif, size::CARD * s, pal().ink);
         l.texts.push(fit(m, title, room).on_baseline(title_x, cy + 6.5 * s));
     }
 
@@ -359,22 +359,22 @@ pub(super) fn hud(ctx: &Context, b: &BookInfo, hover: Option<Hover>, m: &mut dyn
         let enabled = btn.cmd.is_some();
         let hovered = hover == Some(btn.id()) && enabled;
         if hovered {
-            l.rects.push(Rect::new(btn.x, by, btn.w, bh, FILL_HOVER).radius(radius::MEDIUM * s));
+            l.rects.push(Rect::new(btn.x, by, btn.w, bh, pal().fill_hover).radius(radius::MEDIUM * s));
         }
         let color = if !enabled && matches!(btn.face, Look::Zoom(_)) {
-            alpha(MUTED_F, 0.6) // "adatta": un'informazione, non un tasto spento
+            alpha(pal().muted_f, 0.6) // "adatta": un'informazione, non un tasto spento
         } else if !enabled {
-            alpha(MUTED_F, 0.35)
+            alpha(pal().muted_f, 0.35)
         } else if btn.on || hovered {
-            INK_F
+            pal().ink_f
         } else {
-            MUTED_F
+            pal().muted_f
         };
         let cx = btn.x + btn.w / 2.0;
         match &btn.face {
             Look::Icon(icon) => draw_icon(&mut l, *icon, cx.round(), cy.round(), s, color),
             Look::Folio(label) => l.texts.push(
-                Text::new(label.as_str(), Face::Serif, size::CARD * s, INK)
+                Text::new(label.as_str(), Face::Serif, size::CARD * s, pal().ink)
                     .boxed(btn.w, Align::Center)
                     .on_baseline(btn.x, cy + 6.5 * s),
             ),
@@ -396,7 +396,7 @@ pub(super) fn hud(ctx: &Context, b: &BookInfo, hover: Option<Hover>, m: &mut dyn
         if btn.on {
             // la voce scelta: un punto rosso sotto
             let d = 4.0 * s;
-            l.rects.push(Rect::new(cx - d / 2.0, by + bh - 1.0 * s, d, d, ACCENT).radius(d));
+            l.rects.push(Rect::new(cx - d / 2.0, by + bh - 1.0 * s, d, d, pal().accent).radius(d));
         }
     }
 
@@ -409,7 +409,7 @@ pub(super) fn hud(ctx: &Context, b: &BookInfo, hover: Option<Hover>, m: &mut dyn
 
 /// Un'etichetta sotto un tasto della barra, centrata in `cx`.
 pub(crate) fn tooltip(l: &mut Layer, m: &mut dyn Measure, tip: &str, cx: f32, bar_h: f32, vw: f32, s: f32) {
-    let text = Text::new(tip, Face::Sans, size::SMALL * s, INK).weight(450);
+    let text = Text::new(tip, Face::Sans, size::SMALL * s, pal().ink).weight(450);
     let w = (m.width(&text) + 24.0 * s).round();
     let x = (cx - w / 2.0).clamp(8.0 * s, vw - w - 8.0 * s).round();
     let y = (bar_h + 8.0 * s).round();

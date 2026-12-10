@@ -95,7 +95,7 @@ pub(super) fn appear(l: &mut Layer, a: f32, dx: f32, dy: f32) {
 /// miniature): si dirada fino a sparire.
 pub(super) fn veil(view: (f32, f32), a: f32) -> Option<Layer> {
     (a < 1.0).then(|| Layer {
-        rects: vec![Rect::new(0.0, 0.0, view.0, view.1, [0.0, 0.0, 0.0, 1.0 - a])],
+        rects: vec![Rect::new(0.0, 0.0, view.0, view.1, alpha(pal().ground, 1.0 - a))],
         texts: Vec::new(),
     })
 }

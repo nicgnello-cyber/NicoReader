@@ -115,9 +115,9 @@ pub(super) fn welcome(ctx: &Context, selected: Option<usize>, hover: Option<usiz
     let wide = 900.0 * s;
     let centered = |text: Text, base: f32| text.boxed(wide, Align::Center).on_baseline(cx - wide / 2.0, base);
     let mut l = Layer::default();
-    l.texts.push(centered(Text::new("NicoReader", Face::Serif, size::HERO * s, INK), lay.top + 64.0 * s));
+    l.texts.push(centered(Text::new("NicoReader", Face::Serif, size::HERO * s, pal().ink), lay.top + 64.0 * s));
     let drop = t("Trascina qui un volume per aprirlo", "Drop a volume here to open it");
-    l.texts.push(centered(caps(drop, size::LABEL * s, MUTED), lay.top + 100.0 * s));
+    l.texts.push(centered(caps(drop, size::LABEL * s, pal().muted), lay.top + 100.0 * s));
     for (i, ((label, _), frame)) in buttons().into_iter().zip(lay.buttons.iter().copied()).enumerate() {
         if i < MAIN {
             button(&mut l, m, label, frame, hover == Some(i), s);
@@ -131,20 +131,21 @@ pub(super) fn welcome(ctx: &Context, selected: Option<usize>, hover: Option<usiz
         if y0 == y1 {
             let d = (3.0 * s).round();
             let cx = ((x0 + w0 + x1) / 2.0 - d / 2.0).round();
-            l.rects.push(Rect::new(cx, (y0 + h0 / 2.0 - d / 2.0).round(), d, d, TICK).radius(d / 2.0));
+            l.rects.push(Rect::new(cx, (y0 + h0 / 2.0 - d / 2.0).round(), d, d, pal().tick).radius(d / 2.0));
         }
     }
     let recent = &ctx.recent[..recent_shown(ctx)];
     if !recent.is_empty() {
         let line_y = lay.rows_top - TO_RECENT * s + 34.0 * s;
-        l.rects.push(Rect::new((cx - 20.0 * s).round(), line_y.round(), (40.0 * s).round(), s.round(), TICK));
+        l.rects.push(Rect::new((cx - 20.0 * s).round(), line_y.round(), (40.0 * s).round(), s.round(), pal().tick));
         l.texts.push(centered(
-            caps(t("Continua a leggere", "Continue reading"), size::LABEL * s, MUTED),
+            caps(t("Continua a leggere", "Continue reading"), size::LABEL * s, pal().muted),
             line_y + 34.0 * s,
         ));
         draw_recent(&mut l, ctx, recent, selected, m);
     }
-    l.texts.push(centered(Text::new(keys_hint(ctx), Face::Sans, size::SMALL * s, fade(MUTED, 0.75)), vh - 36.0 * s));
+    l.texts
+        .push(centered(Text::new(keys_hint(ctx), Face::Sans, size::SMALL * s, fade(pal().muted, 0.75)), vh - 36.0 * s));
     l
 }
 
@@ -152,9 +153,9 @@ pub(super) fn welcome(ctx: &Context, selected: Option<usize>, hover: Option<usiz
 /// le frecce) piu' chiara, su un fondo velato.
 fn link(l: &mut Layer, m: &mut dyn Measure, label: &str, [x, y, w, h]: [f32; 4], on: bool, s: f32) {
     if on {
-        l.rects.push(Rect::new(x, y, w, h, FILL_HOVER).radius(radius::SMALL * s));
+        l.rects.push(Rect::new(x, y, w, h, pal().fill_hover).radius(radius::SMALL * s));
     }
-    let text = Text::new(label, Face::Sans, size::BODY * s, if on { INK } else { MUTED }).weight(450);
+    let text = Text::new(label, Face::Sans, size::BODY * s, if on { pal().ink } else { pal().muted }).weight(450);
     l.texts.push(fit(m, text, w - 16.0 * s).boxed(w, Align::Center).on_baseline(x, y + h / 2.0 + 4.5 * s));
 }
 
@@ -187,20 +188,20 @@ fn draw_recent(l: &mut Layer, ctx: &Context, recent: &[Recent], selected: Option
         let y = rows_top + i as f32 * WELCOME_ROW * s;
         if selected == Some(i) {
             l.rects.push(
-                Rect::new(x0 - 12.0 * s, y + 3.0 * s, w + 24.0 * s, (WELCOME_ROW - 6.0) * s, FILL_HOVER)
+                Rect::new(x0 - 12.0 * s, y + 3.0 * s, w + 24.0 * s, (WELCOME_ROW - 6.0) * s, pal().fill_hover)
                     .radius(radius::MEDIUM * s),
             );
         }
         if i > 0 {
-            l.rects.push(Rect::new(text_x, y.round(), x0 + w - text_x, s.round(), alpha(HAIR, 0.7)));
+            l.rects.push(Rect::new(text_x, y.round(), x0 + w - text_x, s.round(), alpha(pal().hair, 0.7)));
         }
         let c = cover_slot(ctx, i, r);
-        l.rects.push(Rect::new(c.x, c.y, c.w, c.h, OUTLINE).radius(c.radius).stroke(s.round().max(1.0)));
+        l.rects.push(Rect::new(c.x, c.y, c.w, c.h, pal().outline).radius(c.radius).stroke(s.round().max(1.0)));
         let base = y + (WELCOME_ROW / 2.0 + 7.0) * s;
-        let title = Text::new(r.title.as_str(), Face::Serif, size::TITLE * s, INK);
+        let title = Text::new(r.title.as_str(), Face::Serif, size::TITLE * s, pal().ink);
         l.texts.push(fit(m, title, x0 + w - text_x - 120.0 * s).on_baseline(text_x, base));
         l.texts.push(
-            Text::new(r.place.as_str(), Face::Sans, size::SMALL * s, MUTED)
+            Text::new(r.place.as_str(), Face::Sans, size::SMALL * s, pal().muted)
                 .tabular()
                 .boxed(110.0 * s, Align::Right)
                 .on_baseline(x0 + w - 110.0 * s, base - s),

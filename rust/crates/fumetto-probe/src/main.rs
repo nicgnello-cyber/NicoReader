@@ -13,6 +13,7 @@
 //!   fumetto-probe webtoon <volume>       le misure lette dalle intestazioni, e se e' un webtoon
 //!
 //! Opzione --integrata: usa la scheda video a basso consumo invece della dedicata.
+//! Opzione --tema=grafite|carta|neon: gli scatti con un altro tema (di serie il nero).
 
 mod chart;
 mod scan;
@@ -31,6 +32,13 @@ fn main() {
     } else {
         wgpu::PowerPreference::HighPerformance
     };
+    let theme = args.iter().find_map(|a| a.strip_prefix("--tema=")).map(|name| match name {
+        "grafite" => fumetto_core::Theme::Graphite,
+        "carta" => fumetto_core::Theme::Paper,
+        "neon" => fumetto_core::Theme::Neon,
+        _ => fumetto_core::Theme::Black,
+    });
+    fumetto::ui::set_theme(theme.unwrap_or_default());
     let rest: Vec<&str> = args.iter().map(String::as_str).filter(|a| !a.starts_with("--")).collect();
     let result = match rest.as_slice() {
         ["retino", out @ ..] => retino(out.first().map_or("retino".into(), PathBuf::from), power),

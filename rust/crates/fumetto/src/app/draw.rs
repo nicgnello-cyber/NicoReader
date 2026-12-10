@@ -358,7 +358,15 @@ impl App {
             .map_or(Vec::new(), |(_, under)| lens_placements(under, &self.lens_pages.images, &self.shown, target));
         let view = frame.texture.create_view(&Default::default());
         let mut encoder = gfx.gpu.device.create_command_encoder(&Default::default());
-        gfx.renderer.draw(&mut encoder, &view, gfx.config.format, size, &placements, Pass { adjust, ..Pass::PLAIN });
+        let ground = ui::ground();
+        gfx.renderer.draw(
+            &mut encoder,
+            &view,
+            gfx.config.format,
+            size,
+            &placements,
+            Pass { adjust, ground, ..Pass::PLAIN },
+        );
         if let Some((circle, _)) = lens {
             gfx.renderer.draw(
                 &mut encoder,
@@ -366,7 +374,7 @@ impl App {
                 gfx.config.format,
                 size,
                 &lens_placements,
-                Pass { clear: false, adjust, clip: Some(circle) },
+                Pass { clear: false, adjust, clip: Some(circle), ground },
             );
         }
         if let Err(e) = gfx.overlay.draw(&mut encoder, &view, size, scene) {
@@ -426,7 +434,7 @@ impl App {
         });
         let list: Vec<cpu_view::Item> = pages.chain(covers).collect();
         let table = (!adjust.is_none()).then(|| adjust.table());
-        if let Err(e) = cpu.draw(size, &list, table.as_ref(), scene) {
+        if let Err(e) = cpu.draw(size, &list, table.as_ref(), ui::ground_pixel(), scene) {
             eprintln!("finestra: {e}");
             return None;
         }

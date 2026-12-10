@@ -1,7 +1,7 @@
 # Gli scatti dell'interfaccia (rust/scatti.sh): l'app vera disegnata fuori
-# schermo su una libreria di prova, in PNG. Servono a guardare un cambiamento
-# grafico senza aprire l'app, e a confrontare prima e dopo. Finiscono negli
-# "Artifacts" dell'esecuzione, da scaricare.
+# schermo su una libreria di prova, in PNG, con ognuno dei temi. Servono a
+# guardare un cambiamento grafico senza aprire l'app, e a confrontare prima e
+# dopo. Finiscono negli "Artifacts" dell'esecuzione, da scaricare.
 #
 # Quando: a mano (Actions -> Scatti -> Run workflow) e per le pull request che
 # toccano il codice. La scheda video e' lavapipe, quella fatta di processore
@@ -36,5 +36,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: scatti
-          path: rust/scatti/*.png
+          path: rust/scatti/
           if-no-files-found: error

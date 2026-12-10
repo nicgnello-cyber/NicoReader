@@ -184,6 +184,11 @@ impl App {
                 s.keys.clear();
                 self.keys_changed(t("Tutti i tasti di serie", "All default keys").to_owned());
             }
+            Pref::Theme(theme) => {
+                s.theme = theme;
+                ui::set_theme(theme);
+                self.save_settings();
+            }
         }
         // le regolazioni trascinate cambiano a ogni movimento: si scrivono dopo
         self.settings_dirty = true;

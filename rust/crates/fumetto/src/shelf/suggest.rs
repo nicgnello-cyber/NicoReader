@@ -159,12 +159,12 @@ impl Shelf {
         panel(&mut l, [geo.x, geo.y, geo.w, h], radius::LARGE * s, s);
         let pad = 14.0 * s;
         let head = t("Suggerimenti", "Suggestions");
-        l.texts.push(caps(head, size::MICRO * s, MUTED).on_baseline(geo.x + pad, geo.y + geo.head - 9.0 * s));
+        l.texts.push(caps(head, size::MICRO * s, pal().muted).on_baseline(geo.x + pad, geo.y + geo.head - 9.0 * s));
         for (i, sug) in found.iter().enumerate() {
             let y = geo.y + geo.head + i as f32 * geo.row;
             let on = self.suggested == Some(i) || self.hover == Some(Hit::Suggestion(i));
             if on {
-                let row = Rect::new(geo.x + 6.0 * s, y, geo.w - 12.0 * s, geo.row, FILL_HOVER);
+                let row = Rect::new(geo.x + 6.0 * s, y, geo.w - 12.0 * s, geo.row, pal().fill_hover);
                 l.rects.push(row.radius(radius::SMALL * s));
             }
             let kind = match &sug.target {
@@ -172,13 +172,18 @@ impl Shelf {
                 Target::Series => format!("{} \u{00b7} {}", t("Serie", "Series"), sug.count),
                 Target::Volume(_) => t("Volume", "Volume").to_owned(),
             };
-            let kind = caps(&kind, size::MICRO * s, MUTED).tabular();
+            let kind = caps(&kind, size::MICRO * s, pal().muted).tabular();
             let kind_w = m.width(&kind);
             l.texts.push(kind.on_baseline(geo.x + geo.w - pad - kind_w, y + geo.row * 0.62));
             let room = geo.w - 2.0 * pad - kind_w - 12.0 * s;
             let name = fit(
                 m,
-                Text::new(sug.name.as_str(), Face::Sans, size::LEAD * s, if on { INK } else { fade(INK, 0.85) }),
+                Text::new(
+                    sug.name.as_str(),
+                    Face::Sans,
+                    size::LEAD * s,
+                    if on { pal().ink } else { fade(pal().ink, 0.85) },
+                ),
                 room,
             );
             l.texts.push(name.on_baseline(geo.x + pad, y + geo.row * 0.64));

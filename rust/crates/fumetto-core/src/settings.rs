@@ -23,7 +23,7 @@ pub struct Settings {
     /// Rifilare i margini uniformi delle scansioni (C).
     pub trim: bool,
     /// Migliorare con Real-ESRGAN le pagine mostrate piu' grandi dei loro
-    /// pixel (U). Serve l'ingranditore, scaricato al primo uso.
+    /// pixel (U). L'ingranditore sta nell'eseguibile.
     pub upscale: bool,
     /// Secondi fra una pagina e la successiva nella presentazione (S).
     pub slideshow: u32,
@@ -59,6 +59,9 @@ pub struct Settings {
     pub thumb_size: f32,
     /// Le ricerche della libreria salvate con un nome: stanno fra i tag.
     pub saved_searches: Vec<SavedSearch>,
+    /// L'aspetto dell'app: i colori dell'interfaccia e del fondo attorno
+    /// alle tavole.
+    pub theme: Theme,
 }
 
 /// Una ricerca della libreria con il suo nome ("Wolverine da leggere":
@@ -111,6 +114,7 @@ impl Default for Settings {
             library_sort: LibrarySort::Name,
             thumb_size: 1.0,
             saved_searches: Vec::new(),
+            theme: Theme::Black,
         }
     }
 }
@@ -156,6 +160,20 @@ mod tests {
         assert_eq!((s.hud, s.library_sort), (false, LibrarySort::Name), "un ordine sconosciuto non perde il resto");
         let json = serde_json::to_string(&Settings { library_sort: LibrarySort::Year, ..Settings::default() }).unwrap();
         assert!(json.contains(r#""library_sort":"year""#), "{json}");
+    }
+
+    #[test]
+    fn il_tema() {
+        let s: Settings = serde_json::from_str(r#"{"hud": false, "theme": "paper"}"#).unwrap();
+        assert_eq!((s.hud, s.theme), (false, Theme::Paper));
+        let s: Settings = serde_json::from_str(r#"{"hud": false, "theme": "da una versione nuova"}"#).unwrap();
+        assert_eq!((s.hud, s.theme), (false, Theme::Black), "un tema sconosciuto non perde il resto");
+        let old: Settings = serde_json::from_str(r#"{"hud": true}"#).unwrap();
+        assert_eq!(old.theme, Theme::Black, "chi aggiorna resta sul nero");
+        for theme in Theme::ALL {
+            let json = serde_json::to_string(&Settings { theme, ..Settings::default() }).unwrap();
+            assert_eq!(serde_json::from_str::<Settings>(&json).unwrap().theme, theme, "{json}");
+        }
     }
 
     #[test]
@@ -205,6 +223,38 @@ pub enum LibrarySort {
 
 impl LibrarySort {
     pub const ALL: [LibrarySort; 4] = [LibrarySort::Name, LibrarySort::Added, LibrarySort::Read, LibrarySort::Year];
+}
+
+/// L'aspetto dell'app. Nero e' quello di sempre: le tavole sul nero, come
+/// quadri in una galleria.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Theme {
+    #[default]
+    Black,
+    /// Scuro morbido: grigio antracite al posto del nero, meno contrasto.
+    Graphite,
+    /// Chiaro: fondo avorio e testi scuri, per leggere di giorno.
+    Paper,
+    /// Scuro con l'accento fucsia acceso, su un nero bluastro.
+    Neon,
+}
+
+impl Theme {
+    pub const ALL: [Theme; 4] = [Theme::Black, Theme::Graphite, Theme::Paper, Theme::Neon];
+}
+
+/// Un tema che questa versione non conosce (scritto da una piu' nuova) vale
+/// Nero: le altre impostazioni non si perdono.
+impl<'de> Deserialize<'de> for Theme {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(match String::deserialize(d)?.as_str() {
+            "graphite" => Theme::Graphite,
+            "paper" => Theme::Paper,
+            "neon" => Theme::Neon,
+            _ => Theme::Black,
+        })
+    }
 }
 
 /// Un ordine che questa versione non conosce (scritto da una piu' nuova)

@@ -9,16 +9,13 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use fumetto_core::Settings;
 use fumetto_core::lingua::{italian, t};
+use fumetto_core::{Settings, Theme};
 use fumetto_render::{Align, Face, Layer, Measure, Rect, Text};
 
 use crate::keys::{Bind, Combo, Keymap};
 use crate::reader::Action;
-use crate::ui::{
-    ACCENT, Command, FILL_HOVER, FILL_SOFT, FILL_STRONG, HAIR, Handled, INK, INK_F, Icon, Key, MUTED, MUTED_F, SURFACE,
-    SURFACE_SOLID, TICK, alpha, caps, draw_icon, fade, fit, radius, rgb, size,
-};
+use crate::ui::{Command, Handled, Icon, Key, Palette, alpha, caps, draw_icon, fade, fit, pal, radius, size};
 
 mod draw;
 mod rows;
@@ -55,6 +52,8 @@ pub enum Pref {
     Unbind(Bind),
     /// Tutti i tasti di serie.
     ResetKeys,
+    /// L'aspetto dell'app.
+    Theme(Theme),
 }
 
 /// Cio' che il foglio mostra: le impostazioni, i tasti, e le regolazioni
@@ -159,12 +158,34 @@ impl Slider {
 #[derive(Clone, Debug)]
 enum Row {
     Head(&'static str),
-    Slider { label: &'static str, which: Slider },
-    Toggle { label: &'static str, on: bool, pref: Pref },
-    Stepper { label: &'static str, value: String, less: Pref, more: Pref },
-    Button { label: &'static str, pref: Pref },
-    Key { bind: Bind, keys: Vec<String> },
+    Slider {
+        label: &'static str,
+        which: Slider,
+    },
+    Toggle {
+        label: &'static str,
+        on: bool,
+        pref: Pref,
+    },
+    Stepper {
+        label: &'static str,
+        value: String,
+        less: Pref,
+        more: Pref,
+    },
+    Button {
+        label: &'static str,
+        pref: Pref,
+    },
+    Key {
+        bind: Bind,
+        keys: Vec<String>,
+    },
     Note(&'static str),
+    /// I temi, uno accanto all'altro: un campione per ognuno.
+    Themes {
+        current: Theme,
+    },
 }
 
 impl Row {
@@ -176,6 +197,7 @@ impl Row {
             Row::Toggle { .. } | Row::Stepper { .. } | Row::Button { .. } => 46.0,
             Row::Key { .. } => 38.0,
             Row::Note(_) => 40.0 + NOTE_LINE * lines.saturating_sub(1) as f32,
+            Row::Themes { .. } => 122.0,
         }
     }
 
@@ -193,6 +215,8 @@ enum Hit {
     /// Il meno e il piu' di una riga a passi.
     Less(usize),
     More(usize),
+    /// Il campione di un tema, nella sua riga.
+    Swatch(usize, Theme),
 }
 
 const WIDTH: f32 = 440.0;
@@ -229,6 +253,26 @@ impl Geo {
     fn tab_x(&self, i: usize) -> (f32, f32) {
         let tw = (self.w - 2.0 * self.pad) / Tab::ALL.len() as f32;
         (self.x + self.pad + i as f32 * tw, tw)
+    }
+
+    /// I campioni dei temi in una riga con la cima in `top`: x, y,
+    /// larghezza, altezza di ognuno, nell'ordine di `Theme::ALL`.
+    fn swatches(&self, top: f32) -> [[f32; 4]; 4] {
+        let s = self.s;
+        let gap = (10.0 * s).round();
+        let w = ((self.w - 2.0 * self.pad - 3.0 * gap) / 4.0).floor();
+        let (y, h) = ((top + 42.0 * s).round(), (48.0 * s).round());
+        std::array::from_fn(|i| [self.x + self.pad + i as f32 * (w + gap), y, w, h])
+    }
+}
+
+/// Il nome di un tema.
+fn theme_name(theme: Theme) -> &'static str {
+    match theme {
+        Theme::Black => t("Nero", "Black"),
+        Theme::Graphite => t("Grafite", "Graphite"),
+        Theme::Paper => t("Carta", "Paper"),
+        Theme::Neon => "Neon",
     }
 }
 
@@ -327,6 +371,12 @@ impl Prefs {
                 return Some(Hit::Less(i));
             }
         }
+        if let Row::Themes { .. } = rows[i] {
+            let found = g.swatches(tops[i]).iter().position(|&[sx, _, sw, _]| x >= sx && x < sx + sw);
+            if let Some(k) = found {
+                return Some(Hit::Swatch(i, Theme::ALL[k]));
+            }
+        }
         rows[i].selectable().then_some(Hit::Row(i))
     }
 
@@ -386,6 +436,10 @@ impl Prefs {
                 Row::Stepper { more, .. } => Some(Command::Pref(more.clone())),
                 _ => None,
             },
+            Some(Hit::Swatch(i, theme)) => {
+                self.selected = Some(i);
+                Some(Command::Pref(Pref::Theme(theme)))
+            }
             Some(Hit::Row(i)) if !was_drag => {
                 self.selected = Some(i);
                 self.choose(&rows[i])
@@ -454,6 +508,11 @@ impl Prefs {
                         Some(Command::Pref(if more { plus.clone() } else { less.clone() }))
                     }
                     Some(Row::Toggle { on, pref, .. }) if *on != more => Some(Command::Pref(pref.clone())),
+                    Some(Row::Themes { current }) => {
+                        let at = Theme::ALL.iter().position(|t| t == current).unwrap_or(0);
+                        let next = if more { (at + 1).min(Theme::ALL.len() - 1) } else { at.saturating_sub(1) };
+                        (next != at).then(|| Command::Pref(Pref::Theme(Theme::ALL[next])))
+                    }
                     _ => None,
                 }
             }

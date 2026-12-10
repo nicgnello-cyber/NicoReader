@@ -487,6 +487,7 @@ impl App {
         let info_cache = info_cache_file(&covers_dir);
         // i tasti scelti con una versione vecchia, rimessi al passo (Esc non esce piu')
         let migrated = keys::migrate(&mut settings.keys);
+        ui::set_theme(settings.theme);
         let keymap = Keymap::new(&settings.keys);
         let uploader = Uploader::default();
         let thumb_loader = Loader::new(2, deliver_ready(&proxy, &uploader, UserEvent::Thumb));
