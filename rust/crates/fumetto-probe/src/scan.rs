@@ -1,17 +1,13 @@
 //! Tutte le pagine di tutti i volumi di una cartella: si aprono, si decodificano
-//! e si contano i problemi. Stessa ricerca dei volumi di prova_scan.py (versione Python), per
-//! poter confrontare i numeri: ogni archivio e ogni cartella che contiene
-//! direttamente delle immagini.
+//! e si contano i problemi. I volumi sono quelli che trova la libreria.
 
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
-use fumetto_core::{Book, Content, Fit, Loader, decode, is_image, natural_cmp};
-
-const ARCHIVES: &[&str] = &["cbz", "zip", "cbr", "rar", "cb7", "7z", "cbt", "tar", "pdf", "epub"];
+use fumetto_core::library;
+use fumetto_core::{Book, Content, Fit, Loader, decode, natural_cmp};
 
 pub fn run(root: &Path) -> Result<(), String> {
     let volumes = find_volumes(root);
@@ -101,27 +97,10 @@ pub fn run(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// I volumi della cartella, trovati come li trova la libreria (archivi,
+/// PDF, EPUB e cartelle di immagini), in ordine naturale di percorso.
 fn find_volumes(root: &Path) -> Vec<PathBuf> {
-    let mut found = BTreeSet::new();
-    let mut stack = vec![root.to_owned()];
-    while let Some(dir) = stack.pop() {
-        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                stack.push(path);
-                continue;
-            }
-            let name = path.to_string_lossy();
-            let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-            if ARCHIVES.contains(&ext.as_str()) {
-                found.insert(path.clone());
-            } else if is_image(&name) {
-                found.insert(dir.clone());
-            }
-        }
-    }
-    let mut v: Vec<PathBuf> = found.into_iter().collect();
+    let mut v: Vec<PathBuf> = library::scan(&[root.to_owned()]).into_iter().map(|e| e.path).collect();
     v.sort_by(|a, b| natural_cmp(&a.to_string_lossy(), &b.to_string_lossy()));
     v
 }

@@ -370,62 +370,7 @@ impl Renderer {
         &self, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, format: wgpu::TextureFormat,
         size: (u32, u32), items: &[Placement], pass: Pass,
     ) {
-        let (tw, th) = (size.0 as f32, size.1 as f32);
-        let a = pass.adjust;
-        let adjust = [a.brightness, a.contrast, 1.0 / a.gamma, (!a.is_none()) as u32 as f32];
-        let clip = pass.clip.map_or([0.0; 4], |(cx, cy, r)| [cx, cy, r, 1.0]);
-        // il riquadro che puo' contenere qualcosa: lo schermo, o attorno al cerchio
-        let (bx0, by0, bx1, by1) = match pass.clip {
-            Some((cx, cy, r)) => ((cx - r).max(0.0), (cy - r).max(0.0), (cx + r).min(tw), (cy + r).min(th)),
-            None => (0.0, 0.0, tw, th),
-        };
-        let mut quads: Vec<(QuadUniform, &wgpu::BindGroup)> = Vec::new();
-        for it in items {
-            // misura esatta: posizione sui pixel interi e copia texel per texel
-            let exact = (it.w - it.image.width as f32).abs() < 0.5 && (it.h - it.image.height as f32).abs() < 0.5;
-            let (x, y) = if exact { (it.x.round(), it.y.round()) } else { (it.x, it.y) };
-            let k = it.h / it.image.height as f32;
-            for t in &it.image.tiles {
-                let y0 = y + t.core.start as f32 * k;
-                let y1 = y + t.core.end as f32 * k;
-                let mut rect = [x, y0, it.w, y1 - y0];
-                let mut src = [0.0, (t.core.start - t.stored.start) as f32, it.image.width as f32, t.core.len() as f32];
-                // solo il pezzo che cade nel riquadro utile: per la lente, una
-                // pagina ingrandita cinque volte si disegna solo nel suo cerchio
-                let (cx0, cy0) = (rect[0].max(bx0), rect[1].max(by0));
-                let (cx1, cy1) = ((rect[0] + rect[2]).min(bx1), (rect[1] + rect[3]).min(by1));
-                if cx1 <= cx0 || cy1 <= cy0 {
-                    continue; // fuori schermo: nel nastro sono quasi tutti
-                }
-                if pass.clip.is_some() {
-                    let (sx, sy) = (src[2] / rect[2], src[3] / rect[3]);
-                    src = [
-                        src[0] + (cx0 - rect[0]) * sx,
-                        src[1] + (cy0 - rect[1]) * sy,
-                        (cx1 - cx0) * sx,
-                        (cy1 - cy0) * sy,
-                    ];
-                    rect = [cx0, cy0, cx1 - cx0, cy1 - cy0];
-                }
-                quads.push((
-                    QuadUniform {
-                        rect,
-                        src,
-                        viewport: [tw, th],
-                        mode: (!exact) as u32,
-                        radius: it.radius,
-                        adjust,
-                        clip,
-                        whole: [x, y, it.w, it.h],
-                        ground: [pass.ground[0], pass.ground[1], pass.ground[2], 1.0],
-                        opacity: it.opacity,
-                        _pad: [0.0; 3],
-                    },
-                    &t.bind,
-                ));
-            }
-        }
-
+        let quads = quads(items, size, &pass);
         let pipeline = self.pipeline(format);
         let mut qb = self.quads.lock().unwrap_or_else(|e| e.into_inner());
         let first = if pass.clear { 0 } else { qb.used };
@@ -528,6 +473,69 @@ impl Renderer {
     }
 }
 
+/// I quadrati da disegnare, uno per tassello di ogni immagine, con il pezzo di
+/// tassello che ci va: solo quelli che cadono nel riquadro utile (lo schermo,
+/// o attorno al cerchio della lente).
+fn quads<'i>(items: &'i [Placement], size: (u32, u32), pass: &Pass) -> Vec<(QuadUniform, &'i wgpu::BindGroup)> {
+    let (tw, th) = (size.0 as f32, size.1 as f32);
+    let a = pass.adjust;
+    let adjust = [a.brightness, a.contrast, 1.0 / a.gamma, (!a.is_none()) as u32 as f32];
+    let clip = pass.clip.map_or([0.0; 4], |(cx, cy, r)| [cx, cy, r, 1.0]);
+    // il riquadro che puo' contenere qualcosa: lo schermo, o attorno al cerchio
+    let bounds = match pass.clip {
+        Some((cx, cy, r)) => [(cx - r).max(0.0), (cy - r).max(0.0), (cx + r).min(tw), (cy + r).min(th)],
+        None => [0.0, 0.0, tw, th],
+    };
+    let ground = [pass.ground[0], pass.ground[1], pass.ground[2], 1.0];
+    let mut quads = Vec::new();
+    for it in items {
+        // misura esatta: posizione sui pixel interi e copia texel per texel
+        let exact = (it.w - it.image.width as f32).abs() < 0.5 && (it.h - it.image.height as f32).abs() < 0.5;
+        let (x, y) = if exact { (it.x.round(), it.y.round()) } else { (it.x, it.y) };
+        let k = it.h / it.image.height as f32;
+        for t in &it.image.tiles {
+            let (y0, y1) = (y + t.core.start as f32 * k, y + t.core.end as f32 * k);
+            let rect = [x, y0, it.w, y1 - y0];
+            let src = [0.0, (t.core.start - t.stored.start) as f32, it.image.width as f32, t.core.len() as f32];
+            // fuori dal riquadro utile: nel nastro sono quasi tutti
+            let Some((rect, src)) = cut(rect, src, bounds, pass.clip.is_some()) else { continue };
+            let quad = QuadUniform {
+                rect,
+                src,
+                viewport: [tw, th],
+                mode: (!exact) as u32,
+                radius: it.radius,
+                adjust,
+                clip,
+                whole: [x, y, it.w, it.h],
+                ground,
+                opacity: it.opacity,
+                _pad: [0.0; 3],
+            };
+            quads.push((quad, &t.bind));
+        }
+    }
+    quads
+}
+
+/// Il quadrato `rect` (sullo schermo) e il pezzo di tassello `src` che lo
+/// riempie, dentro il riquadro `bounds` (x0, y0, x1, y1); `None` se ne resta
+/// fuori. Con `trim`, si tagliano tutti e due al riquadro: per la lente, una
+/// pagina ingrandita cinque volte si disegna solo attorno al suo cerchio.
+fn cut(rect: [f32; 4], src: [f32; 4], [bx0, by0, bx1, by1]: [f32; 4], trim: bool) -> Option<([f32; 4], [f32; 4])> {
+    let (cx0, cy0) = (rect[0].max(bx0), rect[1].max(by0));
+    let (cx1, cy1) = ((rect[0] + rect[2]).min(bx1), (rect[1] + rect[3]).min(by1));
+    if cx1 <= cx0 || cy1 <= cy0 {
+        return None;
+    }
+    if !trim {
+        return Some((rect, src));
+    }
+    let (sx, sy) = (src[2] / rect[2], src[3] / rect[3]);
+    let src = [src[0] + (cx0 - rect[0]) * sx, src[1] + (cy0 - rect[1]) * sy, (cx1 - cx0) * sx, (cy1 - cy0) * sy];
+    Some(([cx0, cy0, cx1 - cx0, cy1 - cy0], src))
+}
+
 impl QuadBuffer {
     fn new(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, stride: u32, capacity: u32) -> QuadBuffer {
         let buffer = device.create_buffer(&wgpu::BufferDescriptor {
@@ -555,6 +563,23 @@ impl QuadBuffer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn un_tassello_tagliato_al_riquadro() {
+        let screen = [0.0, 0.0, 100.0, 100.0];
+        // fuori: niente
+        assert_eq!(cut([0.0, 120.0, 50.0, 10.0], [0.0; 4], screen, false), None);
+        // dentro senza tagliare: com'e'
+        let (rect, src) = ([10.0, 10.0, 20.0, 20.0], [0.0, 0.0, 40.0, 40.0]);
+        assert_eq!(cut(rect, src, screen, false), Some((rect, src)));
+        // a meta' fuori, tagliando: il quadrato e il pezzo di tassello insieme
+        let half = [50.0, 0.0, 100.0, 100.0];
+        assert_eq!(
+            cut(rect, src, [20.0, 0.0, 100.0, 100.0], true),
+            Some(([20.0, 10.0, 10.0, 20.0], [20.0, 0.0, 20.0, 40.0]))
+        );
+        assert_eq!(cut(rect, src, half, true), None);
+    }
 
     #[test]
     fn regolazioni() {

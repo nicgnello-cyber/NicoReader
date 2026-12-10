@@ -527,6 +527,44 @@ impl TagsForm {
 
     /// I tag del volume, per categoria: il nome (porta agli altri volumi) e la
     /// crocetta per toglierlo. Fino a `bottom`; quelli che non ci stanno, contati.
+    /// L'etichetta del tag `i`, misurata: il nome (al massimo largo `room`)
+    /// e, se non sta su tutti i volumi dell'ambito, su quanti.
+    fn chip(&self, i: usize, room: f32, s: f32, m: &mut dyn Measure) -> Chip {
+        let scope = self.current();
+        let (tag, count) = &scope.tags[i];
+        let ink = if self.hover == Some(Hit::Show(i)) { pal().ink } else { fade(pal().ink, 0.9) };
+        let name = fit(m, Text::new(tag.name.as_str(), Face::Sans, size::BODY * s, ink), room);
+        let part = (!scope.complete(*count)).then(|| {
+            let n = format!("{count}/{}", scope.paths.len());
+            Text::new(n, Face::Sans, size::SMALL * s, fade(pal().muted, 0.9)).tabular()
+        });
+        let part_w = part.as_ref().map_or(0.0, |p| m.width(p) + 7.0 * s);
+        let name_w = m.width(&name);
+        let w = (12.0 * s + name_w + part_w + 6.0 * s + (CHIP_CLOSE * s).round()).round();
+        Chip { name, part, name_w, w }
+    }
+
+    /// Disegna l'etichetta del tag `i` in (`x`, `y`), alta `h`: il nome
+    /// (un clic mostra gli altri volumi) e la crocetta (lo toglie).
+    fn draw_chip(
+        &self, l: &mut Layer, hits: &mut Vec<([f32; 4], Hit)>, i: usize, chip: Chip, [x, y, h]: [f32; 3], s: f32,
+    ) {
+        let (shown, close) = (Hit::Show(i), Hit::Remove(i));
+        let hovered = matches!(self.hover, Some(Hit::Show(j) | Hit::Remove(j)) if j == i);
+        let fill = if hovered { pal().fill_hover } else { pal().fill_soft };
+        l.rects.push(Rect::new(x, y, chip.w, h, fill).radius(h / 2.0));
+        l.texts.push(chip.name.on_baseline(x + 12.0 * s, y + h / 2.0 + 4.5 * s));
+        if let Some(part) = chip.part {
+            l.texts.push(part.on_baseline(x + 12.0 * s + chip.name_w + 7.0 * s, y + h / 2.0 + 4.0 * s));
+        }
+        let xw = (CHIP_CLOSE * s).round();
+        let xx = x + chip.w - xw;
+        let x_color = if self.hover == Some(close) { pal().ink_f } else { pal().muted_f };
+        draw_icon(l, Icon::Close, (xx + xw / 2.0 - 3.0 * s).round(), (y + h / 2.0).round(), s * 0.6, x_color);
+        hits.push(([x, y, chip.w - xw, h], shown));
+        hits.push(([xx, y, xw, h], close));
+    }
+
     fn draw_tags(
         &self, l: &mut Layer, hits: &mut Vec<([f32; 4], Hit)>, (x0, w, y0): (f32, f32, f32), bottom: f32, s: f32,
         m: &mut dyn Measure,
@@ -564,37 +602,17 @@ impl TagsForm {
             l.texts.push(fit(m, label, label_w - 10.0 * s).on_baseline(x0, y + h / 2.0 + 3.5 * s));
             let mut x = x0 + label_w;
             for i in mine {
-                let (shown, close) = (Hit::Show(i), Hit::Remove(i));
-                let name_color = if self.hover == Some(shown) { pal().ink } else { fade(pal().ink, 0.9) };
-                let (tag, count) = &tags[i];
-                let name = fit(m, Text::new(tag.name.as_str(), Face::Sans, size::BODY * s, name_color), w * 0.6);
-                // su quanti volumi dell'ambito, se non tutti
-                let part = (!scope.complete(*count)).then(|| {
-                    let n = format!("{count}/{}", scope.paths.len());
-                    Text::new(n, Face::Sans, size::SMALL * s, fade(pal().muted, 0.9)).tabular()
-                });
-                let pw = part.as_ref().map_or(0.0, |p| m.width(p) + 7.0 * s);
-                let (nw, xw) = (m.width(&name), (22.0 * s).round());
-                let cw = (12.0 * s + nw + pw + 6.0 * s + xw).round();
-                if x + cw > x0 + w && x > x0 + label_w {
+                let chip = self.chip(i, w * 0.6, s, m);
+                // non sta nella riga: a capo, se c'e' ancora posto
+                if x + chip.w > x0 + w && x > x0 + label_w {
                     (x, y) = (x0 + label_w, y + h + gap);
                     if y + h > bottom {
                         hidden += 1;
                         continue;
                     }
                 }
-                let hovered = matches!(self.hover, Some(Hit::Show(j) | Hit::Remove(j)) if j == i);
-                let fill = if hovered { pal().fill_hover } else { pal().fill_soft };
-                l.rects.push(Rect::new(x, y, cw, h, fill).radius(h / 2.0));
-                l.texts.push(name.on_baseline(x + 12.0 * s, y + h / 2.0 + 4.5 * s));
-                if let Some(part) = part {
-                    l.texts.push(part.on_baseline(x + 12.0 * s + nw + 7.0 * s, y + h / 2.0 + 4.0 * s));
-                }
-                let xx = x + cw - xw;
-                let x_color = if self.hover == Some(close) { pal().ink_f } else { pal().muted_f };
-                draw_icon(l, Icon::Close, (xx + xw / 2.0 - 3.0 * s).round(), (y + h / 2.0).round(), s * 0.6, x_color);
-                hits.push(([x, y, cw - xw, h], shown));
-                hits.push(([xx, y, xw, h], close));
+                let cw = chip.w;
+                self.draw_chip(l, hits, i, chip, [x, y, h], s);
                 x += cw + gap;
             }
             y += h + gap + 4.0 * s;
@@ -606,4 +624,16 @@ impl TagsForm {
             );
         }
     }
+}
+
+/// La crocetta di un'etichetta: quanto e' larga, in punti.
+const CHIP_CLOSE: f32 = 22.0;
+
+/// L'etichetta di un tag, misurata.
+struct Chip {
+    name: Text,
+    /// "3/12": su quanti volumi dell'ambito, se non tutti.
+    part: Option<Text>,
+    name_w: f32,
+    w: f32,
 }

@@ -399,8 +399,8 @@ impl App {
         }
         let surface = instance.create_surface(window.clone()).map_err(|e| e.to_string())?;
         if !gpu.adapter.is_surface_supported(&surface) {
-            // ponytail: scheda scelta senza conoscere la finestra; se non la sa
-            // disegnare (mai visto finora) si resta sulla copia dal processore
+            // la scheda e' scelta prima della finestra; se non la sa disegnare
+            // (mai visto finora) si resta sulla copia dal processore
             return Err(format!("{} non sa disegnare in questa finestra", gpu.describe()));
         }
         let caps = surface.get_capabilities(&gpu.adapter);

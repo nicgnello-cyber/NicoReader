@@ -474,7 +474,7 @@ impl App {
         let lens_loader = Loader::new(2, deliver_ready(&proxy, &uploader, UserEvent::LensPage));
         let upscaler = Upscaler::new(esrgan_engine(), deliver_ready(&proxy, &uploader, UserEvent::Upscaled));
         let cover_loader = CoverLoader::new(covers_dir, deliver_ready(&proxy, &uploader, UserEvent::Cover));
-        // ponytail: variabile solo per le prove, la scelta vera arriva dalle misure
+        // FUMETTO_THREADS solo per le prove: di serie quanti ne dicono le misure
         let threads =
             std::env::var("FUMETTO_THREADS").ok().and_then(|t| t.parse().ok()).unwrap_or_else(Loader::default_threads);
         let loader = Loader::new(threads, deliver_ready(&proxy, &uploader, UserEvent::Loaded));
