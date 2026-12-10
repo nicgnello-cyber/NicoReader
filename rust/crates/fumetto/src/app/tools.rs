@@ -17,24 +17,13 @@ impl App {
             return;
         }
         let target = reader.target();
-        let wanted: Vec<(usize, Target)> = reader
+        let wanted = reader
             .on_screen()
             .into_iter()
             .filter(|&i| self.shown.get(&i).is_some_and(|s| !s.upscaled && s.target == target))
             .filter(|&i| reader.native(i).is_some_and(|n| upscale::worth(n, target)))
-            .map(|i| (i, target))
-            .filter(|w| !self.upscale_failed.contains(w))
-            .collect();
-        if wanted != self.upscale_wanted {
-            let jobs = wanted.iter().map(|&(index, target)| Job {
-                book: book.clone(),
-                generation: self.generation,
-                index,
-                target,
-            });
-            self.upscaler.request(jobs.collect());
-            self.upscale_wanted = wanted;
-        }
+            .map(|i| (i, target));
+        self.upscaling.want(wanted, book, self.generation);
     }
 
     /// Accende o spegne l'ingranditore.
@@ -48,14 +37,13 @@ impl App {
             for s in self.shown.values_mut().filter(|s| s.upscaled) {
                 s.stale = true;
             }
-            self.upscale_wanted.clear();
-            self.upscaler.request(Vec::new());
+            self.upscaling.stop();
             self.ui.toast(t("Scansioni come sono", "Scans as they are"), now);
             return self.changed();
         }
         self.settings.upscale = true;
         self.save_settings();
-        self.upscale_failed.clear();
+        self.upscaling.forget_failures();
         self.ui.toast(t("Scansioni migliorate con l’AI", "Scans enhanced with AI"), now);
         self.changed();
     }
@@ -76,12 +64,11 @@ impl App {
     /// Accende o spegne la presentazione: le pagine girano da sole.
     pub(super) fn toggle_slideshow(&mut self) {
         let now = Instant::now();
-        if self.slideshow.take().is_some() {
+        if self.slideshow.stop() {
             self.ui.toast(t("Presentazione ferma", "Slideshow stopped"), now);
         } else if self.reader.is_some() {
             let secs = self.settings.slideshow.max(1);
-            self.slideshow = Some(now + Duration::from_secs(secs as u64));
-            self.slide_last = None;
+            self.slideshow.start(now, self.slide_every());
             let text = if fumetto_core::lingua::italian() {
                 format!("Presentazione: una pagina ogni {secs} s")
             } else {
@@ -95,34 +82,27 @@ impl App {
 
     /// La presentazione: e' ora di girare pagina?
     pub(super) fn slideshow_tick(&mut self, now: Instant, event_loop: &ActiveEventLoop) -> Option<Instant> {
-        let at = self.slideshow?;
-        if now < at {
-            return Some(at);
-        }
-        let Some(reader) = &self.reader else {
-            self.slideshow = None;
+        if !self.slideshow.running() {
             return None;
-        };
-        // niente passo avanti se la pagina a schermo non e' ancora arrivata
-        if !reader.ready(&self.prepared()) {
-            return Some(now + Duration::from_millis(100));
         }
-        let here = {
-            let s = reader.snapshot();
+        let here = self.reader.as_ref().map(|r| {
+            let s = r.snapshot();
             (s.page, s.strip_offset)
-        };
-        if self.slide_last == Some(here) {
-            // non ci si muove piu': la fine del volume
-            self.slideshow = None;
-            self.ui.toast(t("Fine del volume", "End of the volume"), now);
-            self.request_redraw();
-            return None;
+        });
+        let ready = self.reader.as_ref().is_some_and(|r| r.ready(&self.prepared()));
+        match self.slideshow.tick(now, here, ready, self.slide_every()) {
+            Tick::Off => None,
+            Tick::Wait(at) => Some(at),
+            Tick::Turn(next) => {
+                self.act(Action::Next, event_loop);
+                Some(next)
+            }
+            Tick::End => {
+                self.ui.toast(t("Fine del volume", "End of the volume"), now);
+                self.request_redraw();
+                None
+            }
         }
-        self.slide_last = Some(here);
-        self.act(Action::Next, event_loop);
-        let next = now + Duration::from_secs(self.settings.slideshow.max(1) as u64);
-        self.slideshow = Some(next);
-        Some(next)
     }
 
     /// Chiede dove salvare la pagina a schermo.

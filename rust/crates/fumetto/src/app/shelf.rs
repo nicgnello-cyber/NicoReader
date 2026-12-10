@@ -317,7 +317,7 @@ impl App {
         let (s, now) = (&mut self.settings, (shelf.folders, &shelf.folder, shelf.sort));
         if now != (s.library_folders, &s.library_folder, s.library_sort) {
             (s.library_folders, s.library_folder, s.library_sort) = (shelf.folders, shelf.folder.clone(), shelf.sort);
-            self.settings_dirty = true;
+            self.settings_file.touch();
         }
     }
 
@@ -325,7 +325,7 @@ impl App {
     /// errori.txt): la libreria torna all'inizio, per serie e per nome, e il
     /// programma resta aperto. Se l'errore dipendeva dalla vista, non torna.
     pub(super) fn shelf_failed(&mut self) {
-        if let Some(dir) = self.settings_path.as_deref().and_then(Path::parent) {
+        if let Some(dir) = self.settings_file.dir() {
             crate::crash::survived(dir);
         }
         self.ui.shelf = fumetto::shelf::Shelf::default();

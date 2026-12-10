@@ -128,29 +128,18 @@ impl App {
         }
         let ready = reader.ready(&prepared);
         let lens = self.lens_items(&items);
-        let ctx = context(
-            self.window.as_deref(),
-            &self.book,
-            self.reader.as_ref(),
-            &self.recent,
-            &items,
-            self.settings.hud,
-            None,
-            None,
-            look!(self),
-        );
+        let ctx = context(parts!(self), Showing::Pages(&items));
         let scene = self.ui.scene(&ctx, now, measure(&mut self.gfx, &mut self.cpu, &mut Estimate));
         let Some(presented) = self.present_with(&items, &[], lens, &scene) else { return };
         if let Some(reader) = &mut self.reader {
             reader.drawn(&Prepared { shown: &self.shown, cpu: &self.cpu_pages });
         }
-        self.note_frame(presented, ready, gliding);
+        self.stats.frame(presented, ready, gliding);
         if gliding {
             self.keep_gliding(presented);
         } else {
             self.last_tick = None; // il prossimo scorrimento riparte da un fotogramma pieno
         }
-        self.last_present = gliding.then_some(presented);
     }
 
     /// Il centro della lente e' il puntatore: la freccia coprirebbe il
@@ -167,17 +156,7 @@ impl App {
 
     /// Nessun volume: la Home, con le copertine degli ultimi letti.
     fn draw_home(&mut self, now: Instant) {
-        let ctx = context(
-            self.window.as_deref(),
-            &self.book,
-            None,
-            &self.recent,
-            &[],
-            self.settings.hud,
-            None,
-            None,
-            look!(self),
-        );
+        let ctx = context(parts!(self), Showing::Plain);
         let scene = self.ui.scene(&ctx, now, measure(&mut self.gfx, &mut self.cpu, &mut Estimate));
         let slots = ui::welcome_covers(&ctx);
         // qui non c'e' una targa: la copertina compare dal nero
@@ -185,27 +164,6 @@ impl App {
         self.present(&[], &shown.extras, &scene);
         if shown.fading {
             self.request_redraw();
-        }
-    }
-
-    /// Le misure per la prova automatica: quando arriva la prima pagina,
-    /// quanto ci mette un giro di pagina (e se ha perso un fotogramma), il
-    /// ritmo dei fotogrammi mentre si scorre.
-    fn note_frame(&mut self, presented: Instant, ready: bool, gliding: bool) {
-        if ready && self.stats.first_page_ms.is_none() {
-            self.stats.first_page_ms = Some((presented - self.stats.started).as_secs_f32() * 1000.0);
-        }
-        if let Some(turn) = &mut self.pending_turn {
-            if ready {
-                self.stats.turns.push((presented - turn.since).as_secs_f32() * 1000.0);
-                self.stats.misses += turn.missed as u32;
-                self.pending_turn = None;
-            } else {
-                turn.missed = true;
-            }
-        }
-        if gliding && let Some(t) = self.last_present {
-            self.stats.frames.push((presented - t).as_secs_f32() * 1000.0);
         }
     }
 
@@ -232,17 +190,7 @@ impl App {
         let covers = &self.covers;
         let cover_shown = |p: &Path| covers.shown(p, now);
         let d = shelf_data(&self.lib, &self.settings, &cover_shown, self.book.is_some(), self.search.waiting());
-        let ctx = context(
-            self.window.as_deref(),
-            &self.book,
-            self.reader.as_ref(),
-            &self.recent,
-            &[],
-            self.settings.hud,
-            Some(d),
-            None,
-            look!(self),
-        );
+        let ctx = context(parts!(self), Showing::Shelf(d));
         let scene = self.ui.scene(&ctx, now, measure(&mut self.gfx, &mut self.cpu, &mut Estimate));
         // dopo la scena, che fa avanzare le celle che si alzano
         let Some(d) = &ctx.shelf else { return };
@@ -279,17 +227,7 @@ impl App {
                 Some((Extra::Thumb(i), (x + (w - iw) / 2.0).round(), (y + h - ih).round(), iw, ih))
             })
             .collect();
-        let ctx = context(
-            self.window.as_deref(),
-            &self.book,
-            self.reader.as_ref(),
-            &self.recent,
-            &[],
-            self.settings.hud,
-            None,
-            Some(d),
-            look!(self),
-        );
+        let ctx = context(parts!(self), Showing::Thumbs(d));
         let scene = self.ui.scene(&ctx, now, measure(&mut self.gfx, &mut self.cpu, &mut Estimate));
         self.thumbs.request(target, wanted);
         // le miniature lontane si lasciano andare
@@ -511,20 +449,23 @@ impl App {
     }
 }
 
-/// Cio' che l'interfaccia deve sapere, dai pezzi dell'app che servono (e
-/// non da tutta l'app, cosi' l'interfaccia si puo' cambiare intanto).
-#[allow(clippy::too_many_arguments)]
-pub(super) fn context<'a>(
-    window: Option<&Window>, book: &'a Option<Arc<Book>>, reader: Option<&'a Reader>, recent: &'a [Recent],
-    items: &[Item], hud: bool, shelf: Option<ShelfData<'a>>, thumbs: Option<ThumbsData<'a>>, look: Look<'a>,
-) -> Context<'a> {
-    let slideshow = look.slideshow;
-    let (vw, vh) = window.map_or((1.0, 1.0), |w| {
+/// Cio' che l'interfaccia deve sapere: dalle parti dell'app che guarda, e
+/// da cosa c'e' nella finestra.
+pub(super) fn context<'a>(p: Parts<'a>, showing: Showing<'a>) -> Context<'a> {
+    let slideshow = p.slideshow;
+    let (vw, vh) = p.window.map_or((1.0, 1.0), |w| {
         let s = w.inner_size();
         (s.width.max(1) as f32, s.height.max(1) as f32)
     });
-    let scale = window.map_or(1.0, |w| w.scale_factor() as f32);
-    let book = book.as_ref().zip(reader).map(|(b, r)| {
+    let scale = p.window.map_or(1.0, |w| w.scale_factor() as f32);
+    let (items, shelf, thumbs) = match showing {
+        Showing::Pages(items) => (items, None, None),
+        Showing::Shelf(d) => (&[][..], Some(d), None),
+        Showing::Thumbs(d) => (&[][..], None, Some(d)),
+        Showing::Plain => (&[][..], None, None),
+    };
+    let titled = |v: &'a Option<(PathBuf, String)>| v.as_ref().map(|(p, title)| (p.as_path(), title.as_str()));
+    let book = p.book.zip(p.reader).map(|(b, r)| {
         let left = items.iter().map(|i| i.x).fold(f32::INFINITY, f32::min);
         let right = items.iter().map(|i| i.x + i.w).fold(f32::NEG_INFINITY, f32::max);
         let margins = if items.is_empty() { (vw / 2.0, vw / 2.0) } else { (left.max(0.0), (vw - right).max(0.0)) };
@@ -548,24 +489,23 @@ pub(super) fn context<'a>(
             bookmarks: r.bookmarks(),
             trim: r.trim,
             slideshow,
-            next: look.next.map(|(p, title)| (p.as_path(), title.as_str())),
-            prev: look.prev.map(|(p, title)| (p.as_path(), title.as_str())),
+            next: titled(&p.neighbours.next),
+            prev: titled(&p.neighbours.prev),
             image: r.image,
         }
     });
-    let fullscreen = window.is_some_and(|w| w.fullscreen().is_some());
     Context {
         view: (vw, vh),
         scale,
         book,
-        recent,
-        hud,
-        fullscreen,
+        recent: p.recent,
+        hud: p.settings.hud,
+        fullscreen: p.window.is_some_and(|w| w.fullscreen().is_some()),
         shelf,
         thumbs,
-        settings: look.settings,
-        keys: look.keys,
-        lens: look.lens,
+        settings: p.settings,
+        keys: p.keys,
+        lens: p.lens,
     }
 }
 

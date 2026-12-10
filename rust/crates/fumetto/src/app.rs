@@ -22,7 +22,7 @@ use fumetto_core::library::{self, Entry, Status};
 use fumetto_core::lingua::t;
 use fumetto_core::remote::{self, Server};
 use fumetto_core::update::Release;
-use fumetto_core::upscale::{self, Job, Upscaled, Upscaler};
+use fumetto_core::upscale::{self, Upscaled, Upscaler};
 use fumetto_core::{Book, Content, Fit, Loaded, Loader, Page, Progress, Target};
 use fumetto_core::{Saved, Settings};
 use fumetto_render::{Adjust, Estimate, Gpu, GpuImage, Measure, Overlay, Pass, Placement, Renderer, Scene, wgpu};
@@ -41,62 +41,69 @@ use crate::script::{Script, Step};
 use crate::stats::Stats;
 use crate::system;
 use fumetto::reader::{Action, Item, Mode, Pages, Reader, webtoon_width};
+use neighbours::{Neighbours, Push};
+use settings_file::SettingsFile;
+use slideshow::{Slideshow, Tick};
+use update::Updates;
+use upscaling::Upscaling;
 
-/// Il contesto dell'interfaccia per un tasto o un clic: senza le pagine a
-/// schermo (non servono) e, nella libreria, senza sapere delle copertine.
-macro_rules! input_context {
+/// Le parti dell'app che l'interfaccia guarda. Una macro e non un metodo: le
+/// prende campo per campo, e cosi' intanto l'interfaccia (`self.ui`) si puo'
+/// cambiare.
+macro_rules! parts {
     ($app:ident) => {
-        context(
-            $app.window.as_deref(),
-            &$app.book,
-            $app.reader.as_ref(),
-            &$app.recent,
-            &[],
-            $app.settings.hud,
-            $app.shelf_shown()
-                .then(|| shelf_data(&$app.lib, &$app.settings, &always, $app.book.is_some(), $app.search.waiting())),
-            $app.thumbs_shown()
-                .then(|| thumbs_data(&$app.book, $app.reader.as_ref(), &always_ready, $app.settings.thumb_size))
-                .flatten(),
-            look!($app),
-        )
-    };
-}
-
-/// Cio' che l'interfaccia vede delle preferenze: impostazioni, tasti,
-/// presentazione, lente.
-macro_rules! look {
-    ($app:ident) => {
-        Look {
+        Parts {
+            window: $app.window.as_deref(),
+            book: $app.book.as_ref(),
+            reader: $app.reader.as_ref(),
+            recent: &$app.recent,
             settings: &$app.settings,
             keys: &$app.keymap,
-            slideshow: $app.slideshow.is_some(),
+            slideshow: $app.slideshow.running(),
             lens: $app.lens_circle(),
-            next: $app.next_volume.as_ref(),
-            prev: $app.prev_volume.as_ref(),
+            neighbours: &$app.neighbours,
         }
     };
 }
 
-/// Le preferenze come le vede l'interfaccia.
-struct Look<'a> {
+/// Il contesto dell'interfaccia per un tasto o un clic: senza le pagine a
+/// schermo (non servono) e, nella libreria, senza sapere delle copertine.
+macro_rules! input_context {
+    ($app:ident) => {{
+        let showing = if $app.shelf_shown() {
+            Showing::Shelf(shelf_data(&$app.lib, &$app.settings, &always, $app.book.is_some(), $app.search.waiting()))
+        } else if $app.thumbs_shown()
+            && let Some(d) = thumbs_data(&$app.book, $app.reader.as_ref(), &always_ready, $app.settings.thumb_size)
+        {
+            Showing::Thumbs(d)
+        } else {
+            Showing::Plain
+        };
+        context(parts!($app), showing)
+    }};
+}
+
+/// Le parti dell'app che l'interfaccia guarda.
+struct Parts<'a> {
+    window: Option<&'a Window>,
+    book: Option<&'a Arc<Book>>,
+    reader: Option<&'a Reader>,
+    recent: &'a [Recent],
     settings: &'a Settings,
     keys: &'a Keymap,
     slideshow: bool,
     lens: Option<(f32, f32, f32)>,
-    next: Option<&'a (PathBuf, String)>,
-    prev: Option<&'a (PathBuf, String)>,
+    neighbours: &'a Neighbours,
 }
 
-/// Avanti alla fine di un volume (o indietro all'inizio): quale si e'
-/// finito, quale viene dopo (o prima), quando lo si e' detto e l'ultima
-/// spinta.
-struct NextOffer {
-    from: PathBuf,
-    to: PathBuf,
-    forward: bool,
-    since: Instant,
-    last: Instant,
+/// Cosa c'e' nella finestra, sotto la barra e i pannelli.
+enum Showing<'a> {
+    /// Le pagine del volume, dove stanno (per i margini delle didascalie).
+    Pages(&'a [Item]),
+    Shelf(ShelfData<'a>),
+    Thumbs(ThumbsData<'a>),
+    /// Niente di suo: la Home, o per tasti e clic le pagine (che li' non servono).
+    Plain,
 }
 
 // App e' divisa per temi, un blocco `impl App` per file. I moduli vengono
@@ -108,14 +115,18 @@ mod commands;
 mod covers;
 mod draw;
 mod events;
+mod neighbours;
 mod ready;
 mod search;
+mod settings_file;
 mod shelf;
 mod side;
+mod slideshow;
 mod tags;
 mod tools;
 mod touch;
 mod update;
+mod upscaling;
 mod volume;
 
 use actions::{combo_of, place, ui_key};
@@ -136,10 +147,6 @@ const BUDGET: usize = 768 << 20;
 
 /// Ogni quanto, al massimo, si riscrive il file dei progressi.
 const SAVE_EVERY: Duration = Duration::from_secs(1);
-
-/// Per quanto, alla fine di un volume, avanti apre il seguente (e indietro,
-/// all'inizio, il precedente).
-const NEXT_OFFER_HOLD: Duration = Duration::from_secs(8);
 
 pub enum UserEvent {
     Loaded(Ready<Loaded>),
@@ -308,12 +315,6 @@ impl Pages for Prepared<'_> {
     }
 }
 
-/// Il giro di pagina che aspetta di arrivare sullo schermo, per misurarlo.
-struct PendingTurn {
-    since: Instant,
-    missed: bool,
-}
-
 /// Il tasto sinistro premuto: un clic, o l'inizio di un trascinamento.
 struct Press {
     x: f32,
@@ -344,9 +345,6 @@ pub struct App {
 
     /// Inizio del fotogramma precedente, mentre si scorre.
     last_tick: Option<Instant>,
-    /// Consegna del fotogramma precedente, per misurare la fluidita'.
-    last_present: Option<Instant>,
-    pending_turn: Option<PendingTurn>,
     /// Quando riprovare a disegnare, se la finestra era coperta.
     retry_at: Option<Instant>,
     cursor: (f32, f32),
@@ -361,12 +359,8 @@ pub struct App {
     /// Il volume da riprendere a finestra aperta, se intanto non se ne e'
     /// chiesto un altro (macOS: dal Finder).
     pub resume_later: Option<PathBuf>,
-    /// Una versione nuova da proporre, quando non c'e' altro da mostrare.
-    update_offer: Option<Release>,
-    /// Si sta scaricando la versione nuova.
-    updating: bool,
-    /// Appena aggiornato a questa versione: lo si dice a finestra aperta.
-    just_updated: bool,
+    /// Le versioni nuove: da proporre, in corso di scaricamento, appena installate.
+    updates: Updates,
     /// Il salvataggio dei progressi e' gia' fallito: lo si dice una volta sola.
     save_failed: bool,
 
@@ -375,8 +369,8 @@ pub struct App {
     /// Gli ultimi letti (senza quello aperto), per il menu e la Home.
     recent: Vec<Recent>,
     settings: Settings,
-    /// Dove salvarle; `None` nella prova automatica, che non le tocca.
-    settings_path: Option<PathBuf>,
+    /// Il loro file: dove sta, se c'e' da riscriverlo.
+    settings_file: SettingsFile,
 
     /// La libreria e' stata aperta (dalla Home, o sopra il volume che si
     /// legge con Ctrl+L): si vede se ha qualcosa da mostrare.
@@ -394,23 +388,13 @@ pub struct App {
     thumbs_open: bool,
     thumbs: SidePages,
 
-    upscaler: Upscaler,
-    /// Le pagine chieste all'ingranditore, e quelle che non ha potuto fare.
-    upscale_wanted: Vec<(usize, Target)>,
-    upscale_failed: HashSet<(usize, Target)>,
+    /// L'ingranditore AI: le pagine chieste, quelle che non ha potuto fare.
+    upscaling: Upscaling,
 
     /// La presentazione: quando girare la prossima pagina.
-    slideshow: Option<Instant>,
-    /// Dove si era al giro precedente: se non ci si muove piu', e' finita.
-    slide_last: Option<(usize, f32)>,
-    /// I volumi da leggere dopo e prima di quello aperto, e come si chiamano.
-    next_volume: Option<(PathBuf, String)>,
-    prev_volume: Option<(PathBuf, String)>,
-    /// Si e' andati avanti alla fine del volume (o indietro all'inizio): il
-    /// seguente (o il precedente) e' stato detto.
-    next_offer: Option<NextOffer>,
-    /// Il volume aperto andando indietro dal seguente: si comincia dalla fine.
-    open_at_end: Option<PathBuf>,
+    slideshow: Slideshow,
+    /// I volumi da leggere dopo e prima di quello aperto, e come ci si arriva.
+    neighbours: Neighbours,
     /// Le dita sullo schermo, e il gesto che fanno.
     touches: touch::Touches,
     /// I dati dei volumi corretti a mano.
@@ -432,10 +416,6 @@ pub struct App {
 
     /// I tasti che valgono: quelli di serie con le scelte di chi legge.
     keymap: Keymap,
-    /// Le impostazioni cambiate e non ancora scritte (trascinando una
-    /// regolazione cambiano a ogni movimento: si scrivono una volta al secondo).
-    settings_dirty: bool,
-    settings_saved_at: Instant,
     /// La lente e' accesa (L).
     lens: bool,
     /// Il puntatore e' nascosto (dalla lente).
@@ -514,8 +494,6 @@ impl App {
             cpu_pages: HashMap::new(),
             shown: HashMap::new(),
             last_tick: None,
-            last_present: None,
-            pending_turn: None,
             retry_at: None,
             cursor: (0.0, 0.0),
             press: None,
@@ -524,29 +502,21 @@ impl App {
             dialog: false,
             notices: VecDeque::new(),
             resume_later: None,
-            update_offer: None,
-            updating: false,
-            just_updated: false,
+            updates: Updates::default(),
             save_failed: false,
             ui: Ui::new(),
             recent: Vec::new(),
             settings,
-            settings_path,
+            settings_file: SettingsFile::new(settings_path),
             library_open: false,
             lib: Lib::default(),
             info_cache,
             covers: Covers::new(cover_loader),
             thumbs_open: false,
             thumbs: SidePages::new("miniatura", thumb_loader),
-            upscaler,
-            upscale_wanted: Vec::new(),
-            upscale_failed: HashSet::new(),
-            slideshow: None,
-            slide_last: None,
-            next_volume: None,
-            prev_volume: None,
-            next_offer: None,
-            open_at_end: None,
+            upscaling: Upscaling::new(upscaler),
+            slideshow: Slideshow::default(),
+            neighbours: Neighbours::default(),
             touches: touch::Touches::default(),
             edits,
             prints: Arc::new(std::sync::Mutex::new(prints)),
@@ -557,8 +527,6 @@ impl App {
             copier: None,
             to_save: None,
             keymap,
-            settings_dirty: false,
-            settings_saved_at: Instant::now(),
             lens: false,
             cursor_hidden: false,
             lens_pages: SidePages::new("lente, pagina", lens_loader),
@@ -578,12 +546,13 @@ impl App {
         app
     }
 
+    /// Fra un giro e l'altro della presentazione.
+    fn slide_every(&self) -> Duration {
+        Duration::from_secs(self.settings.slideshow.max(1) as u64)
+    }
+
     fn save_settings(&mut self) {
-        if let Some(path) = &self.settings_path
-            && let Err(e) = self.settings.save(path)
-        {
-            eprintln!("impostazioni non salvate: {e}");
-        }
+        self.settings_file.write(&self.settings);
     }
 
     fn scale(&self) -> f32 {
@@ -646,12 +615,12 @@ impl App {
     /// Per la prova automatica, quando qualcosa si incastra.
     pub fn describe_state(&self) -> String {
         let reader = self.reader.as_ref().map_or("nessun volume".into(), |r| r.describe(&self.prepared()));
-        format!("{reader}, giro in sospeso {}", self.pending_turn.is_some())
+        format!("{reader}, giro in sospeso {}", self.stats.turn_pending())
     }
 
     /// Per la prova automatica: niente giri di pagina o scorrimenti in sospeso.
     pub fn settled(&self) -> bool {
-        self.pending_turn.is_none() && !self.reader.as_ref().is_some_and(|r| r.gliding())
+        !self.stats.turn_pending() && !self.reader.as_ref().is_some_and(|r| r.gliding())
     }
 
     pub fn page_ready(&self) -> bool {

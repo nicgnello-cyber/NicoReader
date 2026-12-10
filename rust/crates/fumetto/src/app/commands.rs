@@ -24,7 +24,7 @@ impl App {
             }
             Command::ThumbSize(size) => {
                 self.settings.thumb_size = size;
-                self.settings_dirty = true;
+                self.settings_file.touch();
             }
             Command::AddServer(server) => self.check_server(server),
             Command::OpenWithPassword(path, password) => self.open_with_password(&path, &password),
@@ -141,9 +141,8 @@ impl App {
             Pref::LensSize(v) => s.lens_size = v,
             Pref::Slideshow(v) => {
                 s.slideshow = v;
-                if self.slideshow.is_some() {
-                    self.slideshow = Some(now + Duration::from_secs(v as u64));
-                }
+                let every = self.slide_every();
+                self.slideshow.restart_wait(now, every);
             }
             Pref::Webtoon(on) => {
                 s.webtoon = on;
@@ -191,7 +190,7 @@ impl App {
             }
         }
         // le regolazioni trascinate cambiano a ogni movimento: si scrivono dopo
-        self.settings_dirty = true;
+        self.settings_file.touch();
         self.request_redraw();
     }
 

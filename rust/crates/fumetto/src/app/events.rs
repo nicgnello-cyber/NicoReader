@@ -118,11 +118,7 @@ impl ApplicationHandler<UserEvent> for App {
             self.save_progress();
         }
         self.keep_library_view();
-        if self.settings_dirty && now - self.settings_saved_at >= SAVE_EVERY {
-            self.settings_dirty = false;
-            self.settings_saved_at = now;
-            self.save_settings();
-        }
+        self.settings_file.write_if_due(&self.settings, now, SAVE_EVERY);
         self.show_pending();
         let mut wake: Option<Instant> = None;
         if let Some(at) = self.retry_at {
@@ -339,7 +335,7 @@ impl App {
     fn lens_wheel(&mut self, lines: f32) {
         let zoom = (self.settings.lens_zoom * 1.12f32.powf(lines)).clamp(1.5, 6.0);
         self.settings.lens_zoom = (zoom * 4.0).round() / 4.0;
-        self.settings_dirty = true;
+        self.settings_file.touch();
         let text = format!("{} {}\u{00d7}", t("Lente", "Magnifier"), self.settings.lens_zoom);
         let text = if fumetto_core::lingua::italian() { text.replace('.', ",") } else { text };
         self.ui.toast(text, Instant::now());
