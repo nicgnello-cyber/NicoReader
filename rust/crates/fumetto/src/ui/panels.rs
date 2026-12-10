@@ -87,9 +87,8 @@ pub(super) fn caption(ctx: &Context, b: &BookInfo, a: f32, toast: Option<(&str, 
         let lw = 40.0 * s;
         l.rects.push(Rect::new((vw - pad - lw).round(), line_y, lw.round(), s.round(), alpha(pal().tick, ta)));
         let bw = 400.0 * s;
-        let text = Text::new(text, Face::Sans, size::LEAD * s, fade(pal().ink, ta)).weight(500).boxed(bw, Align::Right);
-        // su piu' righe si alza: l'ultima resta sopra il filo
-        let up = (m.lines(&text).max(1) - 1) as f32 * (15.0 * s * 1.3).ceil();
+        // l'ultima riga resta sopra il filo
+        let (text, up) = toast_text(text, ta, bw, s, m);
         l.texts.push(text.on_baseline(vw - pad - bw, line_y - 15.0 * s - up));
     }
     l
@@ -237,15 +236,22 @@ pub(super) fn toast_only(ctx: &Context, text: &str, a: f32, m: &mut dyn Measure)
     let (vw, vh) = ctx.view;
     let mut l = Layer::default();
     let bw = 500.0 * s;
-    let text = Text::new(text, Face::Sans, size::LEAD * s, fade(pal().ink, a)).weight(500).boxed(bw, Align::Right);
-    // su piu' righe si alza: l'ultima resta al suo posto
-    let up = (m.lines(&text).max(1) - 1) as f32 * (15.0 * s * 1.3).ceil();
+    let (text, up) = toast_text(text, a, bw, s, m);
     let base = vh - 40.0 * s - up;
     let ground = pal().ground;
     let band = Rect::new(vw - 460.0 * s, vh - 90.0 * s - up, 460.0 * s, 90.0 * s + up, alpha(ground, 0.0));
     l.rects.push(band.to(alpha(ground, 0.7 * a)));
     l.texts.push(text.on_baseline(vw - 40.0 * s - bw, base));
     l
+}
+
+/// Un avviso allineato a destra in una scatola larga `bw`, e di quanto si
+/// alza: su piu' righe, l'ultima resta al suo posto.
+fn toast_text(text: &str, a: f32, bw: f32, s: f32, m: &mut dyn Measure) -> (Text, f32) {
+    let text = Text::new(text, Face::Sans, size::LEAD * s, fade(pal().ink, a)).weight(500).boxed(bw, Align::Right);
+    // l'interlinea del corpo dell'avviso
+    let up = (m.lines(&text).max(1) - 1) as f32 * (15.0 * s * 1.3).ceil();
+    (text, up)
 }
 
 pub(super) fn to_u8(c: [f32; 4]) -> [u8; 4] {

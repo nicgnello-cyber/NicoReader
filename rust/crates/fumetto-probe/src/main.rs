@@ -3,7 +3,9 @@
 //!   fumetto-probe retino [cartella]      qualita' del rimpicciolimento, in PNG e in numeri
 //!   fumetto-probe ridimensiona           quanto costa rimpicciolire una pagina sul processore
 //!   fumetto-probe disegna                quanto costa un fotogramma sulla scheda video
-//!   fumetto-probe scansione <cartella>   decodifica ogni pagina di ogni volume (come prova_scan.py della versione Python)
+//!   fumetto-probe avvio                  quanto ci mette la scheda video a essere pronta, passo per passo
+//!   fumetto-probe scansione <cartella>   decodifica ogni pagina di ogni volume della cartella
+//!   fumetto-probe prepara <volume> [n]   le prime n pagine: lettura, decodifica, rimpicciolimento
 //!   fumetto-probe scatto <volume> [cartella] [larghezza altezza scala]
 //!                                        l'interfaccia vera sulle pagine vere, in PNG
 //!   fumetto-probe libreria <cartella> [uscita] [larghezza altezza scala]

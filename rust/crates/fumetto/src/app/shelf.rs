@@ -36,42 +36,30 @@ impl App {
         std::thread::Builder::new()
             .name("libreria".into())
             .spawn(move || {
+                let send = |scan: Scan| {
+                    let _ = proxy.send_event(UserEvent::Scanned(Box::new(scan)));
+                };
+                // prima i volumi su disco, subito a schermo
                 let local = library::scan_cached(&roots, &cache);
                 let found: Vec<PathBuf> = local.iter().map(|e| e.path.clone()).collect();
                 let moved = prints.lock().map(|mut p| p.relink(&known, &found)).unwrap_or_default();
-                let (reads, failed) = (Vec::new(), Vec::new());
-                let mut scan = Scan { roots, servers, local, remote: None, reads, failed, moved };
-                if scan.servers.is_empty() {
-                    scan.remote = Some(Vec::new());
-                    let _ = proxy.send_event(UserEvent::Scanned(Box::new(scan)));
-                    return;
-                }
-                let first = Scan {
-                    roots: scan.roots.clone(),
-                    servers: scan.servers.clone(),
-                    local: scan.local.clone(),
-                    remote: None,
+                let no_servers = servers.is_empty();
+                send(Scan {
+                    roots: roots.clone(),
+                    servers: servers.clone(),
+                    local: local.clone(),
+                    // senza server la libreria e' gia' tutta qui
+                    remote: no_servers.then(Vec::new),
                     reads: Vec::new(),
                     failed: Vec::new(),
-                    moved: std::mem::take(&mut scan.moved),
-                };
-                let _ = proxy.send_event(UserEvent::Scanned(Box::new(first)));
-                let mut remote = Vec::new();
-                for s in &scan.servers {
-                    match remote::volumes(s) {
-                        Ok(catalog) => {
-                            // senza rete: i volumi dell'ultima volta (gli scaricati si leggono)
-                            if let Some(e) = &catalog.stale {
-                                scan.failed.push(format!("{}: {e}", remote::shown(&s.url)));
-                            }
-                            remote.extend(catalog.entries);
-                            scan.reads.push((catalog.reads, catalog.fetched));
-                        }
-                        Err(e) => scan.failed.push(format!("{}: {e}", remote::shown(&s.url))),
-                    }
+                    moved,
+                });
+                if no_servers {
+                    return;
                 }
-                scan.remote = Some(remote);
-                let _ = proxy.send_event(UserEvent::Scanned(Box::new(scan)));
+                // poi quelli dei server, che possono metterci
+                let FromServers { volumes, reads, failed } = read_servers(&servers);
+                send(Scan { roots, servers, local, remote: Some(volumes), reads, failed, moved: Vec::new() });
             })
             .expect("thread della libreria");
     }
@@ -317,7 +305,7 @@ impl App {
         let (s, now) = (&mut self.settings, (shelf.folders, &shelf.folder, shelf.sort));
         if now != (s.library_folders, &s.library_folder, s.library_sort) {
             (s.library_folders, s.library_folder, s.library_sort) = (shelf.folders, shelf.folder.clone(), shelf.sort);
-            self.settings_dirty = true;
+            self.settings_file.touch();
         }
     }
 
@@ -325,7 +313,7 @@ impl App {
     /// errori.txt): la libreria torna all'inizio, per serie e per nome, e il
     /// programma resta aperto. Se l'errore dipendeva dalla vista, non torna.
     pub(super) fn shelf_failed(&mut self) {
-        if let Some(dir) = self.settings_path.as_deref().and_then(Path::parent) {
+        if let Some(dir) = self.settings_file.dir() {
             crate::crash::survived(dir);
         }
         self.ui.shelf = fumetto::shelf::Shelf::default();
@@ -373,4 +361,32 @@ pub(super) fn shelf_data<'a>(
 /// Per i tasti e i clic le copertine non contano.
 pub(super) fn always(_: &Path) -> f32 {
     1.0
+}
+
+/// Cio' che dicono i server: i loro volumi, dove si e' arrivati secondo ognuno
+/// (e quando lo si e' chiesto), quelli che non hanno risposto, con il perche'.
+struct FromServers {
+    volumes: Vec<Entry>,
+    reads: Vec<(Vec<remote::sync::Read>, Instant)>,
+    failed: Vec<String>,
+}
+
+/// Chiede a ogni server i suoi volumi. Un server senza rete da' quelli
+/// dell'ultima volta (gli scaricati si leggono), ma lo si dice.
+fn read_servers(servers: &[Server]) -> FromServers {
+    let (mut volumes, mut reads, mut failed) = (Vec::new(), Vec::new(), Vec::new());
+    for s in servers {
+        let shown = || remote::shown(&s.url);
+        match remote::volumes(s) {
+            Ok(catalog) => {
+                if let Some(e) = &catalog.stale {
+                    failed.push(format!("{}: {e}", shown()));
+                }
+                volumes.extend(catalog.entries);
+                reads.push((catalog.reads, catalog.fetched));
+            }
+            Err(e) => failed.push(format!("{}: {e}", shown())),
+        }
+    }
+    FromServers { volumes, reads, failed }
 }

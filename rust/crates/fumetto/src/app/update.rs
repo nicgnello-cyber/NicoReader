@@ -7,6 +7,17 @@
 use super::*;
 use fumetto_core::update::{self, installa};
 
+/// Le versioni nuove, per l'app.
+#[derive(Default)]
+pub(super) struct Updates {
+    /// Una versione nuova da proporre, quando non c'e' altro da mostrare.
+    pub(super) offer: Option<Release>,
+    /// Si sta scaricando la versione nuova.
+    pub(super) installing: bool,
+    /// Appena aggiornato a questa versione: lo si dice a finestra aperta.
+    pub(super) just_updated: bool,
+}
+
 impl App {
     /// Chiede a GitHub l'ultima versione (all'avvio, e quando lo si
     /// riaccende dalle impostazioni); la risposta torna come
@@ -15,7 +26,7 @@ impl App {
     pub(super) fn check_update(&mut self) {
         // la prova automatica non esce sulla rete, e senza impostazioni non
         // ricorderebbe quale versione ha gia' proposto
-        if self.script.is_some() || self.settings_path.is_none() || !self.settings.check_updates {
+        if self.script.is_some() || !self.settings_file.exists() || !self.settings.check_updates {
             return;
         }
         // l'installer scaricato la volta prima non serve piu'
@@ -34,7 +45,7 @@ impl App {
     pub(super) fn update_arrived(&mut self, release: Release) {
         if update::newer(&release.version, env!("CARGO_PKG_VERSION")) && self.settings.update_offered != release.version
         {
-            self.update_offer = Some(release);
+            self.updates.offer = Some(release);
         }
         self.show_pending();
     }
@@ -54,11 +65,11 @@ impl App {
     /// si installa e NicoReader si riapre.
     pub(super) fn install_update(&mut self, release: Release) {
         self.dialog = false;
-        if self.updating {
+        if self.updates.installing {
             return;
         }
         let Some(plan) = installa::plan(&release) else { return self.open_release_page(&release.url) };
-        self.updating = true;
+        self.updates.installing = true;
         let note = if fumetto_core::lingua::italian() {
             format!("Scarico NicoReader {}\u{2026}", release.version)
         } else {
@@ -81,7 +92,7 @@ impl App {
     pub(super) fn update_downloaded(
         &mut self, event_loop: &ActiveEventLoop, plan: installa::Plan, release: Release, file: Result<PathBuf, String>,
     ) {
-        self.updating = false;
+        self.updates.installing = false;
         self.save_progress();
         fumetto_core::remote::sync::flush();
         match file.and_then(|f| installa::install(&plan, &f)) {
@@ -109,10 +120,10 @@ impl App {
     /// lo si dice.
     pub(super) fn note_version(&mut self) {
         let this = env!("CARGO_PKG_VERSION");
-        if self.settings.last_version == this || self.settings_path.is_none() {
+        if self.settings.last_version == this || !self.settings_file.exists() {
             return;
         }
-        self.just_updated = update::newer(this, &self.settings.last_version);
+        self.updates.just_updated = update::newer(this, &self.settings.last_version);
         self.settings.last_version = this.to_owned();
         self.save_settings();
     }

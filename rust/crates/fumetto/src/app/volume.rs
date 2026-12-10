@@ -22,10 +22,8 @@ impl App {
     fn forget_volume(&mut self) {
         self.thumbs_open = false;
         self.thumbs.set_book(None);
-        self.upscale_wanted.clear();
-        self.upscale_failed.clear();
-        self.upscaler.request(Vec::new());
-        self.slideshow = None;
+        self.upscaling.reset();
+        self.slideshow.stop();
         self.lens_pages.set_book(None);
     }
 
@@ -137,13 +135,11 @@ impl App {
         }
     }
 
-    fn set_book(&mut self, mut book: Book) {
-        self.remember();
-        let edit = self.edits.get(&book.path).cloned().unwrap_or_default();
-        if let Some(title) = edit.title.filter(|t| !t.trim().is_empty()) {
-            book.title = title;
-        }
-        let book = Arc::new(book);
+    /// Come si comincia a leggere `book`: da dove (il punto ricordato,
+    /// l'immagine scelta, l'ultima pagina andando indietro), in che verso, e
+    /// se e' un webtoon (`true`: si legge a nastro, e lo si dice).
+    /// `right_to_left`: il verso corretto a mano, che vale sempre.
+    fn start_reading(&mut self, book: &Book, right_to_left: Option<bool>) -> (Reader, bool) {
         let mut reader = Reader::new(book.len(), book.start_at);
         // aperto su un'immagine precisa: si parte da quella, non dal segnalibro
         if book.start_at == 0
@@ -152,7 +148,7 @@ impl App {
             reader.restore(saved);
         }
         // aperto andando indietro dal seguente: dall'ultima pagina
-        if self.open_at_end.take().is_some_and(|p| fumetto_core::same_path(&p, &book.path)) {
+        if self.neighbours.opens_at_end(&book.path) {
             reader.act(Action::GoTo(book.len().saturating_sub(1)), Instant::now());
         }
         if let Some(r) = &self.reader {
@@ -160,17 +156,16 @@ impl App {
             reader.linear = r.linear;
         }
         reader.trim = self.settings.trim;
-        // un volume mai letto: se le sue pagine sono strisce, e' un webtoon e
-        // si legge a nastro. Chi ha gia' scelto come leggerlo decide lui
+        // chi ha gia' scelto come leggerlo (aperto, o su un'immagine) decide lui
         let chosen = book.start_at > 0 || self.progress.get(&book.path).is_some_and(|s| s.pages > 0);
         // la ComicInfo.xml dice se e' un manga da destra a sinistra
         if !chosen && let Some(rtl) = book.info.as_ref().and_then(|i| i.right_to_left) {
             reader.manga = rtl;
         }
-        // il verso corretto a mano vale sempre: e' una scelta su questo volume
-        if let Some(rtl) = edit.right_to_left {
+        if let Some(rtl) = right_to_left {
             reader.manga = rtl;
         }
+        // un volume mai letto: se le sue pagine sono strisce, e' un webtoon
         let mut webtoon = false;
         if self.settings.webtoon && !chosen {
             let sizes = book.sample_sizes(7);
@@ -180,6 +175,17 @@ impl App {
                 webtoon = true;
             }
         }
+        (reader, webtoon)
+    }
+
+    fn set_book(&mut self, mut book: Book) {
+        self.remember();
+        let edit = self.edits.get(&book.path).cloned().unwrap_or_default();
+        if let Some(title) = edit.title.filter(|t| !t.trim().is_empty()) {
+            book.title = title;
+        }
+        let book = Arc::new(book);
+        let (mut reader, webtoon) = self.start_reading(&book, edit.right_to_left);
         self.forget_volume();
         reader.set_view(self.page_view().0, self.page_view().1);
         self.reader = Some(reader);
@@ -199,7 +205,7 @@ impl App {
         if webtoon {
             self.ui.toast(t("Webtoon: lettura a nastro", "Webtoon: strip reading"), Instant::now());
         }
-        self.next_offer = None;
+        self.neighbours.forget_offer();
         self.refresh_next();
     }
 
@@ -208,7 +214,7 @@ impl App {
     /// le serie (un volume senza serie, come nelle cartelle).
     pub(super) fn refresh_next(&mut self) {
         let Some(book) = &self.book else {
-            (self.next_volume, self.prev_volume) = (None, None);
+            self.neighbours.clear();
             return;
         };
         let shelf = &self.ui.shelf;
@@ -229,7 +235,7 @@ impl App {
             (path, title)
         };
         let near = |forward| library::neighbour(entries, &self.settings.library, &book.path, order, forward);
-        (self.next_volume, self.prev_volume) = (near(true).map(titled), near(false).map(titled));
+        (self.neighbours.next, self.neighbours.prev) = (near(true).map(titled), near(false).map(titled));
     }
 
     /// Avanti alla fine del volume, o indietro all'inizio. La prima volta si
@@ -250,44 +256,31 @@ impl App {
         }
         let now = Instant::now();
         let from = book.path.clone();
-        if let Some(offer) = &mut self.next_offer
-            && offer.from == from
-            && offer.forward == forward
-            && now.duration_since(offer.since) < NEXT_OFFER_HOLD
-        {
-            let fresh = now.duration_since(offer.last) >= Duration::from_millis(250);
-            let settled = now.duration_since(offer.since) >= Duration::from_millis(500);
-            offer.last = now;
-            if fresh && settled {
-                let to = offer.to.clone();
-                self.next_offer = None;
+        match self.neighbours.push(&from, forward, now) {
+            Push::Open(to) => {
                 self.ui.clear_toast();
-                if !forward {
-                    self.open_at_end = Some(to.clone());
-                }
                 self.open(&to);
-                return true;
+                true
             }
-            return false;
-        }
-        let neighbour = if forward { &self.next_volume } else { &self.prev_volume };
-        let Some((to, title)) = neighbour.clone() else {
-            self.next_offer = None;
+            Push::Wait => false,
             // all'inizio senza un precedente non c'e' niente da dire
-            if forward {
-                self.ui.toast(t("Fine del volume", "End of the volume"), now);
+            Push::Nothing => {
+                if forward {
+                    self.ui.toast(t("Fine del volume", "End of the volume"), now);
+                }
+                false
             }
-            return false;
-        };
-        let text = match (fumetto_core::lingua::italian(), forward) {
-            (true, true) => format!("Fine del volume\navanti ancora per \u{ab}{title}\u{bb}"),
-            (true, false) => format!("Inizio del volume\nindietro ancora per \u{ab}{title}\u{bb}"),
-            (false, true) => format!("End of the volume\nforward again for \u{201c}{title}\u{201d}"),
-            (false, false) => format!("Start of the volume\nback again for \u{201c}{title}\u{201d}"),
-        };
-        self.ui.toast_for(text, now, NEXT_OFFER_HOLD);
-        self.next_offer = Some(NextOffer { from, to, forward, since: now, last: now });
-        false
+            Push::Offer(title) => {
+                let text = match (fumetto_core::lingua::italian(), forward) {
+                    (true, true) => format!("Fine del volume\navanti ancora per \u{ab}{title}\u{bb}"),
+                    (true, false) => format!("Inizio del volume\nindietro ancora per \u{ab}{title}\u{bb}"),
+                    (false, true) => format!("End of the volume\nforward again for \u{201c}{title}\u{201d}"),
+                    (false, false) => format!("Start of the volume\nback again for \u{201c}{title}\u{201d}"),
+                };
+                self.ui.toast_for(text, now, neighbours::OFFER_HOLD);
+                false
+            }
+        }
     }
 
     /// Chiude il volume: resta la Home, e il file si libera (lo si puo'
@@ -300,10 +293,10 @@ impl App {
         self.forget_volume();
         self.book = None;
         self.reader = None;
-        (self.next_volume, self.prev_volume) = (None, None);
+        self.neighbours.clear();
         self.shown.clear();
         self.cpu_pages.clear();
-        self.pending_turn = None;
+        self.stats.forget_turn();
         self.generation = self.loader.set_book(None);
         self.library_open = false;
         self.ui.reset();
@@ -347,7 +340,7 @@ impl App {
             return;
         }
         // appena aggiornato: lo si dice a finestra visibile, e per qualche secondo
-        if std::mem::take(&mut self.just_updated) {
+        if std::mem::take(&mut self.updates.just_updated) {
             let note = if fumetto_core::lingua::italian() {
                 format!("NicoReader aggiornato alla {}", env!("CARGO_PKG_VERSION"))
             } else {
@@ -363,7 +356,7 @@ impl App {
         if let Some(text) = self.notices.pop_front() {
             dialog::error(window, text, self.proxy.clone());
             self.dialog = true;
-        } else if let Some(release) = self.update_offer.take() {
+        } else if let Some(release) = self.updates.offer.take() {
             self.offer_update(release);
         }
     }
@@ -378,9 +371,7 @@ impl App {
     /// Salva i progressi su disco. Va chiamata anche all'uscita.
     pub fn save_progress(&mut self) {
         self.keep_library_view();
-        if std::mem::take(&mut self.settings_dirty) {
-            self.save_settings();
-        }
+        self.settings_file.write_if_changed(&self.settings);
         self.remember();
         if let Err(e) = self.progress.save() {
             eprintln!("progressi non salvati: {e}");

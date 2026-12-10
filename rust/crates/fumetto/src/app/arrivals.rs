@@ -83,7 +83,7 @@ impl App {
                 }
             }
             None => {
-                self.upscale_failed.insert((u.index, u.target));
+                self.upscaling.failed((u.index, u.target));
             }
             Some(_) => {}
         }

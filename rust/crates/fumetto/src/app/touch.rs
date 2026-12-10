@@ -40,35 +40,38 @@ impl Touches {
 }
 
 impl App {
+    /// Un dito si appoggia: il primo e' come il tasto sinistro premuto li';
+    /// il secondo comincia a pizzicare (e alla fine non c'e' clic).
+    fn finger_down(&mut self, id: u64, (x, y): (f32, f32), now: Instant, event_loop: &ActiveEventLoop) {
+        self.touches.fingers.retain(|f| f.0 != id);
+        self.touches.fingers.push((id, (x, y)));
+        match self.touches.fingers.len() {
+            1 => {
+                let last_tap = self.touches.last_tap;
+                self.touches = Touches {
+                    fingers: std::mem::take(&mut self.touches.fingers),
+                    start: Some((x, y, now)),
+                    trail: vec![(y, now)],
+                    last_tap,
+                    ..Touches::default()
+                };
+                self.pointer_moved(x, y, event_loop);
+                self.left_down(event_loop);
+            }
+            2 => {
+                self.touches.pinched = true;
+                self.press = None;
+                self.touches.pinch = self.touches.two();
+            }
+            _ => {}
+        }
+    }
+
     pub(super) fn touch(&mut self, t: Touch, event_loop: &ActiveEventLoop) {
         let (x, y) = (t.location.x as f32, t.location.y as f32);
         let now = Instant::now();
         match t.phase {
-            TouchPhase::Started => {
-                self.touches.fingers.retain(|f| f.0 != t.id);
-                self.touches.fingers.push((t.id, (x, y)));
-                match self.touches.fingers.len() {
-                    1 => {
-                        let last_tap = self.touches.last_tap;
-                        self.touches = Touches {
-                            fingers: std::mem::take(&mut self.touches.fingers),
-                            start: Some((x, y, now)),
-                            trail: vec![(y, now)],
-                            last_tap,
-                            ..Touches::default()
-                        };
-                        self.pointer_moved(x, y, event_loop);
-                        self.left_down(event_loop);
-                    }
-                    2 => {
-                        // due dita: niente clic alla fine
-                        self.touches.pinched = true;
-                        self.press = None;
-                        self.touches.pinch = self.touches.two();
-                    }
-                    _ => {}
-                }
-            }
+            TouchPhase::Started => self.finger_down(t.id, (x, y), now, event_loop),
             TouchPhase::Moved => {
                 let Some(f) = self.touches.fingers.iter_mut().find(|f| f.0 == t.id) else { return };
                 let old_y = f.1.1;

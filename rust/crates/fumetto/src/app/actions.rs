@@ -81,7 +81,7 @@ impl App {
         let Some(reader) = &mut self.reader else { return };
         let now = Instant::now();
         if reader.act(action, now) {
-            self.pending_turn = Some(PendingTurn { since: now, missed: false });
+            self.stats.turn_started(now);
         }
         if action == Action::ToggleTrim {
             self.settings.trim = reader.trim;
@@ -91,13 +91,12 @@ impl App {
             self.remember_direction();
         }
         // chi gira pagina a mano ha tutto il tempo della presentazione per la nuova
-        if self.slideshow.is_some()
-            && matches!(
-                action,
-                Action::Next | Action::Prev | Action::First | Action::Last | Action::GoTo(_) | Action::Scroll(_)
-            )
-        {
-            self.slideshow = Some(now + Duration::from_secs(self.settings.slideshow.max(1) as u64));
+        if matches!(
+            action,
+            Action::Next | Action::Prev | Action::First | Action::Last | Action::GoTo(_) | Action::Scroll(_)
+        ) {
+            let every = self.slide_every();
+            self.slideshow.restart_wait(now, every);
         }
         if let Some(note) = self.reader.as_ref().and_then(|r| note(action, r)) {
             self.ui.toast(note, now);

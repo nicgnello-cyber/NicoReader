@@ -160,22 +160,8 @@ impl Shelf {
         let g = Geo::new(view, s);
         let lay = self.layout(d, &g);
         let n = lay.placed.len();
-        // con la tendina dei tag aperta, su e giu' e Invio sono suoi
-        let tags = self.suggestions(d).len();
-        match key {
-            Key::Down if tags > 0 => {
-                self.suggested = Some(self.suggested.map_or(0, |i| (i + 1).min(tags - 1)));
-                return Handled::Yes(None);
-            }
-            Key::Up if self.suggested.is_some() => {
-                self.suggested = self.suggested.and_then(|i| i.checked_sub(1));
-                return Handled::Yes(None);
-            }
-            Key::Enter if self.suggested.is_some_and(|i| i < tags) => {
-                let picked = self.suggested.and_then(|i| self.suggestions(d).into_iter().nth(i));
-                return Handled::Yes(picked.and_then(|sug| self.open_suggestion(sug)));
-            }
-            _ => {}
+        if let Some(handled) = self.suggestions_key(key, d) {
+            return handled;
         }
         if matches!(key, Key::Char(_) | Key::Digit(_) | Key::Backspace | Key::Escape) {
             self.suggested = None;
@@ -204,19 +190,8 @@ impl Shelf {
                 return Handled::Yes(tile.and_then(|t| self.choose(d, t)));
             }
             Key::Escape => {
-                // dentro una serie si torna su e la scelta resta: si sceglie anche da un'altra
-                if !self.search.is_empty() {
-                    self.search.clear();
-                    self.reset_view();
-                } else if self.inside(d) {
-                    self.back(d);
-                } else if !self.picked.is_empty() {
-                    self.picked.clear();
-                } else if d.reading {
-                    return Handled::Yes(Some(Command::Act(Action::ToggleLibrary)));
-                } else {
-                    // in cima alla libreria, senza un volume: si torna alla Home
-                    return Handled::Yes(Some(Command::Act(Action::Home)));
+                if let Some(cmd) = self.escape(d) {
+                    return Handled::Yes(Some(cmd));
                 }
             }
             Key::Backspace => {
@@ -244,6 +219,45 @@ impl Shelf {
         }
         self.reveal_selected(d, &g);
         Handled::Yes(None)
+    }
+
+    /// Con la tendina dei tag aperta, su e giu' e Invio sono suoi.
+    fn suggestions_key(&mut self, key: Key, d: &ShelfData) -> Option<Handled> {
+        let tags = self.suggestions(d).len();
+        match key {
+            Key::Down if tags > 0 => {
+                self.suggested = Some(self.suggested.map_or(0, |i| (i + 1).min(tags - 1)));
+                Some(Handled::Yes(None))
+            }
+            Key::Up if self.suggested.is_some() => {
+                self.suggested = self.suggested.and_then(|i| i.checked_sub(1));
+                Some(Handled::Yes(None))
+            }
+            Key::Enter if self.suggested.is_some_and(|i| i < tags) => {
+                let picked = self.suggested.and_then(|i| self.suggestions(d).into_iter().nth(i));
+                Some(Handled::Yes(picked.and_then(|sug| self.open_suggestion(sug))))
+            }
+            _ => None,
+        }
+    }
+
+    /// Esc, un passo indietro alla volta: si svuota la ricerca, si esce dalla
+    /// serie (la scelta resta: si sceglie anche da un'altra), si lascia la
+    /// scelta; in cima, si torna al volume aperto o alla Home.
+    fn escape(&mut self, d: &ShelfData) -> Option<Command> {
+        if !self.search.is_empty() {
+            self.search.clear();
+            self.reset_view();
+        } else if self.inside(d) {
+            self.back(d);
+        } else if !self.picked.is_empty() {
+            self.picked.clear();
+        } else if d.reading {
+            return Some(Command::Act(Action::ToggleLibrary));
+        } else {
+            return Some(Command::Act(Action::Home));
+        }
+        None
     }
 
     /// La cella scelta con la tastiera si porta tutta a schermo.
