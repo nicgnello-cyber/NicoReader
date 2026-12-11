@@ -56,7 +56,13 @@ struct Library {
 impl Library {
     fn scan(root: &Path) -> Library {
         let roots = vec![root.to_owned()];
-        let entries = library::scan(&roots);
+        let mut entries = library::scan(&roots);
+        // quando sono stati aggiunti lo direbbe il file, creato dalla CI a
+        // ogni giro: a cavallo di un secondo, "aggiunti di recente" cambiava
+        // ordine da uno scatto all'altro. Fisso, come quando sono stati letti.
+        for (i, e) in entries.iter_mut().enumerate() {
+            e.added = i as u64 * 10;
+        }
         let status = (0..entries.len())
             .map(|i| match i % 5 {
                 1 => Status::Reading((20 + i * 7) % 170, 180),
