@@ -27,20 +27,6 @@ fn trascinare_la_luminosita() {
 }
 
 #[test]
-fn l_avviso_delle_versioni_nuove_si_spegne() {
-    let (p, mut st, km) = open(Tab::Reading);
-    let toggle = |p: &Prefs, st: &Settings| {
-        p.rows(&View::of(st, &km)).into_iter().find_map(|r| match r {
-            Row::Toggle { on, pref: pref @ Pref::CheckUpdates(_), .. } => Some((on, pref)),
-            _ => None,
-        })
-    };
-    assert_eq!(toggle(&p, &st), Some((true, Pref::CheckUpdates(false))), "acceso di serie");
-    st.check_updates = false;
-    assert_eq!(toggle(&p, &st), Some((false, Pref::CheckUpdates(true))));
-}
-
-#[test]
 fn l_ultimo_volume_non_si_riapre_di_serie() {
     let (p, mut st, km) = open(Tab::Reading);
     let toggle = |p: &Prefs, st: &Settings| {

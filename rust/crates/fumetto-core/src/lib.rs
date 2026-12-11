@@ -24,7 +24,6 @@ pub mod remote;
 mod resize;
 mod settings;
 pub mod tint;
-pub mod update;
 pub mod upscale;
 mod xml;
 

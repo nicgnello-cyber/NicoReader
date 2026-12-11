@@ -5,19 +5,24 @@
 //!     cargo run -q -p fumetto-strumenti -- licenze-hub <versione> <file> <triple>...
 //!     cargo run -q -p fumetto-strumenti -- icona
 //!     cargo run -q -p fumetto-strumenti -- icona-hub
+//!     cargo run -q -p fumetto-strumenti -- catalogo <modello> <versione> <tag> <cartella> <catalogo>
 //!     cargo run -q -p fumetto-strumenti -- volumi-di-prova <cartella> <nome>...
 //!     cargo run -q -p fumetto-strumenti -- libreria-di-prova <cartella>
 //!
 //! `licenze` scrive i testi di licenza delle librerie che finiscono
 //! nell'eseguibile di NicoReader e stampa quante sono (`licenze-hub`, di
 //! NicoHub); `icona` ridisegna le icone da crates/fumetto/risorse/icona.svg
-//! (`icona-hub`, da crates/nicohub/risorse); `volumi-di-prova` fa dei CBZ di una pagina;
+//! (`icona-hub`, da crates/nicohub/risorse); `catalogo` scrive nel catalogo
+//! delle app di NicoHub (il file `<catalogo>`, che se c'e' e' quello di
+//! prima) l'app del `<modello>` (crates/fumetto/catalogo.json) pubblicata con
+//! `<tag>`, con i pacchetti in `<cartella>`; `volumi-di-prova` fa dei CBZ di una pagina;
 //! `libreria-di-prova` fa una piccola libreria credibile per gli scatti
 //! dell'interfaccia (scatti.sh).
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+mod catalogo;
 mod icona;
 mod libreria;
 mod licenze;
@@ -28,6 +33,7 @@ const USO: &str = "uso:
   fumetto-strumenti licenze-hub <versione> <file da scrivere> <triple> [<triple>...]
   fumetto-strumenti icona
   fumetto-strumenti icona-hub
+  fumetto-strumenti catalogo <modello> <versione> <tag> <cartella dei pacchetti> <catalogo>
   fumetto-strumenti volumi-di-prova <cartella> <nome> [<nome>...]
   fumetto-strumenti libreria-di-prova <cartella>";
 
@@ -41,6 +47,10 @@ fn main() -> ExitCode {
         }
         ["icona"] => icona::scrivi(&workspace().join("crates/fumetto/risorse"), "fumetto.ico", "nicoreader.icns"),
         ["icona-hub"] => icona::scrivi(&workspace().join("crates/nicohub/risorse"), "nicohub.ico", "nicohub.icns"),
+        ["catalogo", modello, versione, tag, cartella, uscita] => {
+            catalogo::scrivi(Path::new(modello), versione, tag, Path::new(cartella), Path::new(uscita))
+                .map_err(std::io::Error::other)
+        }
         ["volumi-di-prova", cartella, ref nomi @ ..] if !nomi.is_empty() => prova::scrivi(Path::new(cartella), nomi),
         ["libreria-di-prova", cartella] => libreria::scrivi(Path::new(cartella)),
         _ => {

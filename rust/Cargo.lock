@@ -922,7 +922,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sevenz-rust2",
- "sha2",
  "tar",
  "thread-priority",
  "unrar",
@@ -960,6 +959,7 @@ dependencies = [
 name = "fumetto-strumenti"
 version = "0.7.1"
 dependencies = [
+ "nico-rilasci",
  "png",
  "resvg",
  "serde",

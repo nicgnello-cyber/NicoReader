@@ -21,7 +21,6 @@ use fumetto_core::covers::{Cover, CoverLoader};
 use fumetto_core::library::{self, Entry, Status};
 use fumetto_core::lingua::t;
 use fumetto_core::remote::{self, Server};
-use fumetto_core::update::Release;
 use fumetto_core::upscale::{self, Upscaled, Upscaler};
 use fumetto_core::{Book, Content, Fit, Loaded, Loader, Page, Progress, Target};
 use fumetto_core::{Saved, Settings};
@@ -44,7 +43,6 @@ use fumetto::reader::{Action, Item, Mode, Pages, Reader, webtoon_width};
 use neighbours::{Neighbours, Push};
 use settings_file::SettingsFile;
 use slideshow::{Slideshow, Tick};
-use update::Updates;
 use upscaling::Upscaling;
 
 /// Quanti pixel per punto: quelli dello schermo (2 su uno schermo Retina),
@@ -132,8 +130,8 @@ mod slideshow;
 mod tags;
 mod tools;
 mod touch;
-mod update;
 mod upscaling;
+mod versione;
 mod volume;
 
 use actions::{combo_of, place, ui_key};
@@ -194,14 +192,6 @@ pub enum UserEvent {
     LensPage(Ready<Loaded>),
     /// Una pagina migliorata dall'AI (o non migliorabile).
     Upscaled(Ready<Upscaled>),
-    /// L'ultima Release su GitHub (vedi app/update.rs).
-    Update(Release),
-    /// Si', apri la pagina della versione nuova.
-    OpenUpdate(String),
-    /// Si', installa la versione nuova.
-    InstallUpdate(Release),
-    /// La versione nuova scaricata e controllata (o l'errore), da installare.
-    UpdateDownloaded(Box<fumetto_core::update::installa::Plan>, Release, Result<PathBuf, String>),
     /// Dove salvare la pagina (`None`: annullato).
     SaveTo(Option<PathBuf>),
     /// Com'e' andato un salvataggio o una copia: la riga da mostrare, o l'errore.
@@ -368,8 +358,9 @@ pub struct App {
     /// Il volume da riprendere a finestra aperta, se intanto non se ne e'
     /// chiesto un altro (macOS: dal Finder).
     pub resume_later: Option<PathBuf>,
-    /// Le versioni nuove: da proporre, in corso di scaricamento, appena installate.
-    updates: Updates,
+    /// Appena aggiornato a questa versione (da NicoHub): lo si dice a
+    /// finestra aperta.
+    just_updated: bool,
     /// Il salvataggio dei progressi e' gia' fallito: lo si dice una volta sola.
     save_failed: bool,
 
@@ -522,7 +513,7 @@ impl App {
             dialog: false,
             notices: VecDeque::new(),
             resume_later: None,
-            updates: Updates::default(),
+            just_updated: false,
             save_failed: false,
             ui: Ui::new(),
             recent: Vec::new(),
@@ -562,7 +553,6 @@ impl App {
         app.refresh_recent();
         app.rescan();
         app.note_version();
-        app.check_update();
         app
     }
 

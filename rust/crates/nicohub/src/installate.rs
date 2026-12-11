@@ -14,7 +14,7 @@ use std::process::{Command, Stdio};
 use serde::{Deserialize, Serialize};
 
 /// Il file che NicoHub scrive nella cartella di ogni app.
-pub const RECORD: &str = nico_rilasci::HUB_RECORD;
+pub const RECORD: &str = "nicohub.json";
 
 /// Un'app installata.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

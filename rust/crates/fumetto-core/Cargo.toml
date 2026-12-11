@@ -27,7 +27,6 @@ nico-aspetto = { path = "../nico-aspetto" }
 nico-rilasci = { path = "../nico-rilasci" }
 # i cataloghi OPDS dei server (Komga, Kavita): Atom, con i namespace
 quick-xml = { version = "0.41", default-features = false }
-# per controllare l'aggiornamento scaricato contro l'impronta che da' GitHub
 # i progressi di lettura, in un file di testo leggibile
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
@@ -59,6 +58,5 @@ rav1d = { version = "1.1.0", default-features = false, features = ["asm", "bitde
 rav1d = { version = "1.1.0", default-features = false, features = ["bitdepth_8", "bitdepth_16"] }
 
 [dev-dependencies]
-sha2 = { version = "0.10", default-features = false }
 # solo per i test: creare al volo i 7z da riaprire
 sevenz-rust2 = { version = "0.23.0", default-features = false, features = ["compress", "util"] }

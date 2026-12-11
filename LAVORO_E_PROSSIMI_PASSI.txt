@@ -1,5 +1,5 @@
 NICOREADER (prima: Fumetto) - lettore di fumetti, manga e webtoon
-Stato del progetto all'11 dicembre 2026 (versione 0.7.1)
+Stato del progetto all'11 dicembre 2026 (NicoReader 0.7.1, NicoHub 0.7.1)
 =====================================================================
 
 Dal 27 settembre il programma si chiama NicoReader e il progetto e'
@@ -1252,8 +1252,7 @@ Il capitolo 7 ne tiene la memoria e i numeri.
         quando li cambia chi legge. Le Release (l'ultima, i file con
         l'impronta, lo scaricamento con l'avanzamento) stanno in
         nico-rilasci, comune a NicoReader e NicoHub; la lingua in
-        nico-aspetto. NicoReader che trova nicohub.json accanto a se' (o
-        fino a quattro cartelle piu' su) non chiede le versioni nuove.
+        nico-aspetto.
         Scatti: fumetto-probe hub (hub-*.png, in ogni tema).
      3. [x] Pacchetti e catalogo: l'icona (risorse/icona.svg, quattro app
         sul fondo e il retino di NicoReader; fumetto-strumenti icona-hub);
@@ -1264,10 +1263,40 @@ Il capitolo 7 ne tiene la memoria e i numeri.
         versione, e app.json scritto da crates/nicohub/catalogo.json (la
         versione la mette la CI): NicoReader per Windows dallo zip, per
         Linux dal tar.gz, per macOS dal dmg, che gia' c'erano.
-        Da fare piu' avanti: NicoReader installato da NicoHub su Windows
-        non apre i fumetti con il doppio clic (lo zip non registra i tipi
-        di file, l'installer si').
-     4. [ ] Il lettore video.
+     4. [x] Ogni app con la sua versione, e da GitHub solo NicoHub:
+        - le versioni: NicoReader quella del workspace (rust/Cargo.toml),
+          NicoHub la sua (crates/nicohub/Cargo.toml). Si pubblicano con
+          tag diversi: "v0.7.1" e' NicoHub (la Release normale, l'ultima),
+          "nicoreader-v0.7.1" e' NicoReader (una pre-release: mai
+          l'ultima, i suoi file li scarica solo NicoHub);
+        - il catalogo sta sempre nello stesso posto: app.json nella
+          pre-release "catalogo". Ogni app ha il suo modello
+          (crates/fumetto/catalogo.json: id, nome, icona, per sistema il
+          file e cosa avviare); pubblicandola la CI ci scrive la sua voce
+          (versione, indirizzo, misura e impronta SHA-256 di ogni file,
+          con fumetto-strumenti catalogo e nico-rilasci::catalogo) e lascia
+          com'e' quella delle altre. Cosi' se ne aggiorna una sola;
+        - NicoHub chiede a ogni avvio il catalogo (nico-rilasci::tagged) e
+          l'ultima Release, la sua: se e' piu' nuova la propone e si
+          aggiorna da se' (nico-rilasci::aggiorna, che prima era di
+          NicoReader: l'installer di Windows con /RIAPRI=si, il .app su
+          macOS, la cartella del tar.gz o l'AppImage su Linux; altrove
+          apre la pagina). Mentre si aggiorna niente installazioni, e
+          mentre si installa un'app aspetta;
+        - NicoReader non si aggiorna piu' da solo (tolti i dialoghi,
+          l'impostazione "Avvisa delle versioni nuove" e il download):
+          dice solo, al primo avvio, che e' stato aggiornato. I suoi
+          pacchetti sono solo quelli che installa NicoHub (zip, tar.gz,
+          dmg): niente piu' installer, AppImage e .deb;
+        - chi aveva NicoReader 0.7.0 da solo: il suo avviso vede la 0.7.1
+          di NicoHub (senza il file per aggiornarsi) e apre la pagina, che
+          spiega di passare a NicoHub (.github/note-release.md).
+        Da fare piu' avanti: NicoReader installato da NicoHub non apre i
+        fumetti con il doppio clic su Windows (i tipi di file li
+        registrava l'installer, che non c'e' piu': si fa "Apri con"; il
+        README lo spiega). NicoHub potrebbe registrarli lui, per utente
+        (HKCU\Software\Classes), installando NicoReader.
+     5. [ ] Il lettore video.
   5. Distribuzione (capitolo 5).
 
   Da decidere tu, quando vuoi:
@@ -1381,6 +1410,10 @@ Il capitolo 7 ne tiene la memoria e i numeri.
         con cargo fmt --check (su Linux). La tabella dei tasti (Bind::ALL)
         resta compatta con #[rustfmt::skip]. Gli argomenti allineati sotto
         la parentesi aperta, che rustfmt non sa fare, ora vanno uno per riga.
+    [x] Avviso delle versioni nuove e aggiornamento da se' (dall'11
+        dicembre NicoReader non li ha piu': lo aggiorna NicoHub, che usa lo
+        stesso modo di installare per aggiornare se stesso; vedi 5j, passo
+        4). Com'erano:
     [x] Avviso delle versioni nuove (6 ottobre; dal 28 ottobre a ogni
         avvio, non piu' una volta al giorno: e' una richiesta di pochi KB,
         e GitHub ne concede 60 l'ora). In sottofondo, curl chiede a

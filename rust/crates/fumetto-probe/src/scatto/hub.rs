@@ -1,21 +1,21 @@
-//! Gli scatti di NicoHub: ogni stato, con il catalogo vero ma senza rete e
-//! senza installare niente (lo stato si costruisce come lo farebbero gli
-//! eventi). Il tema e' quello scelto con --tema.
+//! Gli scatti di NicoHub: ogni stato, con il catalogo come lo pubblica la CI
+//! ma senza rete e senza installare niente (lo stato si costruisce come lo
+//! farebbero gli eventi). Il tema e' quello scelto con --tema.
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use fumetto_render::{OFFSCREEN_FORMAT, Overlay, Pass, Renderer, wgpu};
 use nico_aspetto::Aspetto;
-use nico_rilasci::{Asset, PAGES, Release};
+use nico_rilasci::catalogo::{Packed, publish};
 use nicohub::catalogo::{self, Catalog};
 use nicohub::installa::Step;
 use nicohub::installate::Installed;
 use nicohub::stato::{Action, CatalogState, Hub};
 use nicohub::ui::{self, View};
 
-/// Il catalogo che si pubblica con le Release.
-const CATALOG: &str = include_str!("../../../nicohub/catalogo.json");
+/// Il modello di NicoReader per il catalogo.
+const MODEL: &[u8] = include_bytes!("../../../fumetto/catalogo.json");
 
 /// Cio' che serve a ogni scatto: la scheda video, la finestra (finta), dove
 /// salvare.
@@ -60,24 +60,17 @@ pub fn hub(out: &Path, size: (u32, u32), scale: f32, power: wgpu::PowerPreferenc
     let overlay = Overlay::new(&gpu, OFFSCREEN_FORMAT);
     let mut studio = Studio { renderer: &renderer, overlay, out, size, scale, now: Instant::now() };
 
+    // NicoReader pubblicato alla sua versione (quella del workspace), con un
+    // file per ogni sistema del suo modello
     let version = env!("CARGO_PKG_VERSION");
-    let catalog = Catalog::parse(CATALOG.replace("@VERSIONE@", version).as_bytes()).ok_or("catalogo.json")?;
-    // la Release con un file per ogni sistema del catalogo
-    let release = Release {
-        version: version.into(),
-        url: format!("{PAGES}tag/v{version}"),
-        assets: catalog
-            .apps
-            .iter()
-            .flat_map(|a| a.files.values())
-            .map(|f| Asset { name: f.asset.clone(), url: String::new(), size: 18_437_120, sha256: [0; 32] })
-            .collect(),
-    };
+    let packed = &mut |_: &str| Ok(Packed { size: 18_437_120, sha256: [0; 32] });
+    let json = publish(None, MODEL, version, &format!("nicoreader-v{version}"), packed)?;
+    let catalog = Catalog::parse(&json).ok_or("il catalogo non si legge")?;
     let look = Aspetto { theme: nico_stile::theme(), ui_size: 100 };
-    // NicoHub `hub` con queste app installate e il catalogo arrivato
-    let ready = |installed: Vec<Installed>, hub: &str| {
+    // NicoHub con queste app installate e il catalogo arrivato
+    let ready = |installed: Vec<Installed>| {
         let mut h = Hub::new(installed, look);
-        h.catalog_arrived(Ok((release.clone(), catalog.clone())), catalogo::platform(), hub);
+        h.catalog_arrived(Ok(catalog.clone()), catalogo::platform());
         h
     };
     let reader = |version: &str| Installed {
@@ -91,36 +84,43 @@ pub fn hub(out: &Path, size: (u32, u32), scale: f32, power: wgpu::PowerPreferenc
     let id = || "nicoreader".to_owned();
 
     // appena installato: nessuna app, NicoReader da installare (il mouse sopra)
-    let mut h = ready(Vec::new(), version);
+    let mut h = ready(Vec::new());
     h.hover = Some(Action::Install(id()));
     studio.shot("hub-vuoto", &h)?;
     studio.shot("hub-cerca", &Hub::new(Vec::new(), look))?;
-    let mut h = ready(Vec::new(), version);
+    let mut h = ready(Vec::new());
     h.start(&id());
     h.step(&id(), Step::Download(8_312_000));
     studio.shot("hub-installa", &h)?;
     // appena installato: l'icona fra le tue app (il mouse sopra) e l'avviso
-    let mut h = ready(Vec::new(), version);
+    let mut h = ready(Vec::new());
     h.start(&id());
     h.finished(&id(), Ok(reader(version)), studio.now);
     h.hover = Some(Action::Open(id()));
     studio.shot("hub-installata", &h)?;
     // una versione nuova di NicoReader e di NicoHub
-    let mut h = ready(vec![reader("0.6.0")], "0.6.0");
+    let mut h = ready(vec![reader("0.6.0")]);
+    h.hub_release("0.8.0", "0.7.1", Some(4_412_000));
     h.hover = Some(Action::Update(id()));
     studio.shot("hub-aggiorna", &h)?;
+    // NicoHub che si aggiorna da se'
+    let mut h = ready(vec![reader(version)]);
+    h.hub_release("0.8.0", "0.7.1", Some(4_412_000));
+    h.start_hub_update(studio.now);
+    h.hub_step(Step::Download(1_765_000));
+    studio.shot("hub-si-aggiorna", &h)?;
     let mut h = Hub::new(vec![reader(version)], look);
     h.catalog = CatalogState::Failed("Could not resolve host: api.github.com".into());
     studio.shot("hub-errore", &h)?;
-    let mut h = ready(vec![reader(version)], version);
+    let mut h = ready(vec![reader(version)]);
     h.confirm = Some(id());
     studio.shot("hub-disinstalla", &h)?;
     // l'aspetto, in fondo: il mouse sopra un tema
-    let mut h = ready(vec![reader(version)], version);
+    let mut h = ready(vec![reader(version)]);
     h.scroll = studio.bottom(&h);
     h.hover = Some(Action::Theme(nico_aspetto::Theme::Night));
     studio.shot("hub-aspetto", &h)?;
-    let mut h = ready(vec![reader(version)], version);
+    let mut h = ready(vec![reader(version)]);
     h.look.ui_size = 130;
     studio.shot("hub-130", &h)
 }

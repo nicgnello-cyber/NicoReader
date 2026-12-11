@@ -83,15 +83,6 @@ fn reading_rows(settings: &Settings) -> Vec<Row> {
             settings.resume_last,
             Pref::ResumeLast,
         ),
-        toggle(
-            t("Avvisa delle versioni nuove", "Tell me about new versions"),
-            settings.check_updates,
-            Pref::CheckUpdates,
-        ),
-        Row::Note(t(
-            "A ogni avvio chiede a GitHub qual è l’ultima versione. Non manda nient’altro.",
-            "At each launch it asks GitHub which version is the latest. Nothing else is sent.",
-        )),
     ]
 }
 

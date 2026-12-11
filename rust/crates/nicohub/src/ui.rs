@@ -5,7 +5,7 @@
 //!
 //! Una colonna sola, che scorre:
 //! - il titolo;
-//! - se c'e', la versione nuova di NicoHub;
+//! - se c'e', la versione nuova di NicoHub, che si installa da se';
 //! - le tue app: un'icona per ognuna, un clic e si apre;
 //! - tutte le app: per ognuna Installa, l'avanzamento, Aggiorna,
 //!   Disinstalla;
@@ -152,22 +152,41 @@ impl<'h> Page<'h> {
     }
 
     /// La versione nuova di NicoHub, se c'e': un riquadro con il tasto per
-    /// scaricarla.
+    /// aggiornarlo (o per scaricarlo dalla sua pagina), poi l'avanzamento.
     fn hub_update(&mut self, m: &mut dyn Measure) {
-        let CatalogState::Ready { hub: Some((version, _)), .. } = &self.hub.catalog else { return };
+        let hub = self.hub;
+        let Some(update) = &hub.hub_update else { return };
         let (s, x, y, w) = (self.s, self.x, self.y, self.w);
         let p = pal();
         let h = (60.0 * s).round();
         self.l.rects.push(Rect::new(x, y, w, h, p.fill_soft).radius(radius::LARGE * s));
         self.l.rects.push(Rect::new(x, y, w, h, p.accent).radius(radius::LARGE * s).stroke(s.round().max(1.0)));
-        let text = format!("NicoHub {version} {}", t("è disponibile", "is available"));
-        self.l.texts.push(
-            Text::new(text, Face::Sans, size::LEAD * s, p.ink)
-                .weight(500)
-                .on_baseline(x + 20.0 * s, y + h / 2.0 + 5.0 * s),
-        );
-        let top = y + ((h - BUTTON_H * s) / 2.0).round();
-        self.button(m, t("Scarica", "Download"), x + w - 13.0 * s, top, Action::HubPage);
+        let (mid, top) = (y + h / 2.0, y + ((h - BUTTON_H * s) / 2.0).round());
+        let mut right = x + w - 13.0 * s;
+        let small = |text: String, color| Text::new(text, Face::Sans, size::SMALL * s, color).tabular();
+        let version = &update.version;
+        let text = match &update.job {
+            None => {
+                let label = if update.size.is_some() { t("Aggiorna", "Update") } else { t("Scarica", "Download") };
+                right = self.button(m, label, right, top, Action::UpdateHub);
+                if let Some(bytes) = update.size {
+                    right = self.note(m, small(megabytes(bytes), p.muted), right, mid);
+                }
+                format!("NicoHub {version} {}", t("è disponibile", "is available"))
+            }
+            Some(Job::Failed(why)) => {
+                right = self.button(m, t("Riprova", "Try again"), right, top, Action::UpdateHub);
+                right = self.note(m, small(why.clone(), p.accent_text), right, mid);
+                format!("{} {version}", t("NicoHub non si è aggiornato alla", "NicoHub didn’t update to"))
+            }
+            Some(job) => {
+                right = self.progress(job, right - 7.0 * s, mid);
+                format!("{} {version}…", t("Aggiorno NicoHub alla", "Updating NicoHub to"))
+            }
+        };
+        let text = Text::new(text, Face::Sans, size::LEAD * s, p.ink).weight(500);
+        let room = (right - x - 36.0 * s).max(40.0 * s);
+        self.l.texts.push(fit(m, text, room).on_baseline(x + 20.0 * s, mid + 5.0 * s));
         self.y += h + 36.0 * s;
     }
 
@@ -400,16 +419,12 @@ mod tests {
     use crate::installate::Installed;
     use fumetto_render::Estimate;
     use nico_aspetto::Aspetto;
-    use nico_rilasci::{Asset, Release};
 
     const VIEW: View = View { size: (1100.0, 760.0), scale: 1.0 };
 
     fn hub(installed: Vec<Installed>) -> Hub {
         let mut hub = Hub::new(installed, Aspetto::default());
-        let asset =
-            Asset { name: "NicoReader-linux-x64.tar.gz".into(), url: String::new(), size: 18_400_000, sha256: [0; 32] };
-        let release = Release { version: "0.8.0".into(), url: String::new(), assets: vec![asset] };
-        hub.catalog_arrived(Ok((release, sample())), "linux-x64", "0.8.0");
+        hub.catalog_arrived(Ok(sample()), "linux-x64");
         hub
     }
 
@@ -476,6 +491,25 @@ mod tests {
         h.say("NicoReader installata".into(), now);
         assert_eq!(draw(&h, small, &mut Estimate, now).scene.layers.len(), 2, "l'avviso sopra");
         assert_eq!(draw(&h, small, &mut Estimate, now + std::time::Duration::from_secs(10)).scene.layers.len(), 1);
+    }
+
+    #[test]
+    fn la_versione_nuova_di_nicohub() {
+        let mut h = hub(Vec::new());
+        let d = draw(&h, VIEW, &mut Estimate, Instant::now());
+        assert!(!d.spots.iter().any(|(_, a)| *a == Action::UpdateHub), "gia' l'ultima");
+        h.hub_release("0.8.0", "0.7.1", Some(4_000_000));
+        let d = draw(&h, VIEW, &mut Estimate, Instant::now());
+        let (x, y) = center(&d, &Action::UpdateHub);
+        assert_eq!(d.hit(x, y), Some(Action::UpdateHub), "un clic aggiorna");
+        assert!(texts(&d).iter().any(|t| t.contains("0.8.0")));
+        assert!(h.start_hub_update(Instant::now()));
+        let d = draw(&h, VIEW, &mut Estimate, Instant::now());
+        assert!(!d.spots.iter().any(|(_, a)| *a == Action::UpdateHub), "in corso: niente tasto");
+        h.hub_failed("niente rete".into());
+        let d = draw(&h, VIEW, &mut Estimate, Instant::now());
+        assert!(d.spots.iter().any(|(_, a)| *a == Action::UpdateHub), "si riprova");
+        assert!(texts(&d).iter().any(|t| t.contains("niente rete")));
     }
 
     #[test]

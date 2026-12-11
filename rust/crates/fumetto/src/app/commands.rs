@@ -152,11 +152,6 @@ impl App {
                 s.resume_last = on;
                 self.save_settings();
             }
-            Pref::CheckUpdates(on) => {
-                s.check_updates = on;
-                self.save_settings();
-                self.check_update();
-            }
             // queste passano per le loro azioni: fanno anche il resto
             // (rifare le pagine, spostarle sotto la barra, preparare l'AI)
             Pref::Trim(on) => match &self.reader {

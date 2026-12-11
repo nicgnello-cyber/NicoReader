@@ -21,14 +21,15 @@ without downloading them. The interface is
 in English and
 Italian.
 
-## NicoHub
+## Download
 
-**NicoHub** keeps the Nico apps in one place. It comes with no apps: from its
-list you install NicoReader (and the apps still to come) with one click, and
-it appears among your apps as an icon that opens it. NicoHub tells you when an
-app has a new version and updates it with one click; the theme and the
-interface size you choose there apply to every app. NicoReader installed this
-way leaves its updates to NicoHub.
+NicoReader is installed and updated from **NicoHub**, which keeps the Nico
+apps in one place. NicoHub comes with no apps: from its list you install
+NicoReader (and the apps still to come) with one click, and it appears among
+your apps as an icon that opens it. Each app has its own version: when one is
+out, NicoHub shows it and updates that app alone with one click, and it
+updates itself the same way. The theme and the interface size you choose
+there apply to every app.
 
 | System | NicoHub |
 |---|---|
@@ -38,59 +39,48 @@ way leaves its updates to NicoHub.
 | **Linux**: any distribution, one file | [NicoHub-linux-x64.AppImage](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-linux-x64.AppImage) |
 | **Linux**: other distributions | [NicoHub-linux-x64.tar.gz](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-linux-x64.tar.gz) |
 
+To use it on Windows without installing anything:
+[zip x64](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-windows-x64.zip),
+[zip ARM64](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-windows-arm64.zip).
+What changed in each version: [Releases](https://github.com/nicgnello-cyber/NicoReader/releases).
+
 The apps go into a folder of their own (`%LOCALAPPDATA%\NicoHub\app` on
 Windows, `~/Library/Application Support/NicoHub/app` on macOS,
 `~/.local/share/NicoHub/app` on Linux), without administrator rights.
 Uninstalling NicoHub removes them too; reading progress and settings stay.
 
-## Download
-
-NicoReader on its own:
-
-| System | Installer |
-|---|---|
-| **Windows** (most PCs) | [NicoReader-windows-x64-setup.exe](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoReader-windows-x64-setup.exe) |
-| **Windows on ARM** (Snapdragon X, Surface Pro 11) | [NicoReader-windows-arm64-setup.exe](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoReader-windows-arm64-setup.exe) |
-| **macOS** 10.15 or later, Intel and Apple Silicon | [NicoReader-macos.dmg](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoReader-macos.dmg) |
-| **Linux**: Ubuntu, Debian, Mint | [NicoReader-linux-x64.deb](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoReader-linux-x64.deb) |
-| **Linux**: any distribution, one file | [NicoReader-linux-x64.AppImage](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoReader-linux-x64.AppImage) |
-| **Linux**: other distributions | [NicoReader-linux-x64.tar.gz](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoReader-linux-x64.tar.gz) |
-
-To use it on Windows without installing anything:
-[zip x64](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoReader-windows-x64.zip),
-[zip ARM64](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoReader-windows-arm64.zip).
-Earlier versions and what changed in each: [Releases](https://github.com/nicgnello-cyber/NicoReader/releases).
+Had NicoReader installed on its own (up to 0.7.0)? Install NicoHub, then
+NicoReader from its list: the settings, the library and the reading progress
+are the same. The old NicoReader can then be uninstalled.
 
 ## Installing
 
 **Windows.** Run the `-setup.exe`. It isn't signed, so the first time Windows
 SmartScreen shows a warning: click "More info", then "Run anyway". It
 installs for the current user without asking for administrator rights (you
-can choose "for all users" instead). It adds a Start menu entry, a desktop
-icon if you want one, double-click opening for CBZ, CBR, CB7 and CBT files
-(only if no other program opens them already), and NicoReader under "Open
-with" for PDFs too. Uninstall it from Settings → Apps.
+can choose "for all users" instead), with a Start menu entry and a desktop
+icon if you want one. Uninstall it from Settings → Apps. To open CBZ, CBR,
+CB7, CBT and PDF files with a double click: right click on one → Open with →
+Choose another app → NicoReader (or "Choose an app on your PC" and
+`%LOCALAPPDATA%\NicoHub\app\nicoreader\NicoReader.exe`).
 
-**macOS.** Open the dmg and drag NicoReader into Applications. It isn't
-signed with an Apple developer account, so macOS blocks it the first time:
-open it from System Settings → Privacy & Security → "Open Anyway" (only
-once), or from Terminal with
-`xattr -dr com.apple.quarantine /Applications/NicoReader.app`. Volumes open
-from the Finder (double-click on CBZ, CBR, CB7 and CBT files if no other app
-already opens them, "Open With" for those and for PDFs, or drag them, or a
-folder, onto the icon in the Dock), and from within the app (Cmd+O, or the
-library).
+**macOS.** Open the dmg and drag NicoHub into Applications. It isn't signed
+with an Apple developer account, so macOS blocks it the first time: open it
+from System Settings → Privacy & Security → "Open Anyway" (only once), or
+from Terminal with `xattr -dr com.apple.quarantine /Applications/NicoHub.app`.
+Once opened, NicoReader is among the apps of the Finder's "Open With" for
+CBZ, CBR, CB7, CBT and PDF files, and opens the volumes dragged onto its icon
+in the Dock.
 
-**Linux.** Install the `.deb` with a double click or with
-`sudo apt install ./NicoReader-linux-x64.deb`: NicoReader appears in the
-application menu, and the `nicoreader` command is available. With the
-tar.gz: extract it wherever you like, then `./installa.sh` adds NicoReader to
-the menu and to the programs that open CBZ, CBR, CB7, CBT and PDF files (for
-the current user only, no sudo needed); `./installa.sh --rimuovi` removes it
-again. The AppImage needs no installing: make it executable (`chmod +x
-NicoReader-linux-x64.AppImage`, or Properties → Allow executing) and open it.
-You need Vulkan drivers (Mesa or NVIDIA's) and libxkbcommon-x11, which
-every desktop already has.
+**Linux.** The AppImage needs no installing: make it executable (`chmod +x
+NicoHub-linux-x64.AppImage`, or Properties → Allow executing) and open it.
+With the tar.gz: extract it wherever you like, then `./installa.sh` adds
+NicoHub to the application menu (for the current user only, no sudo needed);
+`./installa.sh --rimuovi` removes it again. The same `installa.sh`, in
+NicoReader's folder (`~/.local/share/NicoHub/app/nicoreader/NicoReader`),
+adds NicoReader to the menu and to the programs that open CBZ, CBR, CB7, CBT
+and PDF files. You need Vulkan drivers (Mesa or NVIDIA's) and
+libxkbcommon-x11, which every desktop already has.
 
 The code also builds for Linux ARM64, but there are no packages for it yet.
 
@@ -234,13 +224,11 @@ A password-protected PDF asks for its password when you open it. On
 Windows and macOS NicoReader keeps it in the system keychain and doesn't
 ask again; on Linux it asks at each launch.
 
-At each launch NicoReader asks GitHub which version is the latest (nothing
-else is sent); when a newer one is out, it asks once per version: Update, What's
-new (the Release page) or Later. Update downloads the new version, checks it
-against the SHA-256 that GitHub publishes, closes, installs it and reopens
-where you were. It works with the Windows installer, on macOS, with the
-AppImage and with the Linux tar.gz folder; with the Windows zip or the .deb
-it opens the Release page instead. Turn the check off in Settings → Reading.
+NicoReader itself never goes online for its updates: NicoHub looks for them
+at each launch (it asks GitHub for its catalog of apps and for its own latest
+version, nothing else is sent) and installs them, checking each download
+against the SHA-256 written in the catalog. At the first launch of a new
+version, NicoReader says so for a few seconds.
 
 From the command line, after building it:
 
@@ -262,36 +250,58 @@ checks both.
 On Linux and macOS the PDF tests need pdfium in `vendor/pdfium/`:
 `pacchetto.sh` and `pacchetto-mac.sh` download it the first time they run.
 
-The packages to distribute (executable, pdfium, licenses; the zip and the
-installer for Windows, the AppImage, the tar.gz and the .deb for Linux, the dmg
-for macOS):
+The packages to distribute, each app with its own version (NicoHub: the zip
+and the installer for Windows, the AppImage and the tar.gz for Linux, the dmg
+for macOS; NicoReader: the zip, the tar.gz and the dmg that NicoHub installs):
 
     powershell -ExecutionPolicy Bypass -File pacchetto.ps1               (Windows x64)
     powershell -ExecutionPolicy Bypass -File pacchetto.ps1 -Arch arm64   (Windows ARM64)
     ./pacchetto.sh                                                       (Linux)
     ./pacchetto-mac.sh                                                   (macOS)
 
-The Windows installer needs Inno Setup 6 (`winget install
-JRSoftware.InnoSetup`); without it, `pacchetto.ps1` says so and builds only
-the zip. The .deb needs `dpkg-deb`, which Debian and Ubuntu have.
+Add `-App nicohub` or `-App nicoreader` (`nicohub` or `nicoreader` with the
+two `.sh` scripts) for one app only. NicoHub's Windows installer needs Inno
+Setup 6 (`winget install JRSoftware.InnoSetup`); without it, `pacchetto.ps1`
+says so and builds only the zip.
 
 GitHub Actions builds the same packages (`.github/workflows/pacchetti.yml`):
 manually from Actions → Pacchetti → Run workflow (choosing the systems), for
-every `v*` tag, and for pull requests that touch the code.
+every publishing tag, and for pull requests that touch the code.
 
-To publish a new version, with the Download links following it
-automatically: raise `version` in `rust/Cargo.toml`, merge, then create the
-tag, either from the GitHub website (Releases → Draft a new release → tag
-`v0.7.1`, create on publish → Publish release) or with
+### Publishing a version
 
-    git tag v0.7.1
-    git push origin v0.7.1
+Each app is published on its own, with its own tag:
 
-Actions builds the packages for every system and publishes them in the
-`v0.7.1` Release, under the version-less names the links use (it stops if the
-tag doesn't match the version in Cargo.toml), with the notes from
-`.github/note-release.md` if the Release has none. To rewrite only the notes
-of the current version: Run workflow with "note" checked.
+| App | Version in | Tag |
+|---|---|---|
+| NicoHub | `rust/crates/nicohub/Cargo.toml` | `v0.7.1` |
+| NicoReader | `rust/Cargo.toml` (the workspace's) | `nicoreader-v0.7.1` |
+
+Raise the app's `version`, merge, then create its tag, either from the GitHub
+website (Releases → Draft a new release → tag, create on publish → Publish
+release) or with
+
+    git tag nicoreader-v0.7.1
+    git push origin nicoreader-v0.7.1
+
+Actions builds that app's packages for every system (it stops if the tag
+doesn't match the version).
+
+- **NicoHub** (`v*`): it publishes them in the Release, under the
+  version-less names the Download links use, with the notes from
+  `.github/note-release.md` if the Release has none. It becomes the latest
+  Release, and NicoHub already installed offers to update itself. To rewrite
+  only the notes of the current version: Run workflow with "note" checked.
+- **NicoReader** (`nicoreader-v*`): its Release is turned into a pre-release
+  (it never becomes the latest one: from GitHub you download only NicoHub),
+  with the notes from `.github/note-app.md` if it has none. Then Actions
+  writes NicoReader's entry (version, files, sizes and SHA-256) into the
+  catalog, `app.json` in the `catalogo` pre-release, created the first time;
+  the other apps' entries stay as they are. NicoHub reads it at each launch
+  and offers the update.
+
+The first time, publish NicoReader before NicoHub: until the catalog exists,
+NicoHub has no apps to offer.
 
 ## License
 
