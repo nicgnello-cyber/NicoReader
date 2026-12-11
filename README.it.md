@@ -14,7 +14,7 @@ JPEG, PNG, WebP, GIF, BMP, AVIF e JPEG XL. Ha la libreria con le serie
 da destra a sinistra da soli) e i tag (personaggi, autori, categorie... da
 aggiungere anche mentre si legge), miniature, segnalibri, doppia pagina, nastro per i webtoon (riconosciuti da
 soli), zoom, lente, luminosità/contrasto/gamma, tasti personalizzabili,
-quattro temi (Nero, Grafite, Carta e Neon, in Impostazioni → Lettura), e un
+dieci temi (da Nero e Carta a Seppia, Notte e Alto contrasto, in Impostazioni → Lettura), e un
 ingrandimento AI facoltativo (Real-ESRGAN, sulla scheda video, senza niente
 da scaricare). La libreria può mostrare anche i volumi di un server Komga o
 Kavita, letti pagina per pagina senza scaricarli. In

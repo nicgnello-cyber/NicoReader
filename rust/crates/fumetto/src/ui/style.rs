@@ -186,6 +186,116 @@ const NEON: Palette = Palette::of(Base {
     shadow: 0.6,
 });
 
+/// Seppia: la carta ingiallita, inchiostro bruno, l'accento terra di Siena.
+const SEPIA: Palette = Palette::of(Base {
+    ground: 0xE9DCC3,
+    ink: 0x2E2418,
+    muted: 0x66563F,
+    accent: 0x9A4A1F,
+    accent_text: 0x86391A,
+    hair: 0xCDBD9F,
+    tick: 0xA69576,
+    plate: 0xDCCBAE,
+    surface: 0xF3E9D6,
+    knob: 0x5F513E,
+    on_accent: 0xFFFFFF,
+    veil: [0.0, 0.0, 0.0],
+    outline: 0.10,
+    shadow: 0.16,
+});
+
+/// Sakura: un rosa appena accennato, l'accento ciliegia.
+const SAKURA: Palette = Palette::of(Base {
+    ground: 0xF6E9EA,
+    ink: 0x2F2226,
+    muted: 0x6B575D,
+    accent: 0xB83A62,
+    accent_text: 0x9E3156,
+    hair: 0xD1B7BD,
+    tick: 0xB49AA1,
+    plate: 0xEBD9DC,
+    surface: 0xFCF4F5,
+    knob: 0x5E4A50,
+    on_accent: 0xFFFFFF,
+    veil: [0.0, 0.0, 0.0],
+    outline: 0.10,
+    shadow: 0.14,
+});
+
+/// Notte: blu notte, testi freddi, l'accento azzurro.
+const NIGHT: Palette = Palette::of(Base {
+    ground: 0x0D1321,
+    ink: 0xE4EAF5,
+    muted: 0x8C99B3,
+    accent: 0x4C7FE6,
+    accent_text: 0x7FA6F5,
+    hair: 0x26324A,
+    tick: 0x44557A,
+    plate: 0x172036,
+    surface: 0x141C2E,
+    knob: 0xD5DDEC,
+    on_accent: 0xFFFFFF,
+    veil: [0.8, 0.87, 1.0],
+    outline: 0.10,
+    shadow: 0.55,
+});
+
+/// Foresta: verde scuro di bosco, l'accento verde foglia.
+const FOREST: Palette = Palette::of(Base {
+    ground: 0x0E1612,
+    ink: 0xE3EADF,
+    muted: 0x8FA394,
+    accent: 0x3E8E50,
+    accent_text: 0x6CBF7E,
+    hair: 0x26352B,
+    tick: 0x46604E,
+    plate: 0x17241C,
+    surface: 0x142019,
+    knob: 0xD4DED2,
+    on_accent: 0xFFFFFF,
+    veil: [0.85, 1.0, 0.88],
+    outline: 0.09,
+    shadow: 0.55,
+});
+
+/// Ambra: nero con i testi color ambra, come i vecchi terminali; l'accento
+/// arancio bruciato.
+const AMBER: Palette = Palette::of(Base {
+    ground: 0x0B0905,
+    ink: 0xFFC266,
+    muted: 0xB8893F,
+    accent: 0xC2410C,
+    accent_text: 0xFF8C42,
+    hair: 0x3A2C14,
+    tick: 0x6B5124,
+    plate: 0x1A140A,
+    surface: 0x140F07,
+    knob: 0xFFC266,
+    on_accent: 0xFFE2B0,
+    veil: [1.0, 0.8, 0.5],
+    outline: 0.12,
+    shadow: 0.6,
+});
+
+/// Alto contrasto: nero, bianco e un giallo acceso, fili e velature piu'
+/// marcati; per chi vede poco.
+const CONTRAST: Palette = Palette::of(Base {
+    ground: 0x000000,
+    ink: 0xFFFFFF,
+    muted: 0xC8C8C8,
+    accent: 0xFFD60A,
+    accent_text: 0xFFD60A,
+    hair: 0x707070,
+    tick: 0xA0A0A0,
+    plate: 0x1A1A1A,
+    surface: 0x0A0A0A,
+    knob: 0xFFFFFF,
+    on_accent: 0x000000,
+    veil: [1.0, 1.0, 1.0],
+    outline: 0.30,
+    shadow: 0.6,
+});
+
 impl Palette {
     pub(crate) fn of_theme(theme: Theme) -> &'static Palette {
         match theme {
@@ -193,6 +303,12 @@ impl Palette {
             Theme::Graphite => &GRAPHITE,
             Theme::Paper => &PAPER,
             Theme::Neon => &NEON,
+            Theme::Sepia => &SEPIA,
+            Theme::Sakura => &SAKURA,
+            Theme::Night => &NIGHT,
+            Theme::Forest => &FOREST,
+            Theme::Amber => &AMBER,
+            Theme::Contrast => &CONTRAST,
         }
     }
 }

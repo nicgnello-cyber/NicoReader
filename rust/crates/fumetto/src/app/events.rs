@@ -358,11 +358,15 @@ impl App {
         }
         if self.press.is_some() {
             let ctx = input_context!(self);
-            if let Some(cmd) = self.ui.drag(x, &ctx) {
+            if let Handled::Yes(cmd) = self.ui.drag(x, &ctx) {
                 if let Some(p) = &mut self.press {
                     p.dragged = true;
                 }
-                return self.run(cmd, event_loop);
+                self.request_redraw();
+                if let Some(cmd) = cmd {
+                    self.run(cmd, event_loop);
+                }
+                return;
             }
         }
         if let Some(press) = &mut self.press {
@@ -378,8 +382,11 @@ impl App {
     pub(super) fn left_down(&mut self, event_loop: &ActiveEventLoop) {
         self.press = Some(Press { x: self.cursor.0, y: self.cursor.1, dragged: false });
         let ctx = input_context!(self);
-        if let Some(cmd) = self.ui.press(self.cursor.0, self.cursor.1, &ctx) {
-            self.run(cmd, event_loop);
+        if let Handled::Yes(cmd) = self.ui.press(self.cursor.0, self.cursor.1, &ctx) {
+            self.request_redraw();
+            if let Some(cmd) = cmd {
+                self.run(cmd, event_loop);
+            }
         }
     }
 

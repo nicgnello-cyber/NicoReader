@@ -464,17 +464,22 @@ impl Ui {
     }
 
     /// Il tasto del mouse premuto: nelle impostazioni puo' cominciare a
-    /// trascinare una regolazione.
-    pub fn press(&mut self, x: f32, y: f32, ctx: &Context) -> Option<Command> {
-        if self.menu.is_some() || self.goto.is_some() || self.form.is_some() || self.tags.is_some() {
-            return None;
+    /// trascinare una regolazione o la barra dei temi.
+    pub fn press(&mut self, x: f32, y: f32, ctx: &Context) -> Handled {
+        match &mut self.prefs {
+            Some(p) if self.menu.is_none() && self.goto.is_none() && self.form.is_none() && self.tags.is_none() => {
+                p.press(&ctx.prefs_view(), ctx.view, ctx.scale, x, y)
+            }
+            _ => Handled::No,
         }
-        self.prefs.as_mut()?.press(&ctx.prefs_view(), ctx.view, ctx.scale, x, y)
     }
 
     /// Il mouse si muove con il tasto premuto.
-    pub fn drag(&mut self, x: f32, ctx: &Context) -> Option<Command> {
-        self.prefs.as_mut()?.drag(&ctx.prefs_view(), ctx.view, ctx.scale, x)
+    pub fn drag(&mut self, x: f32, ctx: &Context) -> Handled {
+        match &mut self.prefs {
+            Some(p) => p.drag(&ctx.prefs_view(), ctx.view, ctx.scale, x),
+            None => Handled::No,
+        }
     }
 
     /// Fa comparire la didascalia (o la tiene a schermo).

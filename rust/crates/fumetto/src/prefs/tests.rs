@@ -14,10 +14,13 @@ fn trascinare_la_luminosita() {
     let top = p.tops(&rows, &g)[0];
     let (tx, tw, ty) = g.track(top);
     // tre quarti della pista: +50
-    assert_eq!(p.press(&View::of(&st, &km), VIEW, 1.0, tx + tw * 0.75, ty), Some(Command::Pref(Pref::Brightness(50))));
+    assert_eq!(
+        p.press(&View::of(&st, &km), VIEW, 1.0, tx + tw * 0.75, ty),
+        Handled::Yes(Some(Command::Pref(Pref::Brightness(50))))
+    );
     assert_eq!(
         p.drag(&View::of(&st, &km), VIEW, 1.0, tx - 100.0),
-        Some(Command::Pref(Pref::Brightness(-100))),
+        Handled::Yes(Some(Command::Pref(Pref::Brightness(-100)))),
         "oltre il bordo: il minimo"
     );
     assert_eq!(p.click(&View::of(&st, &km), VIEW, 1.0, tx, ty), Handled::Yes(None), "rilasciando non cambia altro");
@@ -153,9 +156,56 @@ fn il_tema_si_sceglie_dai_campioni() {
     let v = View::of(&st, &km);
     assert_eq!(p.key(Key::Right, &v, VIEW, 1.0), Handled::Yes(Some(Command::Pref(Pref::Theme(Theme::Neon)))));
     assert_eq!(p.key(Key::Left, &v, VIEW, 1.0), Handled::Yes(Some(Command::Pref(Pref::Theme(Theme::Graphite)))));
-    st.theme = Theme::Neon;
+    st.theme = Theme::Contrast;
     assert_eq!(p.key(Key::Right, &View::of(&st, &km), VIEW, 1.0), Handled::Yes(None));
     // i campioni stanno nel foglio, uno accanto all'altro
     assert!(swatches.windows(2).all(|p| p[0][0] + p[0][2] < p[1][0]));
-    assert!(swatches[3][0] + swatches[3][2] <= g.x + g.w - g.pad + 0.5);
+    assert!(swatches[SHOWN - 1][0] + swatches[SHOWN - 1][2] <= g.x + g.w - g.pad + 0.5);
+}
+
+#[test]
+fn la_barra_scorre_i_temi() {
+    let (mut p, mut st, km) = open(Tab::Reading);
+    let g = Geo::new(VIEW, 1.0);
+    let top = p.tops(&p.rows(&View::of(&st, &km)), &g)[0];
+    let swatch = |p: &mut Prefs, st: &Settings, k: usize| {
+        let [x, y, w, h] = g.swatches(top)[k];
+        p.click(&View::of(st, &km), VIEW, 1.0, x + w / 2.0, y + h / 2.0)
+    };
+    // si apre con il tema scelto a schermo
+    assert_eq!(p.first_theme(Theme::Black), 0);
+    assert_eq!(p.first_theme(Theme::Night), 3, "quanto basta: Notte a destra");
+    assert_eq!(p.first_theme(Theme::Contrast), LAST_FIRST);
+
+    // la maniglia, presa e portata oltre la fine della pista: in fondo
+    let [tx, tw, ty, th] = g.theme_track(top);
+    let (mx, mw) = g.theme_thumb(top, 0);
+    assert_eq!((mx, mw), (tx, (tw * SHOWN as f32 / Theme::ALL.len() as f32).round()));
+    let v = View::of(&st, &km);
+    assert_eq!(p.press(&v, VIEW, 1.0, mx + 10.0, ty + th / 2.0), Handled::Yes(None));
+    assert_eq!(p.first_theme(st.theme), 0, "presa senza spostarla non scorre");
+    assert_eq!(p.drag(&v, VIEW, 1.0, tx + tw + 200.0), Handled::Yes(None));
+    assert_eq!(p.first_theme(st.theme), LAST_FIRST);
+    assert_eq!(p.click(&v, VIEW, 1.0, tx + tw, ty), Handled::Yes(None), "lasciandola non si sceglie niente");
+    // ora il primo campione e' Notte
+    assert_eq!(swatch(&mut p, &st, 0), Handled::Yes(Some(Command::Pref(Pref::Theme(Theme::Night)))));
+
+    // un clic sulla pista porta li' il centro della maniglia
+    let each = tw / Theme::ALL.len() as f32;
+    p.press(&v, VIEW, 1.0, tx + 3.0 * each, ty + th / 2.0);
+    p.click(&v, VIEW, 1.0, tx + 3.0 * each, ty + th / 2.0);
+    assert_eq!(p.first_theme(st.theme), 1, "centro sul quarto tratto: dal secondo tema");
+    assert_eq!(g.theme_thumb(top, 1).0, (tx + each).round());
+
+    // le frecce (la riga e' scelta dal clic sul campione) scorrono quanto
+    // basta per vedere il tema nuovo
+    st.theme = Theme::Sakura; // fuori, a destra
+    assert_eq!(
+        p.key(Key::Right, &View::of(&st, &km), VIEW, 1.0),
+        Handled::Yes(Some(Command::Pref(Pref::Theme(Theme::Night))))
+    );
+    assert_eq!(p.first_theme(st.theme), 3);
+    st.theme = Theme::Neon; // a sinistra, dal quarto
+    p.key(Key::Left, &View::of(&st, &km), VIEW, 1.0);
+    assert_eq!(p.first_theme(st.theme), 2, "Carta a sinistra");
 }

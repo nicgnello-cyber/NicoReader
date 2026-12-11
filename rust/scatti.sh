@@ -7,8 +7,8 @@
 # Uso (nella cartella rust):
 #   ./scatti.sh [larghezza altezza scala]      (di serie 1920 1080 1)
 #
-# I PNG finiscono in scatti/ (il tema Nero) e in scatti/grafite, scatti/carta,
-# scatti/neon (gli altri temi). Serve una scheda video, anche finta: su Linux
+# I PNG finiscono in scatti/ (il tema Nero) e in scatti/<tema> per gli altri
+# (grafite, carta, neon, ...). Serve una scheda video, anche finta: su Linux
 # senza schermo basta lavapipe (mesa-vulkan-drivers) con WGPU_BACKEND=vulkan.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -23,7 +23,7 @@ cargo run -q -p fumetto-strumenti -- libreria-di-prova "$prova"
 volume="$prova/Nebbia sul Porto/Nebbia sul Porto v02.cbz"
 cargo run -q -p fumetto-probe -- scatto "$volume" scatti "$@"
 cargo run -q -p fumetto-probe -- libreria "$prova" scatti "$@"
-for tema in grafite carta neon; do
+for tema in grafite carta neon seppia sakura notte foresta ambra alto-contrasto; do
     cargo run -q -p fumetto-probe -- scatto "$volume" "scatti/$tema" "$@" --tema="$tema"
     cargo run -q -p fumetto-probe -- libreria "$prova" "scatti/$tema" "$@" --tema="$tema"
 done

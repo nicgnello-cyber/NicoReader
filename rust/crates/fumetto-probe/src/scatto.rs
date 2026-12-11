@@ -371,6 +371,17 @@ fn settings_shots(studio: &mut Studio, now: Instant, unchanged: &dyn Fn(&mut Rea
         ui.motion(ctx.view.0 - 60.0 * ctx.scale, 300.0 * ctx.scale, ctx, now);
         ui.key(Key::Down, ctx);
     })?;
+    // la barra dei temi trascinata fino in fondo: gli ultimi quattro, e un
+    // punto sulla pista dove sta il tema scelto
+    studio.shot("impostazioni-temi", Look::bar(), unchanged, &|ui, ctx| {
+        ui.prefs = prefs(fumetto::prefs::Tab::Reading);
+        let s = ctx.scale;
+        let left = ctx.view.0 - (440.0 * s).min(ctx.view.0).round() + (32.0 * s).round();
+        let bar = (124.0 + 128.0) * s;
+        ui.press(left + 20.0 * s, bar, ctx);
+        ui.drag(ctx.view.0, ctx);
+        ui.motion(ctx.view.0 - 60.0 * s, bar, ctx, now);
+    })?;
     studio.shot("impostazioni-lente", Look::bar(), unchanged, &|ui, ctx| {
         ui.prefs = prefs(fumetto::prefs::Tab::Lens);
         ui.motion(ctx.view.0 - 200.0 * ctx.scale, 190.0 * ctx.scale, ctx, now);

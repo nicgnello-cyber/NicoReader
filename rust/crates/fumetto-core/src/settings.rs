@@ -238,10 +238,33 @@ pub enum Theme {
     Paper,
     /// Scuro con l'accento fucsia acceso, su un nero bluastro.
     Neon,
+    /// Chiaro e caldo, come la carta ingiallita.
+    Sepia,
+    /// Chiaro, rosa tenue, l'accento ciliegia.
+    Sakura,
+    /// Blu notte, l'accento azzurro.
+    Night,
+    /// Verde scuro di bosco, l'accento verde.
+    Forest,
+    /// Nero con i testi color ambra, come un vecchio terminale.
+    Amber,
+    /// Nero, bianco e giallo: il massimo contrasto, per chi vede poco.
+    Contrast,
 }
 
 impl Theme {
-    pub const ALL: [Theme; 4] = [Theme::Black, Theme::Graphite, Theme::Paper, Theme::Neon];
+    pub const ALL: [Theme; 10] = [
+        Theme::Black,
+        Theme::Graphite,
+        Theme::Paper,
+        Theme::Neon,
+        Theme::Sepia,
+        Theme::Sakura,
+        Theme::Night,
+        Theme::Forest,
+        Theme::Amber,
+        Theme::Contrast,
+    ];
 }
 
 /// Un tema che questa versione non conosce (scritto da una piu' nuova) vale
@@ -252,6 +275,12 @@ impl<'de> Deserialize<'de> for Theme {
             "graphite" => Theme::Graphite,
             "paper" => Theme::Paper,
             "neon" => Theme::Neon,
+            "sepia" => Theme::Sepia,
+            "sakura" => Theme::Sakura,
+            "night" => Theme::Night,
+            "forest" => Theme::Forest,
+            "amber" => Theme::Amber,
+            "contrast" => Theme::Contrast,
             _ => Theme::Black,
         })
     }

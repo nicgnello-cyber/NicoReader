@@ -12,8 +12,8 @@ organized by series (from ComicInfo.xml when a volume has one, so manga also
 open right to left on their own) and tags (characters, authors, genres...
 that you can also add while reading), thumbnails, bookmarks, two-page spreads, a vertical strip
 for webtoons (detected automatically), zoom, a magnifier,
-brightness/contrast/gamma, customizable keys, four themes (Black, Graphite,
-Paper and Neon, in Settings → Reading), and optional AI upscaling
+brightness/contrast/gamma, customizable keys, ten themes (from Black and
+Paper to Sepia, Night and High contrast, in Settings → Reading), and optional AI upscaling
 (Real-ESRGAN, on the graphics card, nothing to download). The library can
 also show the volumes of a Komga or Kavita server, read page by page
 without downloading them. The interface is

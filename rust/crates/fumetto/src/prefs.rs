@@ -182,7 +182,8 @@ enum Row {
         keys: Vec<String>,
     },
     Note(&'static str),
-    /// I temi, uno accanto all'altro: un campione per ognuno.
+    /// I temi, uno accanto all'altro: un campione per ognuno; se ne vedono
+    /// [`SHOWN`], gli altri si raggiungono con la barra sotto.
     Themes {
         current: Theme,
     },
@@ -197,7 +198,7 @@ impl Row {
             Row::Toggle { .. } | Row::Stepper { .. } | Row::Button { .. } => 46.0,
             Row::Key { .. } => 38.0,
             Row::Note(_) => 40.0 + NOTE_LINE * lines.saturating_sub(1) as f32,
-            Row::Themes { .. } => 122.0,
+            Row::Themes { .. } => 140.0,
         }
     }
 
@@ -217,6 +218,9 @@ enum Hit {
     More(usize),
     /// Il campione di un tema, nella sua riga.
     Swatch(usize, Theme),
+    /// La barra sotto i temi: la maniglia, o la pista fuori di essa.
+    ThemeThumb(usize),
+    ThemeTrack(usize),
 }
 
 const WIDTH: f32 = 440.0;
@@ -224,6 +228,12 @@ const WIDTH: f32 = 440.0;
 const NOTE_LINE: f32 = 16.0;
 /// Dove cominciano le righe, sotto titolo e sezioni.
 const HEADER: f32 = 124.0;
+/// Quanti campioni dei temi si vedono insieme.
+const SHOWN: usize = 4;
+/// Il primo campione che si vede, con la riga dei temi scorsa fino in fondo.
+const LAST_FIRST: usize = Theme::ALL.len() - SHOWN;
+/// La barra per scorrere i temi, dalla cima della loro riga, in punti.
+const THEME_BAR: f32 = 126.0;
 
 /// Le misure del foglio per questa finestra.
 struct Geo {
@@ -255,15 +265,42 @@ impl Geo {
         (self.x + self.pad + i as f32 * tw, tw)
     }
 
-    /// I campioni dei temi in una riga con la cima in `top`: x, y,
-    /// larghezza, altezza di ognuno, nell'ordine di `Theme::ALL`.
-    fn swatches(&self, top: f32) -> [[f32; 4]; 4] {
+    /// I posti dei campioni nella riga dei temi con la cima in `top`: x, y,
+    /// larghezza, altezza di ognuno, da sinistra.
+    fn swatches(&self, top: f32) -> [[f32; 4]; SHOWN] {
         let s = self.s;
         let gap = (10.0 * s).round();
-        let w = ((self.w - 2.0 * self.pad - 3.0 * gap) / 4.0).floor();
+        let n = SHOWN as f32;
+        let w = ((self.w - 2.0 * self.pad - (n - 1.0) * gap) / n).floor();
         let (y, h) = ((top + 42.0 * s).round(), (48.0 * s).round());
         std::array::from_fn(|i| [self.x + self.pad + i as f32 * (w + gap), y, w, h])
     }
+
+    /// La pista della barra sotto i temi: x, larghezza, y, altezza.
+    fn theme_track(&self, top: f32) -> [f32; 4] {
+        let h = (4.0 * self.s).round().max(2.0);
+        [self.x + self.pad, self.w - 2.0 * self.pad, (top + THEME_BAR * self.s).round(), h]
+    }
+
+    /// La maniglia della barra, con `first` il primo tema che si vede: x e
+    /// larghezza. La pista e' divisa in un tratto per tema e la maniglia
+    /// copre i tratti dei temi a schermo.
+    fn theme_thumb(&self, top: f32, first: usize) -> (f32, f32) {
+        let [tx, tw, ..] = self.theme_track(top);
+        let each = tw / Theme::ALL.len() as f32;
+        ((tx + first as f32 * each).round(), (SHOWN as f32 * each).round())
+    }
+}
+
+/// Dove sta un tema in `Theme::ALL`.
+fn theme_index(theme: Theme) -> usize {
+    Theme::ALL.iter().position(|&t| t == theme).unwrap_or(0)
+}
+
+/// Il primo campione che si vede, spostato quanto basta (e non di piu')
+/// perche' si veda anche il tema `k`.
+fn reveal(first: usize, k: usize) -> usize {
+    first.clamp((k + 1).saturating_sub(SHOWN), k).min(LAST_FIRST)
 }
 
 /// Il nome di un tema.
@@ -273,6 +310,12 @@ fn theme_name(theme: Theme) -> &'static str {
         Theme::Graphite => t("Grafite", "Graphite"),
         Theme::Paper => t("Carta", "Paper"),
         Theme::Neon => "Neon",
+        Theme::Sepia => t("Seppia", "Sepia"),
+        Theme::Sakura => "Sakura",
+        Theme::Night => t("Notte", "Night"),
+        Theme::Forest => t("Foresta", "Forest"),
+        Theme::Amber => t("Ambra", "Amber"),
+        Theme::Contrast => t("Alto contrasto", "High contrast"),
     }
 }
 
@@ -287,6 +330,12 @@ pub struct Prefs {
     capture: Option<Bind>,
     /// La regolazione che si sta trascinando.
     drag: Option<Slider>,
+    /// Il primo tema che si vede nella riga dei campioni; finche' non la si
+    /// scorre, quanto basta per vedere quello scelto.
+    themes_from: Option<usize>,
+    /// Si trascina la maniglia della barra dei temi: il punto dove la si e'
+    /// presa, in pixel dal suo bordo sinistro.
+    theme_grab: Option<f32>,
     /// Quante righe prende ogni nota, misurate disegnando: le note di una
     /// riga non lasciano il vuoto di due. Finche' non si e' disegnato, due.
     note_lines: RefCell<HashMap<&'static str, usize>>,
@@ -318,7 +367,19 @@ impl Prefs {
         x >= Geo::new(view, s).x
     }
 
-    /// La cima di ogni riga, in pixel della finestra (gia' scorse).
+    /// Il primo tema che si vede nella riga dei campioni.
+    fn first_theme(&self, current: Theme) -> usize {
+        self.themes_from.unwrap_or_else(|| reveal(0, theme_index(current)))
+    }
+
+    /// Porta la maniglia della barra dei temi con il bordo sinistro in `x`;
+    /// i campioni scorrono a temi interi, al piu' vicino.
+    fn scroll_themes(&mut self, g: &Geo, x: f32) {
+        let [tx, tw, ..] = g.theme_track(0.0);
+        let each = tw / Theme::ALL.len() as f32;
+        self.themes_from = Some(((x - tx) / each).round().clamp(0.0, LAST_FIRST as f32) as usize);
+    }
+
     /// L'altezza di una riga, in punti (di una nota, con le righe misurate).
     fn row_h(&self, row: &Row) -> f32 {
         let lines = match row {
@@ -328,6 +389,7 @@ impl Prefs {
         row.height(lines)
     }
 
+    /// La cima di ogni riga, in pixel della finestra (gia' scorse).
     fn tops(&self, rows: &[Row], g: &Geo) -> Vec<f32> {
         let mut at = HEADER * g.s - self.scroll;
         rows.iter()
@@ -371,10 +433,16 @@ impl Prefs {
                 return Some(Hit::Less(i));
             }
         }
-        if let Row::Themes { .. } = rows[i] {
-            let found = g.swatches(tops[i]).iter().position(|&[sx, _, sw, _]| x >= sx && x < sx + sw);
-            if let Some(k) = found {
-                return Some(Hit::Swatch(i, Theme::ALL[k]));
+        if let Row::Themes { current } = rows[i] {
+            let first = self.first_theme(current);
+            let [tx, tw, ty, _] = g.theme_track(tops[i]);
+            if y >= ty - 10.0 * s {
+                if x >= tx && x < tx + tw {
+                    let (mx, mw) = g.theme_thumb(tops[i], first);
+                    return Some(if x >= mx && x < mx + mw { Hit::ThemeThumb(i) } else { Hit::ThemeTrack(i) });
+                }
+            } else if let Some(k) = g.swatches(tops[i]).iter().position(|&[sx, _, sw, _]| x >= sx && x < sx + sw) {
+                return Some(Hit::Swatch(i, Theme::ALL[first + k]));
             }
         }
         rows[i].selectable().then_some(Hit::Row(i))
@@ -389,24 +457,45 @@ impl Prefs {
     }
 
     /// Il tasto del mouse premuto: su una regolazione, la sposta subito (e
-    /// comincia a trascinarla).
-    pub fn press(&mut self, v: &View, view: (f32, f32), s: f32, x: f32, y: f32) -> Option<Command> {
+    /// comincia a trascinarla); sulla barra dei temi, prende la maniglia (o
+    /// la porta li', se si e' premuto sulla pista).
+    pub fn press(&mut self, v: &View, view: (f32, f32), s: f32, x: f32, y: f32) -> Handled {
         let g = Geo::new(view, s);
         let rows = self.rows(v);
-        let Some(Hit::Row(i)) = self.hit(&rows, &g, x, y) else { return None };
-        let Row::Slider { which, .. } = rows[i] else { return None };
-        self.drag = Some(which);
-        self.selected = Some(i);
-        self.slide(&g, &rows, i, x)
+        match self.hit(&rows, &g, x, y) {
+            Some(Hit::Row(i)) => {
+                let Row::Slider { which, .. } = rows[i] else { return Handled::No };
+                self.drag = Some(which);
+                self.selected = Some(i);
+                Handled::Yes(self.slide(&g, &rows, i, x))
+            }
+            Some(hit @ (Hit::ThemeThumb(i) | Hit::ThemeTrack(i))) => {
+                let Row::Themes { current } = rows[i] else { return Handled::No };
+                let (mx, mw) = g.theme_thumb(0.0, self.first_theme(current));
+                // presa, la maniglia resta sotto il mouse dove la si e' presa;
+                // dalla pista, ci arriva con il centro
+                let grab = if hit == Hit::ThemeThumb(i) { x - mx } else { mw / 2.0 };
+                self.theme_grab = Some(grab);
+                self.scroll_themes(&g, x - grab);
+                Handled::Yes(None)
+            }
+            _ => Handled::No,
+        }
     }
 
     /// Il mouse si muove con il tasto premuto.
-    pub fn drag(&mut self, v: &View, view: (f32, f32), s: f32, x: f32) -> Option<Command> {
-        let which = self.drag?;
+    pub fn drag(&mut self, v: &View, view: (f32, f32), s: f32, x: f32) -> Handled {
         let g = Geo::new(view, s);
+        if let Some(grab) = self.theme_grab {
+            self.scroll_themes(&g, x - grab);
+            return Handled::Yes(None);
+        }
+        let Some(which) = self.drag else { return Handled::No };
         let rows = self.rows(v);
-        let i = rows.iter().position(|r| matches!(r, Row::Slider { which: w, .. } if *w == which))?;
-        self.slide(&g, &rows, i, x)
+        match rows.iter().position(|r| matches!(r, Row::Slider { which: w, .. } if *w == which)) {
+            Some(i) => Handled::Yes(self.slide(&g, &rows, i, x)),
+            None => Handled::No,
+        }
     }
 
     fn slide(&self, g: &Geo, rows: &[Row], i: usize, x: f32) -> Option<Command> {
@@ -417,11 +506,15 @@ impl Prefs {
         Some(Command::Pref(which.pref(lo + f * (hi - lo))))
     }
 
-    /// Un clic (tasto rilasciato senza trascinare).
+    /// Il tasto rilasciato: un clic, se non si stava trascinando (una
+    /// regolazione o la barra dei temi finisce dove la si lascia).
     pub fn click(&mut self, v: &View, view: (f32, f32), s: f32, x: f32, y: f32) -> Handled {
         let g = Geo::new(view, s);
         let rows = self.rows(v);
-        let was_drag = self.drag.take().is_some();
+        let (slider, themes) = (self.drag.take(), self.theme_grab.take());
+        if slider.is_some() || themes.is_some() {
+            return Handled::Yes(None);
+        }
         let cmd = match self.hit(&rows, &g, x, y) {
             Some(Hit::Close) => Some(Command::Act(Action::ToggleSettings)),
             Some(Hit::Tab(tab)) => {
@@ -440,7 +533,7 @@ impl Prefs {
                 self.selected = Some(i);
                 Some(Command::Pref(Pref::Theme(theme)))
             }
-            Some(Hit::Row(i)) if !was_drag => {
+            Some(Hit::Row(i)) => {
                 self.selected = Some(i);
                 self.choose(&rows[i])
             }
@@ -509,8 +602,10 @@ impl Prefs {
                     }
                     Some(Row::Toggle { on, pref, .. }) if *on != more => Some(Command::Pref(pref.clone())),
                     Some(Row::Themes { current }) => {
-                        let at = Theme::ALL.iter().position(|t| t == current).unwrap_or(0);
+                        let at = theme_index(*current);
                         let next = if more { (at + 1).min(Theme::ALL.len() - 1) } else { at.saturating_sub(1) };
+                        // il tema nuovo si vede sempre: la riga scorre quanto basta
+                        self.themes_from = Some(reveal(self.first_theme(*current), next));
                         (next != at).then(|| Command::Pref(Pref::Theme(Theme::ALL[next])))
                     }
                     _ => None,
