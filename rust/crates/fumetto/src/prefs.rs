@@ -38,8 +38,6 @@ pub enum Pref {
     Trim(bool),
     Upscale(bool),
     Hud(bool),
-    /// Chiedere a GitHub se c'e' una versione nuova.
-    CheckUpdates(bool),
     /// Riaprire l'ultimo volume letto all'avvio.
     ResumeLast(bool),
     /// Secondi della presentazione.

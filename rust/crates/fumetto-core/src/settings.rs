@@ -39,13 +39,9 @@ pub struct Settings {
     /// I tasti scelti da chi legge, per nome del comando ("lente": ["Z"]);
     /// i comandi che non ci sono hanno i tasti di serie.
     pub keys: BTreeMap<String, Vec<String>>,
-    /// Chiedere a GitHub, a ogni avvio, se c'e' una versione nuova.
-    pub check_updates: bool,
     /// All'avvio senza un volume da aprire, riaprire l'ultimo letto. Spento
     /// di serie: si comincia dalla libreria (o dagli ultimi letti).
     pub resume_last: bool,
-    /// L'ultima versione nuova gia' proposta: non la si ripropone.
-    pub update_offered: String,
     /// La versione dell'ultimo avvio: se e' cambiata, NicoReader e' stato
     /// aggiornato e lo dice.
     pub last_version: String,
@@ -118,9 +114,7 @@ impl Default for Settings {
             lens_zoom: 2.5,
             lens_size: 150.0,
             keys: BTreeMap::new(),
-            check_updates: true,
             resume_last: false,
-            update_offered: String::new(),
             last_version: String::new(),
             library_folders: false,
             library_folder: None,

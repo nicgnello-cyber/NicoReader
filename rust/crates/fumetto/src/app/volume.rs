@@ -335,14 +335,14 @@ impl App {
         self.notices.push_back(text);
     }
 
-    /// Mostra cio' che aspetta, prima gli avvisi e poi la proposta di una
-    /// versione nuova: solo a finestra visibile, e un dialogo alla volta.
+    /// Mostra cio' che aspetta: solo a finestra visibile, e un dialogo alla
+    /// volta.
     pub(super) fn show_pending(&mut self) {
         if !self.visible() {
             return;
         }
         // appena aggiornato: lo si dice a finestra visibile, e per qualche secondo
-        if std::mem::take(&mut self.updates.just_updated) {
+        if std::mem::take(&mut self.just_updated) {
             let note = if fumetto_core::lingua::italian() {
                 format!("NicoReader aggiornato alla {}", env!("CARGO_PKG_VERSION"))
             } else {
@@ -358,8 +358,6 @@ impl App {
         if let Some(text) = self.notices.pop_front() {
             dialog::error(window, text, self.proxy.clone());
             self.dialog = true;
-        } else if let Some(release) = self.updates.offer.take() {
-            self.offer_update(release);
         }
     }
 

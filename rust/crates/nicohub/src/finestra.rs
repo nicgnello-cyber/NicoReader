@@ -1,7 +1,8 @@
 //! La finestra di NicoHub: winit e la scheda video. Gli eventi diventano
 //! azioni sullo stato (stato.rs), lo stato si disegna (ui.rs) e i clic si
-//! cercano fra i punti dell'ultimo disegno. Il catalogo e le installazioni
-//! lavorano in thread a parte e tornano qui come eventi.
+//! cercano fra i punti dell'ultimo disegno. Il catalogo, l'ultima versione
+//! di NicoHub, le installazioni e l'aggiornamento di NicoHub lavorano in
+//! thread a parte e tornano qui come eventi.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -11,6 +12,7 @@ use fumetto_render::{Gpu, Overlay, wgpu};
 use nico_aspetto::Aspetto;
 use nico_aspetto::lingua::t;
 use nico_rilasci::Release;
+use nico_rilasci::aggiorna::{self, Plan};
 use nicohub::catalogo::{self, Catalog};
 use nicohub::installa::{self, Failure, Step};
 use nicohub::installate::{self, Installed};
@@ -26,14 +28,23 @@ use winit::window::{CursorIcon, Window, WindowId};
 /// Chi chiede, per GitHub.
 const AGENT: &str = concat!("NicoHub/", env!("CARGO_PKG_VERSION"));
 
+/// NicoHub si aggiorna da se': i nomi dei suoi file.
+const SELF: aggiorna::App = aggiorna::App { name: "NicoHub", exe: "nicohub" };
+
 /// Quanto scorre la pagina per una tacca della rotella o una freccia, in punti.
 const STEP: f32 = 60.0;
 
 /// Cio' che arriva dai thread di lavoro.
 pub enum Event {
-    Catalog(Result<(Release, Catalog), String>),
+    Catalog(Result<Catalog, String>),
     Step(String, Step),
     Done(String, Result<Installed, Failure>),
+    /// L'ultima Release di NicoHub.
+    HubRelease(Release),
+    HubStep(Step),
+    /// NicoHub aggiornato (si chiude: lo riapre l'installer o chi aspetta),
+    /// o perche' no.
+    HubDone(Result<(), String>),
 }
 
 /// La finestra e cio' che serve per disegnarci.
@@ -56,6 +67,8 @@ pub struct HubApp {
     /// L'ultimo disegno: dove si clicca, quanto e' alta la pagina.
     drawn: Option<Drawn>,
     cursor: (f32, f32),
+    /// La versione nuova di NicoHub, e come si installa qui (se si puo').
+    hub_release: Option<(Release, Option<Plan>)>,
 }
 
 impl HubApp {
@@ -69,7 +82,7 @@ impl HubApp {
         nico_stile::set_theme(chosen.theme);
         let root = installate::root();
         let hub = Hub::new(installate::scan(&root), chosen);
-        HubApp { proxy, gfx: None, hub, root, look, drawn: None, cursor: (0.0, 0.0) }
+        HubApp { proxy, gfx: None, hub, root, look, drawn: None, cursor: (0.0, 0.0), hub_release: None }
     }
 
     /// Pixel per punto: quelli dello schermo per la grandezza scelta.
@@ -89,6 +102,67 @@ impl HubApp {
         let proxy = self.proxy.clone();
         let _ = std::thread::Builder::new().name("catalogo".into()).spawn(move || {
             let _ = proxy.send_event(Event::Catalog(catalogo::fetch(AGENT)));
+        });
+    }
+
+    /// Chiede l'ultima versione di NicoHub, in un thread a parte (prima toglie
+    /// cio' che era rimasto dagli aggiornamenti di prima). Senza rete non
+    /// dice niente: lo dice gia' il catalogo.
+    fn check_hub(&self) {
+        let proxy = self.proxy.clone();
+        let _ = std::thread::Builder::new().name("nicohub".into()).spawn(move || {
+            SELF.cleanup();
+            if let Ok(release) = nico_rilasci::latest(AGENT) {
+                let _ = proxy.send_event(Event::HubRelease(release));
+            }
+        });
+    }
+
+    /// E' arrivata l'ultima Release: se e' di NicoHub (il tag "v0.7.2"; non
+    /// quella di un'app, pubblicata per sbaglio come ultima) ed e' piu' nuova,
+    /// come si installa qui.
+    fn hub_arrived(&mut self, release: Release) {
+        let current = env!("CARGO_PKG_VERSION");
+        if release.tag != format!("v{}", release.version) || !nico_rilasci::newer(&release.version, current) {
+            return;
+        }
+        let plan = SELF.plan(&release);
+        self.hub.hub_release(&release.version, current, plan.as_ref().map(|p| p.asset().size));
+        self.hub_release = Some((release, plan));
+    }
+
+    /// Aggiorna NicoHub, in un thread a parte: scarica, controlla, installa.
+    /// Dove non si puo', apre la pagina della versione nuova.
+    fn update_hub(&mut self) {
+        let now = Instant::now();
+        let Some((release, plan)) = &self.hub_release else { return };
+        let Some(plan) = plan.clone() else {
+            if let Err(e) = open_url(&release.url) {
+                self.hub.say(e, now);
+            }
+            return;
+        };
+        if !self.hub.start_hub_update(now) {
+            return;
+        }
+        let proxy = self.proxy.clone();
+        let _ = std::thread::Builder::new().name("aggiorna".into()).spawn(move || {
+            let step = |step| {
+                let _ = proxy.send_event(Event::HubStep(step));
+            };
+            let result = SELF
+                .download(plan.asset(), AGENT, &mut |n| step(Step::Download(n)))
+                .map_err(|e| installa::explain(&e))
+                .and_then(|file| {
+                    step(Step::Unpack);
+                    SELF.install(&plan, &file).map_err(|e| match e {
+                        aggiorna::Failure::Missing => {
+                            t("nel file scaricato manca NicoHub", "NicoHub is missing from the download").to_owned()
+                        }
+                        aggiorna::Failure::System(e) => e,
+                    })
+                });
+            let _ = proxy.send_event(Event::HubDone(result));
         });
     }
 
@@ -126,13 +200,7 @@ impl HubApp {
             }
             Action::Cancel => self.hub.confirm = None,
             Action::RetryCatalog => self.fetch_catalog(),
-            Action::HubPage => {
-                if let CatalogState::Ready { hub: Some((_, page)), .. } = &self.hub.catalog
-                    && let Err(e) = open_url(page)
-                {
-                    self.hub.say(e, now);
-                }
-            }
+            Action::UpdateHub => self.update_hub(),
             Action::Theme(theme) => {
                 self.hub.look.theme = theme;
                 nico_stile::set_theme(theme);
@@ -322,6 +390,7 @@ impl ApplicationHandler<Event> for HubApp {
             }
         }
         self.fetch_catalog();
+        self.check_hub();
         self.request_redraw();
     }
 
@@ -331,13 +400,15 @@ impl ApplicationHandler<Event> for HubApp {
         }
     }
 
-    fn user_event(&mut self, _: &ActiveEventLoop, event: Event) {
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: Event) {
         match event {
-            Event::Catalog(result) => {
-                self.hub.catalog_arrived(result, catalogo::platform(), env!("CARGO_PKG_VERSION"));
-            }
+            Event::Catalog(result) => self.hub.catalog_arrived(result, catalogo::platform()),
             Event::Step(id, step) => self.hub.step(&id, step),
             Event::Done(id, result) => self.hub.finished(&id, result, Instant::now()),
+            Event::HubRelease(release) => self.hub_arrived(release),
+            Event::HubStep(step) => self.hub.hub_step(step),
+            Event::HubDone(Ok(())) => event_loop.exit(),
+            Event::HubDone(Err(why)) => self.hub.hub_failed(why),
         }
         self.request_redraw();
     }

@@ -1,7 +1,7 @@
 //! Lo stato di NicoHub: le app installate, il catalogo, le installazioni in
-//! corso, cosa aspetta una conferma, l'avviso a schermo, l'aspetto. Senza
-//! finestra: l'app lo cambia con gli eventi, l'interfaccia (ui.rs) lo
-//! disegna, le prove lo controllano.
+//! corso, la versione nuova di NicoHub, cosa aspetta una conferma, l'avviso
+//! a schermo, l'aspetto. Senza finestra: l'app lo cambia con gli eventi,
+//! l'interfaccia (ui.rs) lo disegna, le prove lo controllano.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -9,7 +9,6 @@ use std::time::{Duration, Instant};
 
 use nico_aspetto::lingua::{italian, t};
 use nico_aspetto::{Aspetto, Theme};
-use nico_rilasci::Release;
 
 use crate::catalogo::{Catalog, Offer};
 use crate::installa::{Failure, Step};
@@ -34,8 +33,9 @@ pub enum Action {
     Cancel,
     /// Richiede il catalogo, che non era arrivato.
     RetryCatalog,
-    /// Apre nel browser la pagina della versione nuova di NicoHub.
-    HubPage,
+    /// Installa la versione nuova di NicoHub (o, se qui non si puo', apre
+    /// nel browser la sua pagina).
+    UpdateHub,
     Theme(Theme),
     /// La grandezza dell'interfaccia, in percento.
     Size(u32),
@@ -45,11 +45,7 @@ pub enum Action {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CatalogState {
     Searching,
-    Ready {
-        offers: Vec<Offer>,
-        /// Una versione di NicoHub piu' nuova di questa, con la sua pagina.
-        hub: Option<(String, String)>,
-    },
+    Ready(Vec<Offer>),
     Failed(String),
 }
 
@@ -64,6 +60,32 @@ pub enum Job {
 impl Job {
     pub fn running(&self) -> bool {
         !matches!(self, Job::Failed(_))
+    }
+
+    /// Un passo avanti; scaricato, non si torna indietro.
+    fn advance(&mut self, step: Step) {
+        *self = match (step, &*self) {
+            (Step::Download(done), Job::Download { total, .. }) => Job::Download { done, total: *total },
+            (Step::Download(_), _) => return,
+            (Step::Unpack, _) => Job::Unpack,
+        };
+    }
+}
+
+/// La versione nuova di NicoHub.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HubUpdate {
+    pub version: String,
+    /// Quanto e' grande da scaricare, se qui NicoHub si aggiorna da se'
+    /// (se no si apre la pagina della versione nuova).
+    pub size: Option<u64>,
+    /// L'aggiornamento in corso, o finito male.
+    pub job: Option<Job>,
+}
+
+impl HubUpdate {
+    pub fn running(&self) -> bool {
+        self.job.as_ref().is_some_and(Job::running)
     }
 }
 
@@ -106,6 +128,7 @@ pub struct Hub {
     pub installed: Vec<Installed>,
     pub catalog: CatalogState,
     pub jobs: BTreeMap<String, Job>,
+    pub hub_update: Option<HubUpdate>,
     /// L'app che aspetta la conferma per essere tolta.
     pub confirm: Option<String>,
     pub notice: Option<Notice>,
@@ -122,6 +145,7 @@ impl Hub {
             installed,
             catalog: CatalogState::Searching,
             jobs: BTreeMap::new(),
+            hub_update: None,
             confirm: None,
             notice: None,
             look,
@@ -130,23 +154,24 @@ impl Hub {
         }
     }
 
-    /// E' arrivato il catalogo (o non e' arrivato): per `platform`, con
-    /// NicoHub alla versione `hub`.
-    pub fn catalog_arrived(&mut self, result: Result<(Release, Catalog), String>, platform: &str, hub: &str) {
+    /// E' arrivato il catalogo (o non e' arrivato), per `platform`.
+    pub fn catalog_arrived(&mut self, result: Result<Catalog, String>, platform: &str) {
         self.catalog = match result {
-            Ok((release, catalog)) => CatalogState::Ready {
-                offers: catalog.offers(&release, platform),
-                hub: nico_rilasci::newer(&release.version, hub).then(|| (release.version.clone(), release.url.clone())),
-            },
+            Ok(catalog) => CatalogState::Ready(catalog.offers(platform)),
             Err(e) => CatalogState::Failed(e),
         };
     }
 
-    pub fn offer(&self, id: &str) -> Option<&Offer> {
+    /// Le app del catalogo per questo sistema (nessuna, finche' non arriva).
+    pub fn offers(&self) -> &[Offer] {
         match &self.catalog {
-            CatalogState::Ready { offers, .. } => offers.iter().find(|o| o.app.id == id),
-            _ => None,
+            CatalogState::Ready(offers) => offers,
+            _ => &[],
         }
+    }
+
+    pub fn offer(&self, id: &str) -> Option<&Offer> {
+        self.offers().iter().find(|o| o.app.id == id)
     }
 
     pub fn installed(&self, id: &str) -> Option<&Installed> {
@@ -156,10 +181,7 @@ impl Hub {
     /// Le righe dell'elenco: le app del catalogo, nel suo ordine, poi quelle
     /// installate che il catalogo non ha (o tutte, se non e' arrivato).
     pub fn rows(&self) -> Vec<Row<'_>> {
-        let offers: &[Offer] = match &self.catalog {
-            CatalogState::Ready { offers, .. } => offers,
-            _ => &[],
-        };
+        let offers = self.offers();
         let from_catalog = offers.iter().map(|o| {
             let app = &o.app;
             self.row(&app.id, &app.name, app.description.get(), &app.icon, Some(o.asset.size))
@@ -191,9 +213,10 @@ impl Hub {
     }
 
     /// Comincia a installare `id`: l'offerta del catalogo, se c'e' e non si
-    /// sta gia' installando.
+    /// sta gia' installando (ne' aggiornando NicoHub, che alla fine si
+    /// chiude).
     pub fn start(&mut self, id: &str) -> Option<Offer> {
-        if self.jobs.get(id).is_some_and(Job::running) {
+        if self.jobs.get(id).is_some_and(Job::running) || self.hub_update.as_ref().is_some_and(HubUpdate::running) {
             return None;
         }
         let offer = self.offer(id)?.clone();
@@ -204,12 +227,52 @@ impl Hub {
 
     /// Come va l'installazione di `id`.
     pub fn step(&mut self, id: &str, step: Step) {
-        let Some(job) = self.jobs.get_mut(id) else { return };
-        *job = match (step, &*job) {
-            (Step::Download(done), Job::Download { total, .. }) => Job::Download { done, total: *total },
-            (Step::Download(_), _) => return,
-            (Step::Unpack, _) => Job::Unpack,
+        if let Some(job) = self.jobs.get_mut(id) {
+            job.advance(step);
+        }
+    }
+
+    /// E' arrivata l'ultima versione di NicoHub, che qui e' alla `current`;
+    /// `size`: quanto e' grande da scaricare, se qui si aggiorna da se'.
+    pub fn hub_release(&mut self, version: &str, current: &str, size: Option<u64>) {
+        if nico_rilasci::newer(version, current) {
+            self.hub_update = Some(HubUpdate { version: version.to_owned(), size, job: None });
+        }
+    }
+
+    /// Comincia ad aggiornare NicoHub: se qui si puo', se non lo si sta gia'
+    /// facendo e se nessuna app si sta installando (alla fine NicoHub si
+    /// chiude e si riapre).
+    pub fn start_hub_update(&mut self, now: Instant) -> bool {
+        let Some(size) = self.hub_update.as_ref().filter(|u| !u.running()).and_then(|u| u.size) else {
+            return false;
         };
+        if self.jobs.values().any(Job::running) {
+            let wait = t(
+                "Aspetta che finiscano le installazioni, poi aggiorna NicoHub",
+                "Wait for the installs to finish, then update NicoHub",
+            );
+            self.say(wait.to_owned(), now);
+            return false;
+        }
+        if let Some(update) = &mut self.hub_update {
+            update.job = Some(Job::Download { done: 0, total: size });
+        }
+        true
+    }
+
+    /// Come va l'aggiornamento di NicoHub.
+    pub fn hub_step(&mut self, step: Step) {
+        if let Some(job) = self.hub_update.as_mut().and_then(|u| u.job.as_mut()) {
+            job.advance(step);
+        }
+    }
+
+    /// L'aggiornamento di NicoHub non e' riuscito: perche'.
+    pub fn hub_failed(&mut self, why: String) {
+        if let Some(update) = &mut self.hub_update {
+            update.job = Some(Job::Failed(why));
+        }
     }
 
     /// L'installazione di `id` e' finita.
@@ -289,13 +352,6 @@ pub fn megabytes(bytes: u64) -> String {
 mod tests {
     use super::*;
     use crate::catalogo::tests::sample;
-    use nico_rilasci::Asset;
-
-    fn release(version: &str) -> Release {
-        let asset =
-            Asset { name: "NicoReader-linux-x64.tar.gz".into(), url: String::new(), size: 18_400_000, sha256: [0; 32] };
-        Release { version: version.into(), url: format!("https://pagina/{version}"), assets: vec![asset] }
-    }
 
     fn reader(version: &str) -> Installed {
         Installed {
@@ -310,7 +366,7 @@ mod tests {
 
     fn hub(installed: Vec<Installed>) -> Hub {
         let mut hub = Hub::new(installed, Aspetto::default());
-        hub.catalog_arrived(Ok((release("0.8.0"), sample())), "linux-x64", "0.8.0");
+        hub.catalog_arrived(Ok(sample()), "linux-x64");
         hub
     }
 
@@ -318,26 +374,19 @@ mod tests {
     fn senza_app_si_puo_installare_nicoreader() {
         let mut h = Hub::new(Vec::new(), Aspetto::default());
         assert!(h.rows().is_empty(), "il catalogo non e' ancora arrivato");
-        h.catalog_arrived(Ok((release("0.8.0"), sample())), "linux-x64", "0.8.0");
+        h.catalog_arrived(Ok(sample()), "linux-x64");
         let rows = h.rows();
         assert_eq!(rows.len(), 1);
         assert_eq!(
             (rows[0].name, rows[0].size, &rows[0].state),
             ("NicoReader", Some(18_400_000), &RowState::Available)
         );
-        assert_eq!(h.catalog, CatalogState::Ready { offers: h.rows_offers(), hub: None });
         // su un sistema senza il suo file, niente
-        h.catalog_arrived(Ok((release("0.8.0"), sample())), "macos", "0.8.0");
+        h.catalog_arrived(Ok(sample()), "macos");
         assert!(h.rows().is_empty());
-    }
-
-    impl Hub {
-        fn rows_offers(&self) -> Vec<Offer> {
-            match &self.catalog {
-                CatalogState::Ready { offers, .. } => offers.clone(),
-                _ => Vec::new(),
-            }
-        }
+        // un catalogo che non c'e' ancora: nessuna app
+        h.catalog_arrived(Ok(Catalog::default()), "linux-x64");
+        assert_eq!(h.catalog, CatalogState::Ready(Vec::new()));
     }
 
     #[test]
@@ -372,18 +421,43 @@ mod tests {
     }
 
     #[test]
-    fn la_versione_nuova_di_un_app_e_di_nicohub() {
-        let mut h = Hub::new(vec![reader("0.7.0")], Aspetto::default());
-        h.catalog_arrived(Ok((release("0.8.0"), sample())), "linux-x64", "0.7.0");
+    fn la_versione_nuova_di_un_app() {
+        let mut h = hub(vec![reader("0.7.0")]);
         assert_eq!(h.rows()[0].state, RowState::Installed { version: "0.7.0", update: Some("0.8.0") });
-        assert_eq!(
-            h.catalog,
-            CatalogState::Ready { offers: h.rows_offers(), hub: Some(("0.8.0".into(), "https://pagina/0.8.0".into())) }
-        );
         h.start("nicoreader");
         h.finished("nicoreader", Ok(reader("0.8.0")), Instant::now());
         assert_eq!(h.rows()[0].state, RowState::Installed { version: "0.8.0", update: None });
         assert_eq!(h.installed.len(), 1, "al posto della vecchia");
+    }
+
+    #[test]
+    fn nicohub_si_aggiorna_da_se() {
+        let now = Instant::now();
+        let mut h = hub(Vec::new());
+        h.hub_release("0.7.1", "0.7.1", Some(4_000_000));
+        assert_eq!(h.hub_update, None, "gia' l'ultima");
+        h.hub_release("0.8.0", "0.7.1", Some(4_000_000));
+        // mentre un'app si installa, si aspetta
+        h.start("nicoreader");
+        assert!(!h.start_hub_update(now));
+        assert!(h.notice.is_some(), "si dice perche'");
+        h.finished("nicoreader", Ok(reader("0.8.0")), now);
+        assert!(h.start_hub_update(now));
+        assert!(!h.start_hub_update(now), "gia' in corso");
+        assert_eq!(h.start("nicoreader"), None, "niente installazioni mentre NicoHub si aggiorna");
+        h.hub_step(Step::Download(1_000_000));
+        let job = |h: &Hub| h.hub_update.as_ref().and_then(|u| u.job.clone());
+        assert_eq!(job(&h), Some(Job::Download { done: 1_000_000, total: 4_000_000 }));
+        h.hub_step(Step::Unpack);
+        assert_eq!(job(&h), Some(Job::Unpack));
+        h.hub_failed("disco pieno".into());
+        assert_eq!(job(&h), Some(Job::Failed("disco pieno".into())));
+        assert!(h.start_hub_update(now), "si riprova");
+        // dove non si aggiorna da se', si apre la pagina
+        let mut page = hub(Vec::new());
+        page.hub_release("0.8.0", "0.7.1", None);
+        assert!(!page.start_hub_update(now));
+        assert_eq!(page.hub_update.map(|u| u.version), Some("0.8.0".into()));
     }
 
     #[test]
@@ -402,7 +476,7 @@ mod tests {
     #[test]
     fn senza_catalogo_le_app_installate_restano() {
         let mut h = Hub::new(vec![reader("0.8.0")], Aspetto::default());
-        h.catalog_arrived(Err("niente rete".into()), "linux-x64", "0.8.0");
+        h.catalog_arrived(Err("niente rete".into()), "linux-x64");
         let rows = h.rows();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].state, RowState::Installed { version: "0.8.0", update: None });

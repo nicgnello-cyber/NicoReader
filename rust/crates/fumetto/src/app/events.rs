@@ -62,7 +62,7 @@ impl ApplicationHandler<UserEvent> for App {
         remote::sync::flush();
     }
 
-    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
+    fn user_event(&mut self, _: &ActiveEventLoop, event: UserEvent) {
         match event {
             UserEvent::Loaded(ready) => self.arrived(ready),
             #[cfg(target_os = "macos")]
@@ -86,12 +86,6 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Thumb(ready) => self.thumb_arrived(ready),
             UserEvent::LensPage(ready) => self.lens_page_arrived(ready),
             UserEvent::Upscaled(ready) => self.upscaled(ready),
-            UserEvent::Update(release) => self.update_arrived(release),
-            UserEvent::OpenUpdate(url) => self.open_release_page(&url),
-            UserEvent::InstallUpdate(release) => self.install_update(release),
-            UserEvent::UpdateDownloaded(plan, release, file) => {
-                self.update_downloaded(event_loop, *plan, release, file)
-            }
             UserEvent::SaveTo(path) => self.save_to(path),
             UserEvent::Searched(query, found, failed) => self.searched(query, found, failed),
             UserEvent::Forwarded(path) => self.forwarded(path),

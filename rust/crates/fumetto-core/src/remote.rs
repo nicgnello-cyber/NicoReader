@@ -6,7 +6,7 @@
 //! pagine si chiedono una alla volta (contando da 0) senza scaricare
 //! l'archivio, e si legge subito anche un volume da 300 MB.
 //!
-//! Come per le versioni nuove, le richieste le fa curl. Nome e password non
+//! Le richieste le fa curl, come in tutte le app Nico. Nome e password non
 //! vanno sulla riga di comando (la vedono gli altri programmi): curl li legge
 //! dallo stdin, nel formato dei suoi file di configurazione.
 //!

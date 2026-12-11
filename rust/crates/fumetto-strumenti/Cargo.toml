@@ -1,12 +1,13 @@
 [package]
 name = "fumetto-strumenti"
-description = "Gli attrezzi per fare i pacchetti: le licenze delle librerie, le icone, i volumi di prova."
+description = "Gli attrezzi per fare i pacchetti: le licenze delle librerie, le icone, il catalogo delle app, i volumi di prova."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish = false
 
 [dependencies]
+nico-rilasci = { path = "../nico-rilasci" }
 png = "0.18.1"
 # per disegnare l'icona dal suo SVG, a ogni misura (solo forme: niente testo ne' immagini)
 resvg = { version = "0.49.0", default-features = false }
