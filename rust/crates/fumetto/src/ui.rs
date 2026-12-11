@@ -51,7 +51,7 @@ use menu::{Menu, main_rows};
 use motion::{Motion, Part, appear, veil};
 use panels::{caption, goto, lens_ring, ruler, to_u8, toast_only};
 pub(crate) use style::{BLACK, BUTTON, Palette, alpha, button, caps, fade, fit, pal, panel, radius, size};
-pub use style::{ground, ground_pixel, set_theme, theme};
+pub use style::{ground, pixel, set_theme, theme, tinted_ground};
 use tags::TagsForm;
 pub use tags::{Reach, TagScope, TagsOf};
 pub use welcome::welcome_covers;

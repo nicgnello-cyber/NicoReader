@@ -13,6 +13,7 @@ use fumetto::reader::{Action, Item, Pages, Reader, Zoom};
 use fumetto::thumbs::{Thumbs, ThumbsData};
 use fumetto::ui::{self, BookInfo, Context, Key, Recent, Ui};
 use fumetto_core::lingua::t;
+use fumetto_core::tint::Tint;
 use fumetto_core::{Book, Fit, Loaded, Loader, Settings, Target, decode_page, to_screen};
 use fumetto_render::{Adjust, GpuImage, OFFSCREEN_FORMAT, Overlay, Pass, Placement, Renderer, wgpu};
 
@@ -30,7 +31,9 @@ fn themed() -> Pass {
     Pass { ground: ui::ground(), ..Pass::PLAIN }
 }
 
-struct Ready(HashMap<usize, (GpuImage, Target)>);
+/// Le pagine pronte: sulla scheda video, per quale misura, con la loro
+/// tinta (per il fondo del colore della pagina).
+struct Ready(HashMap<usize, (GpuImage, Target, Option<Tint>)>);
 
 impl Pages for Ready {
     fn prepared_for(&self, i: usize) -> Option<Target> {
@@ -119,7 +122,8 @@ impl<'a> Studio<'a> {
     fn shot(
         &mut self, name: &str, look: Look, mode: &dyn Fn(&mut Reader), dress: &dyn Fn(&mut Ui, &Context),
     ) -> Result<(), String> {
-        let (scale, size, view) = (self.scale, self.size, self.view());
+        // la grandezza dell'interfaccia scelta, come nell'app
+        let (scale, size, view) = (self.scale * look.settings.ui_scale(), self.size, self.view());
         let top = if look.hud { ui::hud_height(scale) } else { 0.0 };
         let mut reader = Reader::new(self.book.len(), self.start);
         reader.set_view(size.0, size.1 - top as u32);
@@ -131,9 +135,16 @@ impl<'a> Studio<'a> {
         }
         let placements: Vec<Placement> = items
             .iter()
-            .filter_map(|it| ready.0.get(&it.page).map(|(image, _)| Placement::new(image, it.x, it.y, it.w, it.h)))
+            .filter_map(|it| ready.0.get(&it.page).map(|(image, ..)| Placement::new(image, it.x, it.y, it.w, it.h)))
             .collect();
         let st = look.settings;
+        // come l'app: il fondo del tema, o la tinta delle pagine a schermo
+        let ground = if st.ambient {
+            let visible = items.iter().map(|it| (ready.0.get(&it.page).and_then(|p| p.2), it.w * it.h));
+            ui::tinted_ground(Tint::blend(visible))
+        } else {
+            ui::ground()
+        };
         let ctx = Context {
             view,
             scale,
@@ -158,7 +169,8 @@ impl<'a> Studio<'a> {
         dress(&mut ui, &ctx);
         let scene = ui.scene(&ctx, self.later, &mut self.overlay);
         let (renderer, overlay) = (self.renderer, &mut self.overlay);
-        let rgba = renderer.render_to_rgba_with(size, &placements, Pass { adjust, ..themed() }, |encoder, target| {
+        let pass = Pass { adjust, ground, ..Pass::PLAIN };
+        let rgba = renderer.render_to_rgba_with(size, &placements, pass, |encoder, target| {
             if let Some(circle) = ctx.lens {
                 renderer.draw(
                     encoder,
@@ -166,7 +178,7 @@ impl<'a> Studio<'a> {
                     OFFSCREEN_FORMAT,
                     size,
                     &lens_placements,
-                    Pass { clear: false, adjust, clip: Some(circle), ground: ui::ground() },
+                    Pass { clear: false, adjust, clip: Some(circle), ground },
                 );
             }
             if let Err(e) = overlay.draw(encoder, target, size, &scene) {
@@ -193,7 +205,7 @@ impl<'a> Studio<'a> {
                 .map_err(|_| format!("{name}: le pagine non arrivano"))?;
             let page = l.page?;
             reader.known(l.index, l.native);
-            ready.0.insert(l.index, (self.renderer.upload(&page)?, l.target));
+            ready.0.insert(l.index, (self.renderer.upload(&page)?, l.target, Tint::of(&page)));
         }
         Ok(ready)
     }
@@ -276,6 +288,10 @@ fn reading_shots(studio: &mut Studio) -> Result<(), String> {
         r.act(Action::ToggleStrip, now);
     };
     studio.shot("lettura-nastro", Look::bar(), &strip, &|ui, _| ui.poke(now))?;
+    // il fondo che prende il colore della pagina
+    let ambient = Settings { ambient: true, ..DEFAULTS.clone() };
+    let tinted = Look { settings: &ambient, ..Look::bare() };
+    studio.shot("lettura-fondo-colorato", tinted, &unchanged, &|ui, _| ui.poke(now))?;
     // qualche segno: sulla pagina a schermo e piu' avanti
     let mark = |r: &mut Reader| {
         let (here, n) = (r.here(), r.pages());
@@ -381,6 +397,12 @@ fn settings_shots(studio: &mut Studio, now: Instant, unchanged: &dyn Fn(&mut Rea
         ui.press(left + 20.0 * s, bar, ctx);
         ui.drag(ctx.view.0, ctx);
         ui.motion(ctx.view.0 - 60.0 * s, bar, ctx, now);
+    })?;
+    // l'interfaccia al 130%: la barra e il foglio piu' grandi, le pagine no
+    let big = Settings { ui_size: 130, ..DEFAULTS.clone() };
+    studio.shot("impostazioni-130", Look { settings: &big, ..Look::bar() }, unchanged, &|ui, ctx| {
+        ui.prefs = prefs(fumetto::prefs::Tab::Reading);
+        ui.motion(ctx.view.0 - 60.0 * ctx.scale, 150.0 * ctx.scale, ctx, now);
     })?;
     studio.shot("impostazioni-lente", Look::bar(), unchanged, &|ui, ctx| {
         ui.prefs = prefs(fumetto::prefs::Tab::Lens);

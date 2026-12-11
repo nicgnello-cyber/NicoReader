@@ -15,7 +15,7 @@
 //!   fumetto-probe webtoon <volume>       le misure lette dalle intestazioni, e se e' un webtoon
 //!
 //! Opzione --integrata: usa la scheda video a basso consumo invece della dedicata.
-//! Opzione --tema=grafite|carta|neon|seppia|sakura|notte|foresta|ambra|contrasto: gli scatti con
+//! Opzione --tema=grafite|carta|neon|seppia|sakura|notte|foresta|ambra|segnale: gli scatti con
 //! un altro tema (di serie il nero).
 
 mod chart;
@@ -44,7 +44,7 @@ fn main() {
         "notte" => fumetto_core::Theme::Night,
         "foresta" => fumetto_core::Theme::Forest,
         "ambra" => fumetto_core::Theme::Amber,
-        "contrasto" => fumetto_core::Theme::Contrast,
+        "segnale" => fumetto_core::Theme::Signal,
         _ => fumetto_core::Theme::Black,
     });
     fumetto::ui::set_theme(theme.unwrap_or_default());

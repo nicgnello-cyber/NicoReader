@@ -64,6 +64,8 @@ fn con_la_tastiera() {
     );
     p.key(Key::PageDown, &View::of(&st, &km), VIEW, 1.0); // Lettura
     p.key(Key::Down, &View::of(&st, &km), VIEW, 1.0); // il tema
+    p.key(Key::Down, &View::of(&st, &km), VIEW, 1.0); // la grandezza dell'interfaccia
+    p.key(Key::Down, &View::of(&st, &km), VIEW, 1.0); // il fondo del colore della pagina
     p.key(Key::Down, &View::of(&st, &km), VIEW, 1.0); // webtoon, acceso di serie
     assert_eq!(
         p.key(Key::Enter, &View::of(&st, &km), VIEW, 1.0),
@@ -156,7 +158,7 @@ fn il_tema_si_sceglie_dai_campioni() {
     let v = View::of(&st, &km);
     assert_eq!(p.key(Key::Right, &v, VIEW, 1.0), Handled::Yes(Some(Command::Pref(Pref::Theme(Theme::Neon)))));
     assert_eq!(p.key(Key::Left, &v, VIEW, 1.0), Handled::Yes(Some(Command::Pref(Pref::Theme(Theme::Graphite)))));
-    st.theme = Theme::Contrast;
+    st.theme = Theme::Signal;
     assert_eq!(p.key(Key::Right, &View::of(&st, &km), VIEW, 1.0), Handled::Yes(None));
     // i campioni stanno nel foglio, uno accanto all'altro
     assert!(swatches.windows(2).all(|p| p[0][0] + p[0][2] < p[1][0]));
@@ -175,7 +177,7 @@ fn la_barra_scorre_i_temi() {
     // si apre con il tema scelto a schermo
     assert_eq!(p.first_theme(Theme::Black), 0);
     assert_eq!(p.first_theme(Theme::Night), 3, "quanto basta: Notte a destra");
-    assert_eq!(p.first_theme(Theme::Contrast), LAST_FIRST);
+    assert_eq!(p.first_theme(Theme::Signal), LAST_FIRST);
 
     // la maniglia, presa e portata oltre la fine della pista: in fondo
     let [tx, tw, ty, th] = g.theme_track(top);
@@ -208,4 +210,43 @@ fn la_barra_scorre_i_temi() {
     st.theme = Theme::Neon; // a sinistra, dal quarto
     p.key(Key::Left, &View::of(&st, &km), VIEW, 1.0);
     assert_eq!(p.first_theme(st.theme), 2, "Carta a sinistra");
+}
+
+#[test]
+fn la_grandezza_dell_interfaccia_si_sceglie() {
+    let (mut p, mut st, km) = open(Tab::Reading);
+    let g = Geo::new(VIEW, 1.0);
+    let rows = p.rows(&View::of(&st, &km));
+    let i = rows.iter().position(|r| matches!(r, Row::Choice { .. })).unwrap();
+    let Row::Choice { options, chosen, .. } = &rows[i] else { unreachable!() };
+    assert_eq!((options.join(" "), *chosen), ("90% 100% 115% 130%".to_owned(), 1), "di serie il 100%");
+    let boxes = g.options(p.tops(&rows, &g)[i], options.len());
+    assert!(boxes.windows(2).all(|b| b[0][0] + b[0][2] < b[1][0]), "una accanto all'altra");
+    assert!(boxes[3][0] + boxes[3][2] <= g.x + g.w - g.pad + 0.5, "nel foglio");
+    // un clic sulla quarta: 130%; su quella gia' scelta, niente
+    let click = |p: &mut Prefs, st: &Settings, k: usize| {
+        let [x, y, w, h] = boxes[k];
+        p.click(&View::of(st, &km), VIEW, 1.0, x + w / 2.0, y + h / 2.0)
+    };
+    assert_eq!(click(&mut p, &st, 3), Handled::Yes(Some(Command::Pref(Pref::UiSize(130)))));
+    assert_eq!(click(&mut p, &st, 1), Handled::Yes(None));
+    // da tastiera (la riga e' scelta dal clic): le frecce, non oltre i bordi
+    st.ui_size = 130;
+    let v = View::of(&st, &km);
+    assert_eq!(p.key(Key::Left, &v, VIEW, 1.0), Handled::Yes(Some(Command::Pref(Pref::UiSize(115)))));
+    assert_eq!(p.key(Key::Right, &v, VIEW, 1.0), Handled::Yes(None));
+}
+
+#[test]
+fn il_fondo_del_colore_della_pagina() {
+    let (p, mut st, km) = open(Tab::Reading);
+    let toggle = |st: &Settings| {
+        p.rows(&View::of(st, &km)).into_iter().find_map(|r| match r {
+            Row::Toggle { on, pref: pref @ Pref::Ambient(_), .. } => Some((on, pref)),
+            _ => None,
+        })
+    };
+    assert_eq!(toggle(&st), Some((false, Pref::Ambient(true))), "spento di serie");
+    st.ambient = true;
+    assert_eq!(toggle(&st), Some((true, Pref::Ambient(false))));
 }

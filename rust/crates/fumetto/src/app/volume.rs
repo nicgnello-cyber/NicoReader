@@ -191,6 +191,7 @@ impl App {
         self.reader = Some(reader);
         self.shown.clear();
         self.cpu_pages.clear();
+        self.backdrop.forget();
         self.generation = self.loader.set_book(Some(book.clone()));
         self.book = Some(book);
         // aperto: se ne ricordera' la lettura, e la si segue se lo si sposta
@@ -296,6 +297,7 @@ impl App {
         self.neighbours.clear();
         self.shown.clear();
         self.cpu_pages.clear();
+        self.backdrop.forget();
         self.stats.forget_turn();
         self.generation = self.loader.set_book(None);
         self.library_open = false;

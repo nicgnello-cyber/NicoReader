@@ -1168,10 +1168,11 @@ Il capitolo 7 ne tiene la memoria e i numeri.
      - Sei temi nuovi: Seppia (carta ingiallita, inchiostro bruno), Sakura
        (rosa tenue, accento ciliegia), Notte (blu notte, accento azzurro),
        Foresta (verde bosco), Ambra (testi ambra su nero, come i vecchi
-       terminali) e Contrasto (alto contrasto: nero, bianco e giallo, fili
-       marcati; "Alto contrasto" sotto il campione si tagliava).
+       terminali) e Segnale (alto contrasto: nero, bianco e giallo come i
+       cartelli, fili marcati; "Alto contrasto" sotto il campione si
+       tagliava, "Contrasto" si confondeva con la regolazione).
        Passano tutti la prova WCAG dei temi; nel file delle impostazioni
-       sepia, sakura, night, forest, amber, contrast (una versione vecchia
+       sepia, sakura, night, forest, amber, signal (una versione vecchia
        li legge come Nero, senza perdere il resto).
      - In Impostazioni -> Lettura restano i campioni, quattro alla volta;
        sotto, una barra: la pista e' divisa in un tratto per tema e la
@@ -1182,6 +1183,27 @@ Il capitolo 7 ne tiene la memoria e i numeri.
        sulla barra dice dov'e', anche quando lo si scorre via.
      - Lasciare una regolazione o la barra trascinata non e' piu' anche un
        clic su cio' che sta sotto il mouse.
+  5i. [x] Grandezza dell'interfaccia e fondo del colore della pagina
+      (11 dicembre), in Impostazioni -> Lettura sotto i temi.
+     - Grandezza dell'interfaccia: 90, 100, 115 o 130% (Settings.ui_size;
+       un valore scritto a mano vale il piu' vicino). Testi, barre, foglio,
+       libreria e lente crescono insieme: la scala dei punti e' quella
+       dello schermo per la grandezza scelta (app::ui_scale); le pagine no.
+       Si sceglie con quattro caselle (una riga a scelta, Row::Choice,
+       anche con le frecce): un "+" ripetuto si sarebbe spostato sotto il
+       mouse a ogni clic, perche' il foglio cresce.
+     - Fondo del colore della pagina (Settings.ambient, spento di serie):
+       mentre si legge, attorno alle tavole il fondo del tema si mescola
+       appena (22% sui temi scuri, 14% sui chiari, per quanto la pagina e'
+       colorata) alla tinta delle pagine a schermo, ognuna per quanto se ne
+       vede. La tinta (fumetto_core::tint) non e' la media dei pixel, che
+       con carta e inchiostro sarebbe sempre un grigio: pesa i pixel per
+       quanto sono colorati; le pagine in bianco e nero non ne hanno. Si
+       prende una volta per pagina, quando arriva (64x64 punti, pochi
+       microsecondi); girando pagina il fondo passa piano al colore nuovo
+       (0,6 s, app::backdrop).
+     - Scatti nuovi: lettura-fondo-colorato, impostazioni-130,
+       libreria-130.
   5. Distribuzione (capitolo 5).
 
   Da decidere tu, quando vuoi:

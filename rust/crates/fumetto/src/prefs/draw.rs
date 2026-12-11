@@ -31,11 +31,11 @@ impl Prefs {
         let h = self.row_h(row) * s;
         let hovered = self.hover == Some(Hit::Row(i));
         let chosen = self.selected == Some(i) || hovered;
-        // un tasto si illumina da se', non tutta la riga; i temi solo scelti
-        // con la tastiera (sotto il mouse si illumina il campione)
+        // un tasto si illumina da se', non tutta la riga; i temi e le scelte
+        // solo con la tastiera (sotto il mouse si illumina la voce)
         let lit_row = match row {
             Row::Button { .. } => false,
-            Row::Themes { .. } => self.selected == Some(i),
+            Row::Themes { .. } | Row::Choice { .. } => self.selected == Some(i),
             _ => chosen,
         };
         if lit_row && row.selectable() {
@@ -61,6 +61,14 @@ impl Prefs {
             Row::Button { label, .. } => draw_button(l, g, label, (top, h), chosen, m),
             Row::Key { bind, keys } => draw_keys(l, g, *bind, keys, self.capture == Some(*bind), top, m),
             Row::Themes { current } => self.draw_themes(l, g, *current, (i, top), m),
+            Row::Choice { label: name, options, chosen, .. } => {
+                l.texts.push(label(g, name, top, 26.0));
+                let hover = match self.hover {
+                    Some(Hit::Pick(r, k)) if r == i => Some(k),
+                    _ => None,
+                };
+                draw_choice(l, g, options, *chosen, hover, top);
+            }
         }
     }
 
@@ -188,6 +196,28 @@ fn draw_slider(l: &mut Layer, g: &Geo, name: &str, which: Slider, v: f32, top: f
     let d = (14.0 * s).round();
     let knob = if lit { pal().ink_f } else { pal().knob };
     l.rects.push(Rect::new(at(v) - d / 2.0, ty - d / 2.0, d, d, knob).radius(d / 2.0));
+}
+
+/// Le voci di una scelta, una accanto all'altra: la scelta con l'anello
+/// dell'accento, come il tema; quella sotto il mouse con uno piu' tenue.
+fn draw_choice(l: &mut Layer, g: &Geo, options: &[String], chosen: usize, hover: Option<usize>, top: f32) {
+    let s = g.s;
+    let p = pal();
+    let r = radius::MEDIUM * s;
+    for (k, (text, [x, y, w, h])) in options.iter().zip(g.options(top, options.len())).enumerate() {
+        let on = k == chosen;
+        let lit = hover == Some(k);
+        l.rects.push(Rect::new(x, y, w, h, if on || lit { p.fill_hover } else { p.fill_soft }).radius(r));
+        let (ring, stroke) = match (on, lit) {
+            (true, _) => (p.accent, (2.0 * s).round()),
+            (false, true) => (p.tick, s.round().max(1.0)),
+            (false, false) => (p.hair, s.round().max(1.0)),
+        };
+        l.rects.push(Rect::new(x, y, w, h, ring).radius(r).stroke(stroke));
+        let ink = if on || lit { p.ink } else { p.muted };
+        let text = Text::new(text.as_str(), Face::Sans, size::BODY * s, ink).weight(if on { 600 } else { 450 });
+        l.texts.push(text.tabular().boxed(w, Align::Center).on_baseline(x, y + h / 2.0 + 4.5 * s));
+    }
 }
 
 /// Un tasto (ripristinare): una pastiglia con la scritta, come il tasto per

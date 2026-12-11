@@ -10,7 +10,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use fumetto_core::lingua::{italian, t};
-use fumetto_core::{Settings, Theme};
+use fumetto_core::{Settings, Theme, UI_SIZES};
 use fumetto_render::{Align, Face, Layer, Measure, Rect, Text};
 
 use crate::keys::{Bind, Combo, Keymap};
@@ -54,6 +54,10 @@ pub enum Pref {
     ResetKeys,
     /// L'aspetto dell'app.
     Theme(Theme),
+    /// La grandezza dell'interfaccia, in percento.
+    UiSize(u32),
+    /// Il fondo attorno alle tavole prende il colore della pagina.
+    Ambient(bool),
 }
 
 /// Cio' che il foglio mostra: le impostazioni, i tasti, e le regolazioni
@@ -182,6 +186,14 @@ enum Row {
         keys: Vec<String>,
     },
     Note(&'static str),
+    /// Poche voci una accanto all'altra sotto il nome, una scelta: il clic
+    /// su una manda `pick` con il suo posto.
+    Choice {
+        label: &'static str,
+        options: Vec<String>,
+        chosen: usize,
+        pick: fn(usize) -> Pref,
+    },
     /// I temi, uno accanto all'altro: un campione per ognuno; se ne vedono
     /// [`SHOWN`], gli altri si raggiungono con la barra sotto.
     Themes {
@@ -198,6 +210,7 @@ impl Row {
             Row::Toggle { .. } | Row::Stepper { .. } | Row::Button { .. } => 46.0,
             Row::Key { .. } => 38.0,
             Row::Note(_) => 40.0 + NOTE_LINE * lines.saturating_sub(1) as f32,
+            Row::Choice { .. } => 78.0,
             Row::Themes { .. } => 140.0,
         }
     }
@@ -221,6 +234,8 @@ enum Hit {
     /// La barra sotto i temi: la maniglia, o la pista fuori di essa.
     ThemeThumb(usize),
     ThemeTrack(usize),
+    /// Una voce (la seconda: il suo posto) di una riga a scelta.
+    Pick(usize, usize),
 }
 
 const WIDTH: f32 = 440.0;
@@ -276,6 +291,17 @@ impl Geo {
         std::array::from_fn(|i| [self.x + self.pad + i as f32 * (w + gap), y, w, h])
     }
 
+    /// Le voci di una riga a scelta con la cima in `top`: x, y, larghezza,
+    /// altezza di ognuna, da sinistra, su tutta la larghezza del foglio.
+    fn options(&self, top: f32, n: usize) -> Vec<[f32; 4]> {
+        let s = self.s;
+        let gap = (6.0 * s).round();
+        let k = n.max(1) as f32;
+        let w = ((self.w - 2.0 * self.pad - (k - 1.0) * gap) / k).floor();
+        let (y, h) = ((top + 38.0 * s).round(), (30.0 * s).round());
+        (0..n).map(|i| [self.x + self.pad + i as f32 * (w + gap), y, w, h]).collect()
+    }
+
     /// La pista della barra sotto i temi: x, larghezza, y, altezza.
     fn theme_track(&self, top: f32) -> [f32; 4] {
         let h = (4.0 * self.s).round().max(2.0);
@@ -315,8 +341,7 @@ fn theme_name(theme: Theme) -> &'static str {
         Theme::Night => t("Notte", "Night"),
         Theme::Forest => t("Foresta", "Forest"),
         Theme::Amber => t("Ambra", "Amber"),
-        // "alto contrasto" non sta sotto un campione
-        Theme::Contrast => t("Contrasto", "Contrast"),
+        Theme::Signal => t("Segnale", "Signal"),
     }
 }
 
@@ -434,6 +459,15 @@ impl Prefs {
                 return Some(Hit::Less(i));
             }
         }
+        if let Row::Choice { options, .. } = &rows[i] {
+            let found = g
+                .options(tops[i], options.len())
+                .iter()
+                .position(|&[ox, oy, ow, oh]| x >= ox && x < ox + ow && y >= oy - 4.0 * s && y < oy + oh + 4.0 * s);
+            if let Some(k) = found {
+                return Some(Hit::Pick(i, k));
+            }
+        }
         if let Row::Themes { current } = rows[i] {
             let first = self.first_theme(current);
             let [tx, tw, ty, _] = g.theme_track(tops[i]);
@@ -534,6 +568,13 @@ impl Prefs {
                 self.selected = Some(i);
                 Some(Command::Pref(Pref::Theme(theme)))
             }
+            Some(Hit::Pick(i, k)) => match &rows[i] {
+                Row::Choice { chosen, pick, .. } => {
+                    self.selected = Some(i);
+                    (k != *chosen).then(|| Command::Pref(pick(k)))
+                }
+                _ => None,
+            },
             Some(Hit::Row(i)) => {
                 self.selected = Some(i);
                 self.choose(&rows[i])
@@ -602,6 +643,10 @@ impl Prefs {
                         Some(Command::Pref(if more { plus.clone() } else { less.clone() }))
                     }
                     Some(Row::Toggle { on, pref, .. }) if *on != more => Some(Command::Pref(pref.clone())),
+                    Some(Row::Choice { options, chosen, pick, .. }) => {
+                        let next = if more { (chosen + 1).min(options.len() - 1) } else { chosen.saturating_sub(1) };
+                        (next != *chosen).then(|| Command::Pref(pick(next)))
+                    }
                     Some(Row::Themes { current }) => {
                         let at = theme_index(*current);
                         let next = if more { (at + 1).min(Theme::ALL.len() - 1) } else { at.saturating_sub(1) };

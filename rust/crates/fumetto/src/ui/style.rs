@@ -9,6 +9,7 @@
 use std::cell::Cell;
 
 use fumetto_core::Theme;
+use fumetto_core::tint::Tint;
 use fumetto_render::{Align, Face, Layer, Measure, Rect, Text};
 
 /// I colori di un tema. Chi disegna li prende da [`pal`], mai da numeri suoi:
@@ -277,9 +278,9 @@ const AMBER: Palette = Palette::of(Base {
     shadow: 0.6,
 });
 
-/// Contrasto, alto: nero, bianco e un giallo acceso, fili e velature piu'
-/// marcati; per chi vede poco.
-const CONTRAST: Palette = Palette::of(Base {
+/// Segnale: nero, bianco e un giallo acceso come i cartelli, fili e
+/// velature piu' marcati; per chi vede poco.
+const SIGNAL: Palette = Palette::of(Base {
     ground: 0x000000,
     ink: 0xFFFFFF,
     muted: 0xC8C8C8,
@@ -308,7 +309,7 @@ impl Palette {
             Theme::Night => &NIGHT,
             Theme::Forest => &FOREST,
             Theme::Amber => &AMBER,
-            Theme::Contrast => &CONTRAST,
+            Theme::Signal => &SIGNAL,
         }
     }
 }
@@ -341,10 +342,20 @@ pub fn ground() -> [f32; 3] {
     [r, g, b]
 }
 
-/// Il fondo del tema di adesso, come pixel 0x00RRGGBB (per il disegno dal
-/// processore).
-pub fn ground_pixel() -> u32 {
-    let [r, g, b] = ground().map(|c| (c * 255.0).round() as u32);
+/// Il fondo della lettura che prende il colore delle pagine a schermo: il
+/// fondo del tema mescolato appena alla loro tinta (sRGB, senza alfa). Sui
+/// temi scuri un po' di piu': li' una tinta tenue quasi non si vede.
+pub fn tinted_ground(tint: Option<Tint>) -> [f32; 3] {
+    let g = ground();
+    let Some(t) = tint else { return g };
+    let light = g.iter().sum::<f32>() / 3.0 > 0.5;
+    let k = if light { 0.14 } else { 0.22 } * t.strength.clamp(0.0, 1.0);
+    std::array::from_fn(|i| g[i] + (t.rgb[i] - g[i]) * k)
+}
+
+/// Un colore come pixel 0x00RRGGBB (per il disegno dal processore).
+pub fn pixel(rgb: [f32; 3]) -> u32 {
+    let [r, g, b] = rgb.map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u32);
     (r << 16) | (g << 8) | b
 }
 
@@ -497,9 +508,26 @@ mod tests {
         assert_eq!(theme(), Theme::Black, "di partenza il nero");
         set_theme(Theme::Paper);
         assert_eq!(pal(), &PAPER);
-        assert_eq!(ground_pixel(), 0xF2EDE3);
+        assert_eq!(pixel(ground()), 0xF2EDE3);
         set_theme(Theme::Black);
-        assert_eq!(ground_pixel(), 0);
+        assert_eq!(pixel(ground()), 0);
+    }
+
+    #[test]
+    fn il_fondo_si_tinge_appena() {
+        let red = Tint { rgb: [0.8, 0.1, 0.1], strength: 1.0 };
+        for theme in [Theme::Black, Theme::Paper, Theme::Night] {
+            set_theme(theme);
+            let g = ground();
+            assert_eq!(tinted_ground(None), g, "{theme:?}: una pagina senza tinta, il fondo del tema");
+            let tinted = tinted_ground(Some(red));
+            let moved: Vec<f32> = (0..3).map(|i| tinted[i] - g[i]).collect();
+            assert!(moved.iter().all(|d| d.abs() <= 0.22 * 0.8), "{theme:?}: appena: {moved:?}");
+            assert!(moved[0] > moved[2], "{theme:?}: verso il rosso: {moved:?}");
+            let faint = tinted_ground(Some(Tint { strength: 0.25, ..red }));
+            assert!((faint[0] - g[0]).abs() < (tinted[0] - g[0]).abs(), "{theme:?}: poco colore, poca tinta");
+        }
+        set_theme(Theme::Black);
     }
 
     #[test]

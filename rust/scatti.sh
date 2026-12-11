@@ -23,7 +23,7 @@ cargo run -q -p fumetto-strumenti -- libreria-di-prova "$prova"
 volume="$prova/Nebbia sul Porto/Nebbia sul Porto v02.cbz"
 cargo run -q -p fumetto-probe -- scatto "$volume" scatti "$@"
 cargo run -q -p fumetto-probe -- libreria "$prova" scatti "$@"
-for tema in grafite carta neon seppia sakura notte foresta ambra contrasto; do
+for tema in grafite carta neon seppia sakura notte foresta ambra segnale; do
     cargo run -q -p fumetto-probe -- scatto "$volume" "scatti/$tema" "$@" --tema="$tema"
     cargo run -q -p fumetto-probe -- libreria "$prova" "scatti/$tema" "$@" --tema="$tema"
 done

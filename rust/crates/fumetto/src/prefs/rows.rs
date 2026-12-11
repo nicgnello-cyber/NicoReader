@@ -45,8 +45,20 @@ fn image_rows(volume: Option<bool>) -> Vec<Row> {
 
 fn reading_rows(settings: &Settings) -> Vec<Row> {
     let secs = settings.slideshow.max(1);
+    let size = (settings.ui_scale() * 100.0).round() as u32;
     vec![
         Row::Themes { current: settings.theme },
+        Row::Choice {
+            label: t("Grandezza dell’interfaccia", "Interface size"),
+            options: UI_SIZES.iter().map(|s| format!("{s}%")).collect(),
+            chosen: UI_SIZES.iter().position(|&s| s == size).unwrap_or(1),
+            pick: |i| Pref::UiSize(UI_SIZES[i]),
+        },
+        toggle(t("Fondo del colore della pagina", "Page-colored backdrop"), settings.ambient, Pref::Ambient),
+        Row::Note(t(
+            "Mentre leggi, attorno alle tavole il fondo prende appena il colore della pagina aperta.",
+            "While you read, the backdrop around the pages takes on a hint of the open page’s color.",
+        )),
         toggle(t("Riconosci i webtoon", "Detect webtoons"), settings.webtoon, Pref::Webtoon),
         Row::Note(t(
             "Un volume mai aperto con le pagine a strisce si apre a nastro.",

@@ -24,6 +24,11 @@ pub fn libreria(
     let t = Instant::now();
     s.shot("libreria", &|_, _| {})?;
     println!("copertine fatte in {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
+    // l'interfaccia al 130%: copertine, testi e barra piu' grandi
+    let normal = s.scale;
+    s.scale = normal * 1.3;
+    s.shot("libreria-130", &|_, _| {})?;
+    s.scale = normal;
     view_shots(&mut s, root)?;
     bar_shots(&mut s)?;
     form_shots(&mut s, root)?;
