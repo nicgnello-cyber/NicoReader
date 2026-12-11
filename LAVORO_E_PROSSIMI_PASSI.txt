@@ -1193,10 +1193,14 @@ Il capitolo 7 ne tiene la memoria e i numeri.
        anche con le frecce): un "+" ripetuto si sarebbe spostato sotto il
        mouse a ogni clic, perche' il foglio cresce.
      - Fondo del colore della pagina (Settings.ambient, spento di serie):
-       mentre si legge, attorno alle tavole il fondo del tema si mescola
-       appena (22% sui temi scuri, 14% sui chiari, per quanto la pagina e'
-       colorata) alla tinta delle pagine a schermo, ognuna per quanto se ne
-       vede. La tinta (fumetto_core::tint) non e' la media dei pixel, che
+       mentre si legge, attorno alle tavole il fondo del tema prende appena
+       la tinta delle pagine a schermo, ognuna per quanto se ne vede. Della
+       tinta conta il colore, non quanto e' chiara: portata alla luce piena,
+       sui temi scuri se ne aggiunge fino al 16% al fondo, sui chiari se ne
+       toglie fino al 12% del complementare (una carta appena colorata),
+       in proporzione a quanto sono colorate le pagine. (Mescolare il fondo
+       al colore della pagina com'e' non si vedeva: sul Nero, da 0,0,0 a
+       5,7,9.) La tinta (fumetto_core::tint) non e' la media dei pixel, che
        con carta e inchiostro sarebbe sempre un grigio: pesa i pixel per
        quanto sono colorati; le pagine in bianco e nero non ne hanno. Si
        prende una volta per pagina, quando arriva (64x64 punti, pochi
