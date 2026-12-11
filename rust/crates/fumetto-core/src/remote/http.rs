@@ -51,7 +51,7 @@ pub(super) fn curl(r: &Request, max_time: Option<u32>) -> Result<Vec<u8>, String
         None => curl.args(["--speed-limit", "1024", "--speed-time", "60"]),
     };
     curl.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    crate::upscale::hide_window(&mut curl);
+    nico_rilasci::hide_window(&mut curl);
     let mut child = curl.spawn().map_err(|e| format!("curl: {e}"))?;
     if let Some(mut stdin) = child.stdin.take() {
         // curl legge tutta la configurazione prima di cominciare; chiuso lo

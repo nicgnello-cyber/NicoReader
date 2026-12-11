@@ -5,6 +5,8 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod lingua;
+
 /// Il tema delle app Nico. Nero e' quello di sempre di NicoReader: le tavole
 /// sul nero, come quadri in una galleria.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]

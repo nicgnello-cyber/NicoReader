@@ -914,13 +914,13 @@ dependencies = [
  "libwebp-sys",
  "moxcms",
  "nico-aspetto",
+ "nico-rilasci",
  "quick-xml",
  "rav1d",
  "serde",
  "serde_json",
  "sevenz-rust2",
  "sha2",
- "sys-locale",
  "tar",
  "thread-priority",
  "unrar",
@@ -1769,6 +1769,15 @@ version = "0.7.0"
 dependencies = [
  "serde",
  "serde_json",
+ "sys-locale",
+]
+
+[[package]]
+name = "nico-rilasci"
+version = "0.7.0"
+dependencies = [
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]
