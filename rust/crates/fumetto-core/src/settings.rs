@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use nico_aspetto::Theme;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -70,9 +71,6 @@ pub struct Settings {
     pub ambient: bool,
 }
 
-/// Le grandezze dell'interfaccia che si possono scegliere, in percento.
-pub const UI_SIZES: [u32; 4] = [90, 100, 115, 130];
-
 /// Una ricerca della libreria con il suo nome ("Wolverine da leggere":
 /// "personaggio:wolverine -tag:letto").
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -100,8 +98,7 @@ impl Settings {
     /// Quanto ingrandire l'interfaccia (1: come di serie). Una grandezza
     /// fuori elenco (un file scritto a mano) vale la piu' vicina.
     pub fn ui_scale(&self) -> f32 {
-        let near = UI_SIZES.into_iter().min_by_key(|s| s.abs_diff(self.ui_size)).unwrap_or(100);
-        near as f32 / 100.0
+        nico_aspetto::ui_scale(self.ui_size)
     }
 }
 
@@ -253,68 +250,6 @@ pub enum LibrarySort {
 
 impl LibrarySort {
     pub const ALL: [LibrarySort; 4] = [LibrarySort::Name, LibrarySort::Added, LibrarySort::Read, LibrarySort::Year];
-}
-
-/// L'aspetto dell'app. Nero e' quello di sempre: le tavole sul nero, come
-/// quadri in una galleria.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Theme {
-    #[default]
-    Black,
-    /// Scuro morbido: grigio antracite al posto del nero, meno contrasto.
-    Graphite,
-    /// Chiaro: fondo avorio e testi scuri, per leggere di giorno.
-    Paper,
-    /// Scuro con l'accento fucsia acceso, su un nero bluastro.
-    Neon,
-    /// Chiaro e caldo, come la carta ingiallita.
-    Sepia,
-    /// Chiaro, rosa tenue, l'accento ciliegia.
-    Sakura,
-    /// Blu notte, l'accento azzurro.
-    Night,
-    /// Verde scuro di bosco, l'accento verde.
-    Forest,
-    /// Nero con i testi color ambra, come un vecchio terminale.
-    Amber,
-    /// Nero, bianco e giallo come i cartelli: il massimo contrasto, per chi
-    /// vede poco.
-    Signal,
-}
-
-impl Theme {
-    pub const ALL: [Theme; 10] = [
-        Theme::Black,
-        Theme::Graphite,
-        Theme::Paper,
-        Theme::Neon,
-        Theme::Sepia,
-        Theme::Sakura,
-        Theme::Night,
-        Theme::Forest,
-        Theme::Amber,
-        Theme::Signal,
-    ];
-}
-
-/// Un tema che questa versione non conosce (scritto da una piu' nuova) vale
-/// Nero: le altre impostazioni non si perdono.
-impl<'de> Deserialize<'de> for Theme {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        Ok(match String::deserialize(d)?.as_str() {
-            "graphite" => Theme::Graphite,
-            "paper" => Theme::Paper,
-            "neon" => Theme::Neon,
-            "sepia" => Theme::Sepia,
-            "sakura" => Theme::Sakura,
-            "night" => Theme::Night,
-            "forest" => Theme::Forest,
-            "amber" => Theme::Amber,
-            "signal" => Theme::Signal,
-            _ => Theme::Black,
-        })
-    }
 }
 
 /// Un ordine che questa versione non conosce (scritto da una piu' nuova)

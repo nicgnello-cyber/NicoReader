@@ -238,7 +238,8 @@ Il capitolo 7 ne tiene la memoria e i numeri.
 
 2.2 Come e' fatta
 -----------------
-  Quattro parti (crate), ognuna con un compito:
+  Le parti (crate), ognuna con un compito (le nico-* sono comuni alle app
+  Nico, per NicoHub; vedi 5j):
     fumetto-core     il nucleo, senza grafica: aprire i volumi, decodificare
                      (AVIF in avif.rs), rifilare e girare (adjust.rs),
                      rimpicciolire, lettura anticipata, progressi,
@@ -254,6 +255,10 @@ Il capitolo 7 ne tiene la memoria e i numeri.
                      miniature (thumbs.rs), le impostazioni (prefs.rs) e la
                      mappa dei tasti (keys.rs)
     fumetto-probe    lo strumento di misura e di scatto (vedi 2.7)
+    nico-aspetto     l'aspetto scelto, solo i dati: il tema e la grandezza
+                     dell'interfaccia (anche fumetto-core li usa)
+    nico-stile       lo stile: i colori dei temi, la scala dei caratteri, i
+                     raggi, i pannelli, i tasti e le icone
 
   Il principio: reader.rs, ui.rs, shelf.rs e thumbs.rs decidono cosa sta
   dove e cosa fanno tasti e clic, senza grafica ne' winit; producono una "scena"
@@ -1209,6 +1214,24 @@ Il capitolo 7 ne tiene la memoria e i numeri.
        (0,6 s, app::backdrop).
      - Scatti nuovi: lettura-fondo-colorato, impostazioni-130,
        libreria-130.
+  5j. [ ] NicoHub (dall'11 dicembre, dopo la 0.7.0). NicoReader diventa una
+      delle app di NicoHub: all'apertura un menu con tutte le app (prima
+      NicoReader, poi un lettore video tipo VLC), le impostazioni comuni
+      (tema, grandezza dell'interfaccia) e gli aggiornamenti app per app.
+      Ogni app e' un suo eseguibile (si aggiorna da sola, si apre anche da
+      sola: un doppio clic su un fumetto apre NicoReader). I passi, ognuno
+      con la sua PR:
+     1. [x] Temi e stile comuni: nico-aspetto (Theme, UI_SIZES, ui_scale;
+        fumetto-core li riesporta) e nico-stile (tavolozze, caratteri,
+        raggi, pannelli, tasti, icone). Il lettore li usa con gli stessi
+        nomi; nel suo ui/style.rs resta solo il fondo del colore della
+        pagina. A schermo non cambia niente: gli scatti sono uguali byte
+        per byte.
+     2. [ ] NicoHub: il menu delle app, le impostazioni comuni, l'avvio di
+        NicoReader.
+     3. [ ] Aggiornamenti app per app (un elenco con versione e impronta di
+        ogni app nelle Release) e pacchetti con NicoHub e NicoReader.
+     4. [ ] Il lettore video.
   5. Distribuzione (capitolo 5).
 
   Da decidere tu, quando vuoi:

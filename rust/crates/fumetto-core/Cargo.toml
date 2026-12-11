@@ -23,6 +23,7 @@ libloading = "0.9.0"
 libwebp-sys = { version = "0.14.4", features = ["sse41"] }
 # i profili colore delle scansioni; c'e' gia' per `image`, che la usa
 moxcms = "0.8"
+nico-aspetto = { path = "../nico-aspetto" }
 # i cataloghi OPDS dei server (Komga, Kavita): Atom, con i namespace
 quick-xml = { version = "0.41", default-features = false }
 # per controllare l'aggiornamento scaricato contro l'impronta che da' GitHub

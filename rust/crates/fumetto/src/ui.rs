@@ -44,14 +44,17 @@ mod tests;
 mod welcome;
 
 use bar::{Hover, hud, hud_hit};
-pub(crate) use bar::{Icon, bar_layer, draw_icon, tooltip};
+pub(crate) use bar::{bar_layer, tooltip};
 use form::{Form, Outcome};
 pub(crate) use menu::Row;
 use menu::{Menu, main_rows};
 use motion::{Motion, Part, appear, veil};
+pub(crate) use nico_stile::{
+    BLACK, BUTTON, Icon, Palette, alpha, button, caps, draw_icon, fade, fit, pal, panel, radius, size,
+};
+pub use nico_stile::{ground, pixel, set_theme, theme};
 use panels::{caption, goto, lens_ring, ruler, to_u8, toast_only};
-pub(crate) use style::{BLACK, BUTTON, Palette, alpha, button, caps, fade, fit, pal, panel, radius, size};
-pub use style::{ground, pixel, set_theme, theme, tinted_ground};
+pub use style::tinted_ground;
 use tags::TagsForm;
 pub use tags::{Reach, TagScope, TagsOf};
 pub use welcome::welcome_covers;

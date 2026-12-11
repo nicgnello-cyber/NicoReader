@@ -1,0 +1,10 @@
+[package]
+name = "nico-stile"
+description = "Lo stile delle app Nico: i colori dei temi, la scala dei caratteri, i raggi, i pannelli e le icone."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+fumetto-render = { path = "../fumetto-render" }
+nico-aspetto = { path = "../nico-aspetto" }
