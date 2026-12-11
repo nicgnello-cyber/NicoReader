@@ -2,13 +2,16 @@
 //! pacchetto.ps1, prova-finder.sh), uguali su tutti i sistemi:
 //!
 //!     cargo run -q -p fumetto-strumenti -- licenze <versione> <file> <triple>...
+//!     cargo run -q -p fumetto-strumenti -- licenze-hub <versione> <file> <triple>...
 //!     cargo run -q -p fumetto-strumenti -- icona
+//!     cargo run -q -p fumetto-strumenti -- icona-hub
 //!     cargo run -q -p fumetto-strumenti -- volumi-di-prova <cartella> <nome>...
 //!     cargo run -q -p fumetto-strumenti -- libreria-di-prova <cartella>
 //!
 //! `licenze` scrive i testi di licenza delle librerie che finiscono
-//! nell'eseguibile e stampa quante sono; `icona` ridisegna le icone da
-//! crates/fumetto/risorse/icona.svg; `volumi-di-prova` fa dei CBZ di una pagina;
+//! nell'eseguibile di NicoReader e stampa quante sono (`licenze-hub`, di
+//! NicoHub); `icona` ridisegna le icone da crates/fumetto/risorse/icona.svg
+//! (`icona-hub`, da crates/nicohub/risorse); `volumi-di-prova` fa dei CBZ di una pagina;
 //! `libreria-di-prova` fa una piccola libreria credibile per gli scatti
 //! dell'interfaccia (scatti.sh).
 
@@ -22,18 +25,22 @@ mod prova;
 
 const USO: &str = "uso:
   fumetto-strumenti licenze <versione> <file da scrivere> <triple> [<triple>...]
+  fumetto-strumenti licenze-hub <versione> <file da scrivere> <triple> [<triple>...]
   fumetto-strumenti icona
+  fumetto-strumenti icona-hub
   fumetto-strumenti volumi-di-prova <cartella> <nome> [<nome>...]
   fumetto-strumenti libreria-di-prova <cartella>";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let fatto = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        ["licenze", versione, uscita, ref triple @ ..] if !triple.is_empty() => {
-            licenze::scrivi(&workspace().join("Cargo.toml"), versione, Path::new(uscita), triple)
+        [comando @ ("licenze" | "licenze-hub"), versione, uscita, ref triple @ ..] if !triple.is_empty() => {
+            let app = if comando == "licenze" { licenze::NICOREADER } else { licenze::NICOHUB };
+            licenze::scrivi(&workspace().join("Cargo.toml"), app, versione, Path::new(uscita), triple)
                 .map(|n| println!("{n}"))
         }
-        ["icona"] => icona::scrivi(&workspace().join("crates/fumetto/risorse")),
+        ["icona"] => icona::scrivi(&workspace().join("crates/fumetto/risorse"), "fumetto.ico", "nicoreader.icns"),
+        ["icona-hub"] => icona::scrivi(&workspace().join("crates/nicohub/risorse"), "nicohub.ico", "nicohub.icns"),
         ["volumi-di-prova", cartella, ref nomi @ ..] if !nomi.is_empty() => prova::scrivi(Path::new(cartella), nomi),
         ["libreria-di-prova", cartella] => libreria::scrivi(Path::new(cartella)),
         _ => {

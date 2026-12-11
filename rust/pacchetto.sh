@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Il pacchetto da distribuire di NicoReader (versione Rust), per Linux.
+# I pacchetti da distribuire di NicoReader e di NicoHub, per Linux.
 #
 # Uso (nella cartella rust):
 #   ./pacchetto.sh [--senza-prove]
@@ -19,7 +19,10 @@
 #   6. dist/NicoReader-<versione>-linux-<arch>.AppImage, un file solo che gira
 #      su qualunque distribuzione (con appimagetool, scaricato la prima volta
 #      in vendor/appimagetool e controllato con SHA-256)
-#   7. dist/nicoreader_<versione>_<arch>.deb, il pacchetto per Debian, Ubuntu,
+#   7. NicoHub: dist/NicoHub/ (nicohub, icona.png, nicohub.desktop,
+#      installa.sh e licenze/), dist/NicoHub-<versione>-linux-<arch>.tar.gz e
+#      dist/NicoHub-<versione>-linux-<arch>.AppImage
+#   8. dist/nicoreader_<versione>_<arch>.deb, il pacchetto per Debian, Ubuntu,
 #      Mint e simili (si installa con un doppio clic o con apt), se c'e'
 #      dpkg-deb: NicoReader in /opt/nicoreader, il comando nicoreader, il menu e
 #      l'icona per tutti gli utenti
@@ -64,7 +67,7 @@ fi
 if (( prove )); then
     cargo test --workspace --quiet
 fi
-cargo build --release -p fumetto
+cargo build --release -p fumetto -p nicohub
 
 versione=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
 dist=dist/NicoReader
@@ -131,6 +134,40 @@ ARCH=$appimage_arch "$appimagetool" --no-appstream --runtime-file "$runtime" "$a
 rm -rf "$appdir" "$runtime"
 trap - EXIT
 echo "AppImage -> $pacchetto_appimage  ($(du -h "$pacchetto_appimage" | cut -f1) da scaricare)"
+
+# --- NicoHub: senza app (le installa lui), il tar.gz e l'AppImage ---
+hub=dist/NicoHub
+rm -rf "$hub"
+mkdir -p "$hub/licenze"
+cp target/release/nicohub "$hub/nicohub"
+cp crates/nicohub/risorse/icona.png "$hub/"
+cp crates/nicohub/risorse/linux/nicohub.desktop "$hub/"
+install -m 755 crates/nicohub/risorse/linux/installa.sh "$hub/"
+cp crates/fumetto-render/caratteri/OFL-*.txt "$hub/licenze/"
+cp ../LICENSE-MIT "$hub/licenze/NicoHub-LICENSE-MIT.txt"
+cp ../LICENSE-APACHE "$hub/licenze/NicoHub-LICENSE-APACHE.txt"
+librerie_hub=$(cargo run -q -p fumetto-strumenti -- licenze-hub "$versione" "$hub/licenze/terze-parti.txt" "$triple")
+pacchetto_hub="dist/NicoHub-$versione-linux-$arch.tar.gz"
+rm -f "$pacchetto_hub"
+tar -czf "$pacchetto_hub" -C dist NicoHub
+echo "NicoHub -> $pacchetto_hub  ($(du -h "$pacchetto_hub" | cut -f1) da scaricare, $librerie_hub librerie nelle licenze)"
+appdir=$(mktemp -d)
+trap 'rm -rf "$appdir" "$appdir.runtime"' EXIT
+mkdir -p "$appdir/usr/bin"
+cp "$hub/nicohub" "$appdir/usr/bin/"
+cp -r "$hub/licenze" "$appdir/"
+ln -s usr/bin/nicohub "$appdir/AppRun"
+cp crates/nicohub/risorse/linux/nicohub.desktop "$appdir/"
+cp crates/nicohub/risorse/icona.png "$appdir/nicohub.png"
+ln -s nicohub.png "$appdir/.DirIcon"
+runtime="$appdir.runtime"
+head -c "$offset" "$appimagetool" > "$runtime"
+appimage_hub="dist/NicoHub-$versione-linux-$arch.AppImage"
+rm -f "$appimage_hub"
+ARCH=$appimage_arch "$appimagetool" --no-appstream --runtime-file "$runtime" "$appdir" "$appimage_hub" > /dev/null
+rm -rf "$appdir" "$runtime"
+trap - EXIT
+echo "AppImage -> $appimage_hub  ($(du -h "$appimage_hub" | cut -f1) da scaricare)"
 
 # --- il .deb ---
 if ! command -v dpkg-deb > /dev/null; then

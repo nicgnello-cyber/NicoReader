@@ -99,10 +99,11 @@ pub fn hub(out: &Path, size: (u32, u32), scale: f32, power: wgpu::PowerPreferenc
     h.start(&id());
     h.step(&id(), Step::Download(8_312_000));
     studio.shot("hub-installa", &h)?;
-    // installato: l'icona fra le tue app (il mouse sopra) e l'avviso
-    let mut h = ready(vec![reader(version)], version);
+    // appena installato: l'icona fra le tue app (il mouse sopra) e l'avviso
+    let mut h = ready(Vec::new(), version);
+    h.start(&id());
+    h.finished(&id(), Ok(reader(version)), studio.now);
     h.hover = Some(Action::Open(id()));
-    h.say("NicoReader installata: è fra le tue app".into(), studio.now);
     studio.shot("hub-installata", &h)?;
     // una versione nuova di NicoReader e di NicoHub
     let mut h = ready(vec![reader("0.6.0")], "0.6.0");

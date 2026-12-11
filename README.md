@@ -21,7 +21,31 @@ without downloading them. The interface is
 in English and
 Italian.
 
+## NicoHub
+
+**NicoHub** keeps the Nico apps in one place. It comes with no apps: from its
+list you install NicoReader (and the apps still to come) with one click, and
+it appears among your apps as an icon that opens it. NicoHub tells you when an
+app has a new version and updates it with one click; the theme and the
+interface size you choose there apply to every app. NicoReader installed this
+way leaves its updates to NicoHub.
+
+| System | NicoHub |
+|---|---|
+| **Windows** (most PCs) | [NicoHub-windows-x64-setup.exe](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-windows-x64-setup.exe) |
+| **Windows on ARM** (Snapdragon X, Surface Pro 11) | [NicoHub-windows-arm64-setup.exe](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-windows-arm64-setup.exe) |
+| **macOS** 10.15 or later, Intel and Apple Silicon | [NicoHub-macos.dmg](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-macos.dmg) |
+| **Linux**: any distribution, one file | [NicoHub-linux-x64.AppImage](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-linux-x64.AppImage) |
+| **Linux**: other distributions | [NicoHub-linux-x64.tar.gz](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-linux-x64.tar.gz) |
+
+The apps go into a folder of their own (`%LOCALAPPDATA%\NicoHub\app` on
+Windows, `~/Library/Application Support/NicoHub/app` on macOS,
+`~/.local/share/NicoHub/app` on Linux), without administrator rights.
+Uninstalling NicoHub removes them too; reading progress and settings stay.
+
 ## Download
+
+NicoReader on its own:
 
 | System | Installer |
 |---|---|

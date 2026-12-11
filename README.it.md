@@ -21,7 +21,32 @@ da scaricare). La libreria può mostrare anche i volumi di un server Komga o
 Kavita, letti pagina per pagina senza scaricarli. In
 italiano e in inglese.
 
+## NicoHub
+
+**NicoHub** tiene le app Nico in un posto solo. Arriva senza app: dal suo
+elenco si installa NicoReader (e le app che verranno) con un clic, e compare
+fra le tue app come un'icona che lo apre. NicoHub dice quando un'app ha una
+versione nuova e la aggiorna con un clic; il tema e la grandezza
+dell'interfaccia scelti lì valgono per tutte le app. NicoReader installato
+così lascia a NicoHub gli aggiornamenti.
+
+| Sistema | NicoHub |
+|---|---|
+| **Windows** (quasi tutti i PC) | [NicoHub-windows-x64-setup.exe](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-windows-x64-setup.exe) |
+| **Windows su ARM** (Snapdragon X, Surface Pro 11) | [NicoHub-windows-arm64-setup.exe](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-windows-arm64-setup.exe) |
+| **macOS** 10.15 o più recente, Intel e Apple Silicon | [NicoHub-macos.dmg](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-macos.dmg) |
+| **Linux**: qualsiasi distribuzione, un file solo | [NicoHub-linux-x64.AppImage](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-linux-x64.AppImage) |
+| **Linux**: le altre distribuzioni | [NicoHub-linux-x64.tar.gz](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-linux-x64.tar.gz) |
+
+Le app vanno in una cartella tutta loro (`%LOCALAPPDATA%\NicoHub\app` su
+Windows, `~/Library/Application Support/NicoHub/app` su macOS,
+`~/.local/share/NicoHub/app` su Linux), senza permessi da amministratore.
+Disinstallando NicoHub si tolgono anche loro; i progressi di lettura e le
+impostazioni restano.
+
 ## Scarica
+
+NicoReader da solo:
 
 | Sistema | Installer |
 |---|---|

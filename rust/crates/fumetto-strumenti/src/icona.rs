@@ -35,18 +35,21 @@ const MISURE_MAC: [(&[u8; 4], u32); 11] = [
 /// Il corpo (236 su 256) diventa 824/1024 del riquadro.
 const SCALA_MAC: f32 = 224.0 / 256.0;
 
-pub fn scrivi(risorse: &Path) -> io::Result<()> {
+/// Le icone di un'app dal suo `risorse/icona.svg`: icona.png, `<ico>` per
+/// Windows e `macos/<icns>` per macOS.
+pub fn scrivi(risorse: &Path, ico: &str, icns: &str) -> io::Result<()> {
     let svg = std::fs::read(risorse.join("icona.svg"))?;
     let tree = usvg::Tree::from_data(&svg, &usvg::Options::default()).map_err(io::Error::other)?;
     std::fs::write(risorse.join("icona.png"), png(256, &disegna(&tree, 256, 1.0)?)?)?;
     let immagini: Vec<_> =
         MISURE.iter().map(|&lato| Ok((lato, png(lato, &disegna(&tree, lato, 1.0)?)?))).collect::<io::Result<_>>()?;
-    std::fs::write(risorse.join("fumetto.ico"), ico(&immagini))?;
+    std::fs::write(risorse.join(ico), self::ico(&immagini))?;
     let blocchi: Vec<_> = MISURE_MAC
         .iter()
         .map(|&(tipo, lato)| Ok((tipo, png(lato, &disegna(&tree, lato, SCALA_MAC)?)?)))
         .collect::<io::Result<_>>()?;
-    std::fs::write(risorse.join("macos/nicoreader.icns"), icns(&blocchi))
+    std::fs::create_dir_all(risorse.join("macos"))?;
+    std::fs::write(risorse.join("macos").join(icns), self::icns(&blocchi))
 }
 
 /// L'icona a `lato` pixel, RGBA a 8 bit (non premoltiplicato); `scala` la

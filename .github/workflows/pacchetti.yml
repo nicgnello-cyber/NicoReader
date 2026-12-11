@@ -1,8 +1,12 @@
-# I pacchetti di NicoReader per Windows x64, Windows ARM64, Linux x64 e macOS,
-# fatti dagli stessi script che si usano a mano (rust/pacchetto.ps1,
-# rust/pacchetto.sh, rust/pacchetto-mac.sh): per Windows lo zip e
-# l'installer, per Linux l'AppImage, il tar.gz e il .deb, per macOS il dmg.
-# Finiscono negli "Artifacts" dell'esecuzione, da scaricare.
+# I pacchetti di NicoReader e di NicoHub per Windows x64, Windows ARM64, Linux
+# x64 e macOS, fatti dagli stessi script che si usano a mano
+# (rust/pacchetto.ps1, rust/pacchetto.sh, rust/pacchetto-mac.sh): per Windows
+# gli zip e gli installer, per Linux gli AppImage, i tar.gz e il .deb, per
+# macOS i dmg. Finiscono negli "Artifacts" dell'esecuzione, da scaricare.
+#
+# NicoHub installa NicoReader (e le app che verranno) dai file della Release:
+# quali e per quale sistema lo dice il catalogo app.json, scritto qui da
+# rust/crates/nicohub/catalogo.json con la versione.
 #
 # Per i tag v* (git tag v0.1.0 && git push origin v0.1.0) li pubblica anche in
 # una Release di GitHub, con nomi senza versione: i link del README
@@ -178,6 +182,16 @@ jobs:
           mv "NicoReader-$versione-linux-x64.tar.gz" ../uscita/NicoReader-linux-x64.tar.gz
           mv "NicoReader-$versione-linux-x64.AppImage" ../uscita/NicoReader-linux-x64.AppImage
           mv "NicoReader-$versione-macos.dmg" ../uscita/NicoReader-macos.dmg
+          for arch in x64 arm64; do
+            mv "NicoHub-$versione-windows-$arch-setup.exe" "../uscita/NicoHub-windows-$arch-setup.exe"
+            mv "NicoHub-$versione-windows-$arch.zip" "../uscita/NicoHub-windows-$arch.zip"
+          done
+          mv "NicoHub-$versione-linux-x64.tar.gz" ../uscita/NicoHub-linux-x64.tar.gz
+          mv "NicoHub-$versione-linux-x64.AppImage" ../uscita/NicoHub-linux-x64.AppImage
+          mv "NicoHub-$versione-macos.dmg" ../uscita/NicoHub-macos.dmg
+          # il catalogo di NicoHub, con la versione di queste app
+          sed "s/@VERSIONE@/$versione/g" ../rust/crates/nicohub/catalogo.json > ../uscita/app.json
+          python3 -m json.tool ../uscita/app.json > /dev/null
           ls -l ../uscita
 
       # le note sono in .github/note-release.md; una Release creata dal sito
@@ -192,7 +206,7 @@ jobs:
               gh release edit "$GITHUB_REF_NAME" --notes-file .github/note-release.md
             fi
           else
-            gh release create "$GITHUB_REF_NAME" uscita/* --title "NicoReader ${GITHUB_REF_NAME#v}" --notes-file .github/note-release.md
+            gh release create "$GITHUB_REF_NAME" uscita/* --title "NicoReader e NicoHub ${GITHUB_REF_NAME#v}" --notes-file .github/note-release.md
           fi
 
   # a mano, con "note": riscrive le note della Release della versione in
