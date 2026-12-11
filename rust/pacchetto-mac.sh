@@ -13,18 +13,20 @@
 # (brew install nasm: per la parte Intel) e curl.
 #
 # Fa, in ordine:
-#   1. le prove (cargo test --workspace) su questo Mac, se non si dice
+#   1. pdfium per macOS (Intel e Apple Silicon insieme) in
+#      vendor/pdfium/mac-univ, se manca (per le prove dei PDF e per
+#      NicoReader: dal pacchetto di pdfium-binaries della stessa versione
+#      della DLL di Windows, controllato con SHA-256)
+#   2. le prove (cargo test --workspace) su questo Mac, se non si dice
 #      --senza-prove
-#   2. per ogni app, l'eseguibile per Apple Silicon e quello per Intel, uniti
+#   3. per ogni app, l'eseguibile per Apple Silicon e quello per Intel, uniti
 #      in uno (lipo): un solo pacchetto per ogni Mac da macOS 10.15 in poi
-#   3. NicoHub: dist/NicoHub.app (firmato "ad hoc", senza un account
+#   4. NicoHub: dist/NicoHub.app (firmato "ad hoc", senza un account
 #      sviluppatore Apple: vedi il README) e dist/NicoHub-<versione>-macos.dmg
-#   4. NicoReader: pdfium per macOS (Intel e Apple Silicon insieme) in
-#      vendor/pdfium/mac-univ, se manca (dal pacchetto di pdfium-binaries
-#      della stessa versione della DLL di Windows, controllato con SHA-256);
-#      dist/NicoReader.app (l'eseguibile, pdfium in Contents/Frameworks,
-#      l'icona e le licenze in Contents/Resources/licenze, firmato "ad hoc")
-#      e dist/NicoReader-<versione>-macos.dmg, che installa NicoHub
+#   5. NicoReader: dist/NicoReader.app (l'eseguibile, pdfium in
+#      Contents/Frameworks, l'icona e le licenze in Contents/Resources/licenze,
+#      firmato "ad hoc") e dist/NicoReader-<versione>-macos.dmg, che installa
+#      NicoHub
 #
 # L'ingranditore AI sta gia' dentro l'eseguibile (i pesi, circa 1,2 MB): non serve
 # scaricare niente.
@@ -73,6 +75,30 @@ dmg() {
     echo "Pacchetto -> $2  ($(du -h "$2" | cut -f1) da scaricare)"
 }
 
+# pdfium (per i PDF: le prove e NicoReader), se manca: la stessa versione di
+# vendor/pdfium/win-x64 (VERSION), dal pacchetto di pdfium-binaries,
+# controllato con SHA-256.
+prepara_pdfium() {
+    pdfium=vendor/pdfium/mac-univ
+    if [[ ! -f "$pdfium/bin/libpdfium.dylib" ]]; then
+        local build
+        build=$(sed -n 's/^BUILD=//p' vendor/pdfium/win-x64/VERSION)
+        tgz=$(mktemp)
+        trap 'rm -f "$tgz"' EXIT
+        curl --location --fail --silent --show-error --output "$tgz" \
+            "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F$build/pdfium-mac-univ.tgz"
+        echo "a09650f24f0ed792fffa42324865ff25974cf16a287b0a2a17dd973d03a9eb77  $tgz" | shasum -a 256 --check --quiet
+        rm -rf "$pdfium"
+        mkdir -p "$pdfium/bin"
+        tar -xzf "$tgz" -C "$pdfium" LICENSE VERSION licenses lib/libpdfium.dylib
+        # come per Windows: la libreria in bin/, dove la cerca pdf.rs
+        mv "$pdfium/lib/libpdfium.dylib" "$pdfium/bin/"
+        rmdir "$pdfium/lib"
+        rm -f "$tgz"
+        trap - EXIT
+    fi
+}
+
 # NicoHub: senza app (le installa lui), l'app universale e il suo dmg.
 pacchetto_hub() {
     local versione app=dist/NicoHub.app
@@ -97,26 +123,6 @@ pacchetto_hub() {
 
 # NicoReader: l'app universale con pdfium, e il suo dmg (lo installa NicoHub).
 pacchetto_reader() {
-    # pdfium: la stessa versione di vendor/pdfium/win-x64 (VERSION)
-    local pdfium=vendor/pdfium/mac-univ
-    if [[ ! -f "$pdfium/bin/libpdfium.dylib" ]]; then
-        local build
-        build=$(sed -n 's/^BUILD=//p' vendor/pdfium/win-x64/VERSION)
-        tgz=$(mktemp)
-        trap 'rm -f "$tgz"' EXIT
-        curl --location --fail --silent --show-error --output "$tgz" \
-            "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F$build/pdfium-mac-univ.tgz"
-        echo "a09650f24f0ed792fffa42324865ff25974cf16a287b0a2a17dd973d03a9eb77  $tgz" | shasum -a 256 --check --quiet
-        rm -rf "$pdfium"
-        mkdir -p "$pdfium/bin"
-        tar -xzf "$tgz" -C "$pdfium" LICENSE VERSION licenses lib/libpdfium.dylib
-        # come per Windows: la libreria in bin/, dove la cerca pdf.rs
-        mv "$pdfium/lib/libpdfium.dylib" "$pdfium/bin/"
-        rmdir "$pdfium/lib"
-        rm -f "$tgz"
-        trap - EXIT
-    fi
-
     local versione app=dist/NicoReader.app
     versione=$(versione_di Cargo.toml)
     rm -rf "$app"
@@ -145,6 +151,9 @@ pacchetto_reader() {
     dmg "$app" "dist/NicoReader-$versione-macos.dmg"
 }
 
+if (( prove || reader )); then
+    prepara_pdfium
+fi
 if (( prove )); then
     cargo test --workspace --quiet
 fi

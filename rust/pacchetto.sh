@@ -10,17 +10,19 @@
 # Serve: Rust (rustup), nasm (su x86_64), curl e tar.
 #
 # Fa, in ordine:
-#   1. le prove (cargo test --workspace), se non si dice --senza-prove
-#   2. NicoHub: dist/NicoHub/ (nicohub, icona.png, nicohub.desktop,
+#   1. pdfium per questo sistema in vendor/pdfium/linux-<arch>, se manca
+#      (per le prove dei PDF e per NicoReader: dal pacchetto di
+#      pdfium-binaries della stessa versione della DLL di Windows,
+#      controllato con SHA-256)
+#   2. le prove (cargo test --workspace), se non si dice --senza-prove
+#   3. NicoHub: dist/NicoHub/ (nicohub, icona.png, nicohub.desktop,
 #      installa.sh e licenze/), dist/NicoHub-<versione>-linux-<arch>.tar.gz e
 #      dist/NicoHub-<versione>-linux-<arch>.AppImage, un file solo che gira
 #      su qualunque distribuzione (con appimagetool, scaricato la prima volta
 #      in vendor/appimagetool e controllato con SHA-256)
-#   3. NicoReader: pdfium per questo sistema in vendor/pdfium/linux-<arch>,
-#      se manca (dal pacchetto di pdfium-binaries della stessa versione della
-#      DLL di Windows, controllato con SHA-256); dist/NicoReader/ (nicoreader,
-#      libpdfium.so per i PDF, icona.png, nicoreader.desktop e installa.sh per
-#      il menu delle applicazioni, e licenze/) e
+#   4. NicoReader: dist/NicoReader/ (nicoreader, libpdfium.so per i PDF,
+#      icona.png, nicoreader.desktop e installa.sh per il menu delle
+#      applicazioni, e licenze/) e
 #      dist/NicoReader-<versione>-linux-<arch>.tar.gz, che installa NicoHub
 #
 # L'ingranditore AI sta gia' dentro l'eseguibile (i pesi, circa 1,2 MB): non serve
@@ -53,6 +55,30 @@ esac
 # La versione nel Cargo.toml dato: la prima riga "version = ...".
 versione_di() {
     sed -n 's/^version = "\(.*\)"/\1/p' "$1" | head -n 1
+}
+
+# pdfium (per i PDF: le prove e NicoReader), se manca: la stessa versione di
+# vendor/pdfium/win-x64 (VERSION), dal pacchetto di pdfium-binaries,
+# controllato con SHA-256.
+prepara_pdfium() {
+    pdfium="vendor/pdfium/linux-$arch"
+    if [[ ! -f "$pdfium/bin/libpdfium.so" ]]; then
+        local build
+        build=$(sed -n 's/^BUILD=//p' vendor/pdfium/win-x64/VERSION)
+        tgz=$(mktemp)
+        trap 'rm -f "$tgz"' EXIT
+        curl --location --fail --silent --show-error --output "$tgz" \
+            "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F$build/pdfium-linux-$arch.tgz"
+        echo "$sha  $tgz" | sha256sum --check --quiet
+        rm -rf "$pdfium"
+        mkdir -p "$pdfium/bin"
+        tar -xzf "$tgz" -C "$pdfium" LICENSE VERSION licenses lib/libpdfium.so
+        # come per Windows: la libreria in bin/, dove la cerca pdf.rs
+        mv "$pdfium/lib/libpdfium.so" "$pdfium/bin/"
+        rmdir "$pdfium/lib"
+        rm -f "$tgz"
+        trap - EXIT
+    fi
 }
 
 # NicoHub: senza app (le installa lui), il tar.gz e l'AppImage.
@@ -112,26 +138,6 @@ pacchetto_hub() {
 
 # NicoReader: la cartella con pdfium e il tar.gz, che installa NicoHub.
 pacchetto_reader() {
-    # pdfium: la stessa versione di vendor/pdfium/win-x64 (VERSION)
-    local pdfium="vendor/pdfium/linux-$arch"
-    if [[ ! -f "$pdfium/bin/libpdfium.so" ]]; then
-        local build
-        build=$(sed -n 's/^BUILD=//p' vendor/pdfium/win-x64/VERSION)
-        tgz=$(mktemp)
-        trap 'rm -f "$tgz"' EXIT
-        curl --location --fail --silent --show-error --output "$tgz" \
-            "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F$build/pdfium-linux-$arch.tgz"
-        echo "$sha  $tgz" | sha256sum --check --quiet
-        rm -rf "$pdfium"
-        mkdir -p "$pdfium/bin"
-        tar -xzf "$tgz" -C "$pdfium" LICENSE VERSION licenses lib/libpdfium.so
-        # come per Windows: la libreria in bin/, dove la cerca pdf.rs
-        mv "$pdfium/lib/libpdfium.so" "$pdfium/bin/"
-        rmdir "$pdfium/lib"
-        rm -f "$tgz"
-        trap - EXIT
-    fi
-
     cargo build --release -p fumetto
     local versione dist=dist/NicoReader
     versione=$(versione_di Cargo.toml)
@@ -164,6 +170,9 @@ pacchetto_reader() {
     echo "Pacchetto -> $pacchetto  ($(du -h "$pacchetto" | cut -f1) da scaricare)"
 }
 
+if (( prove || reader )); then
+    prepara_pdfium
+fi
 if (( prove )); then
     cargo test --workspace --quiet
 fi
