@@ -70,6 +70,7 @@ impl App {
     /// thread di lavoro); se non c'e' ancora, resta in memoria e la si
     /// disegna dal processore.
     fn keep(&mut self, index: usize, page: Page, image: Option<GpuImage>, target: Target) {
+        self.backdrop.learn(index, &page);
         match on_gpu(self.renderer(), image, &page) {
             Some(Ok(image)) => {
                 self.shown.insert(index, Shown { image, target, upscaled: false, stale: false });
@@ -130,9 +131,13 @@ impl App {
         let lens = self.lens_items(&items);
         let ctx = context(parts!(self), Showing::Pages(&items));
         let scene = self.ui.scene(&ctx, now, measure(&mut self.gfx, &mut self.cpu, &mut Estimate));
-        let Some(presented) = self.present_with(&items, &[], lens, &scene) else { return };
+        let ground = self.page_ground(&items, now);
+        let Some(presented) = self.present_with(&items, &[], lens, ground, &scene) else { return };
         if let Some(reader) = &mut self.reader {
             reader.drawn(&Prepared { shown: &self.shown, cpu: &self.cpu_pages });
+        }
+        if self.backdrop.moving(now) {
+            self.request_redraw();
         }
         self.stats.frame(presented, ready, gliding);
         if gliding {
@@ -140,6 +145,25 @@ impl App {
         } else {
             self.last_tick = None; // il prossimo scorrimento riparte da un fotogramma pieno
         }
+    }
+
+    /// Il fondo attorno alle tavole: quello del tema o, se prende il colore
+    /// della pagina, quello delle pagine a schermo (ognuna per quanto se ne
+    /// vede), che cambia piano girando pagina.
+    fn page_ground(&mut self, items: &[Item], now: Instant) -> [f32; 3] {
+        if !self.settings.ambient {
+            self.backdrop.stop();
+            return ui::ground();
+        }
+        let (vw, vh) = self.view_size();
+        let top = self.top() as f32;
+        let visible = items.iter().map(|it| {
+            let w = (it.x + it.w).min(vw as f32) - it.x.max(0.0);
+            let h = (it.y + it.h).min(vh as f32) - it.y.max(top);
+            (it.page, w.max(0.0) * h.max(0.0))
+        });
+        let target = ui::tinted_ground(self.backdrop.tint(visible));
+        self.backdrop.toward(target, now)
     }
 
     /// Il centro della lente e' il puntatore: la freccia coprirebbe il
@@ -241,20 +265,21 @@ impl App {
     /// Disegna e consegna; `None` se il fotogramma e' saltato. La prima volta
     /// rende visibile la finestra, che solo allora ha la sua misura vera.
     fn present(&mut self, items: &[Item], covers: &[(Extra, f32, f32, f32, f32)], scene: &Scene) -> Option<Instant> {
-        self.present_with(items, covers, None, scene)
+        self.present_with(items, covers, None, ui::ground(), scene)
     }
 
-    /// Come `present`, con la lente: (cerchio, pagine ingrandite).
+    /// Come `present`, con la lente (cerchio, pagine ingrandite) e il fondo
+    /// attorno alle tavole.
     fn present_with(
         &mut self, items: &[Item], covers: &[(Extra, f32, f32, f32, f32)], lens: Option<((f32, f32, f32), Vec<Item>)>,
-        scene: &Scene,
+        ground: [f32; 3], scene: &Scene,
     ) -> Option<Instant> {
         let presented = match self.gfx {
             // nei primi istanti, dal processore: pagine (con le regolazioni,
             // che la' costano una tabella), copertine e interfaccia; le
             // miniature e la lente aspettano la scheda video
-            Some(_) => self.present_gpu(items, covers, lens, scene),
-            None => self.present_cpu(items, covers, scene),
+            Some(_) => self.present_gpu(items, covers, lens, ground, scene),
+            None => self.present_cpu(items, covers, ground, scene),
         }?;
         if let Some(w) = &self.window
             && w.is_visible() == Some(false)
@@ -269,7 +294,7 @@ impl App {
 
     fn present_gpu(
         &mut self, items: &[Item], covers: &[(Extra, f32, f32, f32, f32)], lens: Option<((f32, f32, f32), Vec<Item>)>,
-        scene: &Scene,
+        ground: [f32; 3], scene: &Scene,
     ) -> Option<Instant> {
         // le copertine della libreria restano com'erano: le regolazioni sono per le pagine
         let adjust =
@@ -296,7 +321,6 @@ impl App {
             .map_or(Vec::new(), |(_, under)| lens_placements(under, &self.lens_pages.images, &self.shown, target));
         let view = frame.texture.create_view(&Default::default());
         let mut encoder = gfx.gpu.device.create_command_encoder(&Default::default());
-        let ground = ui::ground();
         gfx.renderer.draw(
             &mut encoder,
             &view,
@@ -356,7 +380,7 @@ impl App {
 
     /// Disegna copiando dal processore, finche' la scheda video non c'e'.
     fn present_cpu(
-        &mut self, items: &[Item], covers: &[(Extra, f32, f32, f32, f32)], scene: &Scene,
+        &mut self, items: &[Item], covers: &[(Extra, f32, f32, f32, f32)], ground: [f32; 3], scene: &Scene,
     ) -> Option<Instant> {
         let size = self.view_size();
         let adjust = self.adjust();
@@ -372,7 +396,7 @@ impl App {
         });
         let list: Vec<cpu_view::Item> = pages.chain(covers).collect();
         let table = (!adjust.is_none()).then(|| adjust.table());
-        if let Err(e) = cpu.draw(size, &list, table.as_ref(), ui::ground_pixel(), scene) {
+        if let Err(e) = cpu.draw(size, &list, table.as_ref(), ui::pixel(ground), scene) {
             eprintln!("finestra: {e}");
             return None;
         }
@@ -457,7 +481,7 @@ pub(super) fn context<'a>(p: Parts<'a>, showing: Showing<'a>) -> Context<'a> {
         let s = w.inner_size();
         (s.width.max(1) as f32, s.height.max(1) as f32)
     });
-    let scale = p.window.map_or(1.0, |w| w.scale_factor() as f32);
+    let scale = super::ui_scale(p.window, p.settings);
     let (items, shelf, thumbs) = match showing {
         Showing::Pages(items) => (items, None, None),
         Showing::Shelf(d) => (&[][..], Some(d), None),

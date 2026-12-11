@@ -188,6 +188,17 @@ impl App {
                 ui::set_theme(theme);
                 self.save_settings();
             }
+            Pref::UiSize(size) => {
+                s.ui_size = size;
+                self.save_settings();
+                // la barra in alto cambia altezza: le pagine vanno rimesse sotto
+                self.fit_view();
+                self.changed();
+            }
+            Pref::Ambient(on) => {
+                s.ambient = on;
+                self.save_settings();
+            }
         }
         // le regolazioni trascinate cambiano a ogni movimento: si scrivono dopo
         self.settings_file.touch();

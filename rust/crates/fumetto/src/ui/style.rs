@@ -9,6 +9,7 @@
 use std::cell::Cell;
 
 use fumetto_core::Theme;
+use fumetto_core::tint::Tint;
 use fumetto_render::{Align, Face, Layer, Measure, Rect, Text};
 
 /// I colori di un tema. Chi disegna li prende da [`pal`], mai da numeri suoi:
@@ -186,6 +187,116 @@ const NEON: Palette = Palette::of(Base {
     shadow: 0.6,
 });
 
+/// Seppia: la carta ingiallita, inchiostro bruno, l'accento terra di Siena.
+const SEPIA: Palette = Palette::of(Base {
+    ground: 0xE9DCC3,
+    ink: 0x2E2418,
+    muted: 0x66563F,
+    accent: 0x9A4A1F,
+    accent_text: 0x86391A,
+    hair: 0xCDBD9F,
+    tick: 0xA69576,
+    plate: 0xDCCBAE,
+    surface: 0xF3E9D6,
+    knob: 0x5F513E,
+    on_accent: 0xFFFFFF,
+    veil: [0.0, 0.0, 0.0],
+    outline: 0.10,
+    shadow: 0.16,
+});
+
+/// Sakura: un rosa appena accennato, l'accento ciliegia.
+const SAKURA: Palette = Palette::of(Base {
+    ground: 0xF6E9EA,
+    ink: 0x2F2226,
+    muted: 0x6B575D,
+    accent: 0xB83A62,
+    accent_text: 0x9E3156,
+    hair: 0xD1B7BD,
+    tick: 0xB49AA1,
+    plate: 0xEBD9DC,
+    surface: 0xFCF4F5,
+    knob: 0x5E4A50,
+    on_accent: 0xFFFFFF,
+    veil: [0.0, 0.0, 0.0],
+    outline: 0.10,
+    shadow: 0.14,
+});
+
+/// Notte: blu notte, testi freddi, l'accento azzurro.
+const NIGHT: Palette = Palette::of(Base {
+    ground: 0x0D1321,
+    ink: 0xE4EAF5,
+    muted: 0x8C99B3,
+    accent: 0x4C7FE6,
+    accent_text: 0x7FA6F5,
+    hair: 0x26324A,
+    tick: 0x44557A,
+    plate: 0x172036,
+    surface: 0x141C2E,
+    knob: 0xD5DDEC,
+    on_accent: 0xFFFFFF,
+    veil: [0.8, 0.87, 1.0],
+    outline: 0.10,
+    shadow: 0.55,
+});
+
+/// Foresta: verde scuro di bosco, l'accento verde foglia.
+const FOREST: Palette = Palette::of(Base {
+    ground: 0x0E1612,
+    ink: 0xE3EADF,
+    muted: 0x8FA394,
+    accent: 0x3E8E50,
+    accent_text: 0x6CBF7E,
+    hair: 0x26352B,
+    tick: 0x46604E,
+    plate: 0x17241C,
+    surface: 0x142019,
+    knob: 0xD4DED2,
+    on_accent: 0xFFFFFF,
+    veil: [0.85, 1.0, 0.88],
+    outline: 0.09,
+    shadow: 0.55,
+});
+
+/// Ambra: nero con i testi color ambra, come i vecchi terminali; l'accento
+/// arancio bruciato.
+const AMBER: Palette = Palette::of(Base {
+    ground: 0x0B0905,
+    ink: 0xFFC266,
+    muted: 0xB8893F,
+    accent: 0xC2410C,
+    accent_text: 0xFF8C42,
+    hair: 0x3A2C14,
+    tick: 0x6B5124,
+    plate: 0x1A140A,
+    surface: 0x140F07,
+    knob: 0xFFC266,
+    on_accent: 0xFFE2B0,
+    veil: [1.0, 0.8, 0.5],
+    outline: 0.12,
+    shadow: 0.6,
+});
+
+/// Segnale: nero, bianco e un giallo acceso come i cartelli, fili e
+/// velature piu' marcati; per chi vede poco.
+const SIGNAL: Palette = Palette::of(Base {
+    ground: 0x000000,
+    ink: 0xFFFFFF,
+    muted: 0xC8C8C8,
+    accent: 0xFFD60A,
+    accent_text: 0xFFD60A,
+    hair: 0x707070,
+    tick: 0xA0A0A0,
+    plate: 0x1A1A1A,
+    surface: 0x0A0A0A,
+    knob: 0xFFFFFF,
+    on_accent: 0x000000,
+    veil: [1.0, 1.0, 1.0],
+    outline: 0.30,
+    shadow: 0.6,
+});
+
 impl Palette {
     pub(crate) fn of_theme(theme: Theme) -> &'static Palette {
         match theme {
@@ -193,6 +304,12 @@ impl Palette {
             Theme::Graphite => &GRAPHITE,
             Theme::Paper => &PAPER,
             Theme::Neon => &NEON,
+            Theme::Sepia => &SEPIA,
+            Theme::Sakura => &SAKURA,
+            Theme::Night => &NIGHT,
+            Theme::Forest => &FOREST,
+            Theme::Amber => &AMBER,
+            Theme::Signal => &SIGNAL,
         }
     }
 }
@@ -225,10 +342,31 @@ pub fn ground() -> [f32; 3] {
     [r, g, b]
 }
 
-/// Il fondo del tema di adesso, come pixel 0x00RRGGBB (per il disegno dal
-/// processore).
-pub fn ground_pixel() -> u32 {
-    let [r, g, b] = ground().map(|c| (c * 255.0).round() as u32);
+/// Il fondo della lettura che prende il colore delle pagine a schermo (sRGB,
+/// senza alfa). Della loro tinta conta il colore, non quanto e' chiara: la
+/// si porta alla luce piena (il canale piu' forte a 1), e sui temi scuri se
+/// ne aggiunge un poco al fondo, sui chiari se ne toglie il complementare,
+/// come una carta appena colorata. Quanto, dipende da quanto sono colorate
+/// le pagine.
+pub fn tinted_ground(tint: Option<Tint>) -> [f32; 3] {
+    let g = ground();
+    let Some(t) = tint else { return g };
+    let peak = t.rgb.iter().copied().fold(0.0, f32::max);
+    if peak <= 0.0 {
+        return g;
+    }
+    let hue = t.rgb.map(|c| c / peak);
+    let k = t.strength.clamp(0.0, 1.0);
+    let light = g.iter().sum::<f32>() / 3.0 > 0.5;
+    std::array::from_fn(|i| {
+        let c = if light { g[i] - (1.0 - hue[i]) * 0.12 * k } else { g[i] + hue[i] * 0.16 * k };
+        c.clamp(0.0, 1.0)
+    })
+}
+
+/// Un colore come pixel 0x00RRGGBB (per il disegno dal processore).
+pub fn pixel(rgb: [f32; 3]) -> u32 {
+    let [r, g, b] = rgb.map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u32);
     (r << 16) | (g << 8) | b
 }
 
@@ -381,9 +519,31 @@ mod tests {
         assert_eq!(theme(), Theme::Black, "di partenza il nero");
         set_theme(Theme::Paper);
         assert_eq!(pal(), &PAPER);
-        assert_eq!(ground_pixel(), 0xF2EDE3);
+        assert_eq!(pixel(ground()), 0xF2EDE3);
         set_theme(Theme::Black);
-        assert_eq!(ground_pixel(), 0);
+        assert_eq!(pixel(ground()), 0);
+    }
+
+    #[test]
+    fn il_fondo_si_tinge_appena() {
+        let red = Tint { rgb: [0.8, 0.1, 0.1], strength: 1.0 };
+        for theme in [Theme::Black, Theme::Paper, Theme::Night] {
+            set_theme(theme);
+            let g = ground();
+            assert_eq!(tinted_ground(None), g, "{theme:?}: una pagina senza tinta, il fondo del tema");
+            let tinted = tinted_ground(Some(red));
+            let moved: Vec<f32> = (0..3).map(|i| tinted[i] - g[i]).collect();
+            assert!(moved.iter().all(|d| d.abs() <= 0.16), "{theme:?}: appena: {moved:?}");
+            assert!(moved.iter().any(|d| d.abs() >= 0.08), "{theme:?}: ma si vede: {moved:?}");
+            assert!(moved[0] > moved[2], "{theme:?}: verso il rosso: {moved:?}");
+            // conta il colore, non quanto e' chiaro: un rosso scuro tinge come uno acceso
+            let dark_red = tinted_ground(Some(Tint { rgb: [0.4, 0.05, 0.05], ..red }));
+            assert!((0..3).all(|i| (dark_red[i] - tinted[i]).abs() < 1e-5), "{theme:?}");
+            let faint = tinted_ground(Some(Tint { strength: 0.25, ..red }));
+            let far = |c: [f32; 3]| (0..3).map(|i| (c[i] - g[i]).abs()).sum::<f32>();
+            assert!(far(faint) < far(tinted), "{theme:?}: poco colore, poca tinta");
+        }
+        set_theme(Theme::Black);
     }
 
     #[test]

@@ -23,6 +23,7 @@ mod progress;
 pub mod remote;
 mod resize;
 mod settings;
+pub mod tint;
 pub mod update;
 pub mod upscale;
 mod xml;
@@ -34,4 +35,4 @@ pub use loader::{Decoded, Fit, Loaded, Loader, Target, decode_page, prefetch_ord
 pub use natural::natural_cmp;
 pub use progress::{Progress, Saved};
 pub use resize::{enlarge, resize};
-pub use settings::{LibrarySort, SavedSearch, Settings, Theme};
+pub use settings::{LibrarySort, SavedSearch, Settings, Theme, UI_SIZES};

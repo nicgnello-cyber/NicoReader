@@ -47,6 +47,12 @@ use slideshow::{Slideshow, Tick};
 use update::Updates;
 use upscaling::Upscaling;
 
+/// Quanti pixel per punto: quelli dello schermo (2 su uno schermo Retina),
+/// per la grandezza dell'interfaccia scelta (1,15 per il 115%).
+fn ui_scale(window: Option<&Window>, settings: &Settings) -> f32 {
+    window.map_or(1.0, |w| w.scale_factor() as f32) * settings.ui_scale()
+}
+
 /// Le parti dell'app che l'interfaccia guarda. Una macro e non un metodo: le
 /// prende campo per campo, e cosi' intanto l'interfaccia (`self.ui`) si puo'
 /// cambiare.
@@ -111,6 +117,7 @@ enum Showing<'a> {
 // importano qui, e da qui (use super::*) le prendono tutti
 mod actions;
 mod arrivals;
+mod backdrop;
 mod commands;
 mod covers;
 mod draw;
@@ -342,6 +349,8 @@ pub struct App {
     cpu: Option<CpuView>,
     cpu_pages: HashMap<usize, (Page, Target)>,
     shown: HashMap<usize, Shown>,
+    /// Il fondo attorno alle tavole, quando prende il colore della pagina.
+    backdrop: backdrop::Backdrop,
 
     /// Inizio del fotogramma precedente, mentre si scorre.
     last_tick: Option<Instant>,
@@ -493,6 +502,7 @@ impl App {
             cpu: None,
             cpu_pages: HashMap::new(),
             shown: HashMap::new(),
+            backdrop: backdrop::Backdrop::default(),
             last_tick: None,
             retry_at: None,
             cursor: (0.0, 0.0),
@@ -555,8 +565,10 @@ impl App {
         self.settings_file.write(&self.settings);
     }
 
+    /// Quanti pixel per punto: quelli dello schermo, per la grandezza
+    /// dell'interfaccia scelta nelle impostazioni.
     fn scale(&self) -> f32 {
-        self.window.as_ref().map_or(1.0, |w| w.scale_factor() as f32)
+        ui_scale(self.window.as_deref(), &self.settings)
     }
 
     /// L'altezza della barra in alto, se c'e': le pagine stanno sotto, mai

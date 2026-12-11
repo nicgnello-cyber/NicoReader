@@ -24,6 +24,11 @@ pub fn libreria(
     let t = Instant::now();
     s.shot("libreria", &|_, _| {})?;
     println!("copertine fatte in {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
+    // l'interfaccia al 130%: copertine, testi e barra piu' grandi
+    let normal = s.scale;
+    s.scale = normal * 1.3;
+    s.shot("libreria-130", &|_, _| {})?;
+    s.scale = normal;
     view_shots(&mut s, root)?;
     bar_shots(&mut s)?;
     form_shots(&mut s, root)?;
@@ -56,7 +61,13 @@ struct Library {
 impl Library {
     fn scan(root: &Path) -> Library {
         let roots = vec![root.to_owned()];
-        let entries = library::scan(&roots);
+        let mut entries = library::scan(&roots);
+        // quando sono stati aggiunti lo direbbe il file, creato dalla CI a
+        // ogni giro: a cavallo di un secondo, "aggiunti di recente" cambiava
+        // ordine da uno scatto all'altro. Fisso, come quando sono stati letti.
+        for (i, e) in entries.iter_mut().enumerate() {
+            e.added = i as u64 * 10;
+        }
         let status = (0..entries.len())
             .map(|i| match i % 5 {
                 1 => Status::Reading((20 + i * 7) % 170, 180),
