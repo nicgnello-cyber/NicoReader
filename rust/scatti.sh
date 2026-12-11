@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Gli scatti dell'interfaccia vera, fuori schermo, su una libreria di prova:
 # la lettura, le miniature, le impostazioni, la Home, la libreria con le sue
-# viste e i moduli. Li fa anche la CI (.github/workflows/scatti.yml), per
-# guardare l'interfaccia senza aprire l'app.
+# viste e i moduli; e NicoHub in ogni stato (hub-*.png). Li fa anche la CI
+# (.github/workflows/scatti.yml), per guardare l'interfaccia senza aprire le
+# app.
 #
 # Uso (nella cartella rust):
 #   ./scatti.sh [larghezza altezza scala]      (di serie 1920 1080 1)
@@ -23,9 +24,11 @@ cargo run -q -p fumetto-strumenti -- libreria-di-prova "$prova"
 volume="$prova/Nebbia sul Porto/Nebbia sul Porto v02.cbz"
 cargo run -q -p fumetto-probe -- scatto "$volume" scatti "$@"
 cargo run -q -p fumetto-probe -- libreria "$prova" scatti "$@"
+cargo run -q -p fumetto-probe -- hub scatti "$@"
 for tema in grafite carta neon seppia sakura notte foresta ambra segnale; do
     cargo run -q -p fumetto-probe -- scatto "$volume" "scatti/$tema" "$@" --tema="$tema"
     cargo run -q -p fumetto-probe -- libreria "$prova" "scatti/$tema" "$@" --tema="$tema"
+    cargo run -q -p fumetto-probe -- hub "scatti/$tema" "$@" --tema="$tema"
 done
 rm -rf scatti/cache scatti/copertine scatti/*/cache scatti/*/copertine
 echo "scatti in $(pwd)/scatti: $(find scatti -name '*.png' | wc -l)"

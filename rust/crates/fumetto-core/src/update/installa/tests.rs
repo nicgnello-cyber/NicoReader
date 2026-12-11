@@ -1,4 +1,5 @@
 use super::*;
+use sha2::{Digest, Sha256};
 
 fn asset(name: &str, bytes: &[u8]) -> Asset {
     let sha256 = Sha256::digest(bytes).into();
@@ -79,19 +80,6 @@ fn l_appimage_si_sostituisce() {
         assert_eq!(std::fs::metadata(&old).unwrap().permissions().mode() & 0o777, 0o755, "eseguibile");
     }
     assert!(!root.join(".NicoReader.AppImage.nuovo").exists());
-    let _ = std::fs::remove_dir_all(root);
-}
-
-#[test]
-fn il_file_scaricato_si_controlla() {
-    let root = temp("controllo");
-    let file = root.join("f");
-    std::fs::write(&file, b"NicoReader").unwrap();
-    assert!(check(&file, &asset("f", b"NicoReader")).is_ok());
-    assert!(check(&file, &asset("f", b"NicoReadeR")).is_err(), "impronta diversa");
-    let mut short = asset("f", b"NicoReader");
-    short.size = 3;
-    assert!(check(&file, &short).is_err(), "misura diversa");
     let _ = std::fs::remove_dir_all(root);
 }
 

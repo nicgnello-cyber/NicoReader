@@ -1,4 +1,4 @@
-# Il pacchetto da distribuire di NicoReader (versione Rust), per Windows.
+# I pacchetti da distribuire di NicoReader e di NicoHub, per Windows.
 #
 # Uso (nella cartella rust):
 #   powershell -ExecutionPolicy Bypass -File pacchetto.ps1 [-SenzaProve] [-Arch x64|arm64]
@@ -18,9 +18,12 @@
 #   4. dist\NicoReader\: NicoReader.exe, pdfium.dll (per i PDF) e la cartella
 #      licenze\ con le licenze di tutto cio' che sta dentro
 #   5. dist\NicoReader-<versione>-windows-<arch>.zip, da mettere nelle Release
-#   6. dist\NicoReader-<versione>-windows-<arch>-setup.exe, l'installer
-#      (installer\nicoreader.iss), se c'e' Inno Setup 6 (jrsoftware.org, o
-#      `winget install JRSoftware.InnoSetup`); senza, lo dice e si ferma allo zip
+#   6. NicoHub: dist\NicoHub\ (NicoHub.exe e licenze\) e
+#      dist\NicoHub-<versione>-windows-<arch>.zip
+#   7. gli installer dist\NicoReader-<versione>-windows-<arch>-setup.exe e
+#      dist\NicoHub-<versione>-windows-<arch>-setup.exe (installer\nicoreader.iss
+#      e installer\nicohub.iss), se c'e' Inno Setup 6 (jrsoftware.org, o
+#      `winget install JRSoftware.InnoSetup`); senza, lo dice e si ferma agli zip
 #
 # L'ingranditore AI sta gia' dentro l'eseguibile (i pesi, circa 1,2 MB): non serve
 # scaricare niente.
@@ -35,9 +38,11 @@ $triple = if ($Arch -eq "arm64") { "aarch64-pc-windows-msvc" } else { "x86_64-pc
 if ($Arch -eq $qui) {
     $build = @()
     $exe = "target\release\fumetto.exe"
+    $hubexe = "target\release\nicohub.exe"
 } else {
     $build = @("--target", $triple)
     $exe = "target\$triple\release\fumetto.exe"
+    $hubexe = "target\$triple\release\nicohub.exe"
 }
 
 $pdfium = "vendor\pdfium\win-$Arch"
@@ -100,7 +105,25 @@ Compress-Archive -Path "$dist\*" -DestinationPath $zip -CompressionLevel Optimal
 $z = [math]::Round((Get-Item $zip).Length / 1MB, 1)
 Write-Host "Pacchetto -> $zip  ($z MB da scaricare)" -ForegroundColor Green
 
-# --- l'installer, con Inno Setup ---
+# --- NicoHub: senza app (le installa lui), con le sue licenze ---
+cargo build --release -p nicohub @build
+if ($LASTEXITCODE -ne 0) { throw "compilazione di NicoHub fallita (exit $LASTEXITCODE)" }
+$hub = "dist\NicoHub"
+Remove-Item $hub -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force "$hub\licenze" | Out-Null
+Copy-Item $hubexe "$hub\NicoHub.exe"
+Copy-Item "crates\fumetto-render\caratteri\OFL-*.txt" "$hub\licenze\"
+Copy-Item "..\LICENSE-MIT" "$hub\licenze\NicoHub-LICENSE-MIT.txt"
+Copy-Item "..\LICENSE-APACHE" "$hub\licenze\NicoHub-LICENSE-APACHE.txt"
+$librerie_hub = cargo run -q -p fumetto-strumenti -- licenze-hub $versione "$hub\licenze\terze-parti.txt" $triple
+if ($LASTEXITCODE -ne 0) { throw "licenze di NicoHub non scritte (exit $LASTEXITCODE)" }
+$zip_hub = "dist\NicoHub-$versione-windows-$Arch.zip"
+Remove-Item $zip_hub -ErrorAction SilentlyContinue
+Compress-Archive -Path "$hub\*" -DestinationPath $zip_hub -CompressionLevel Optimal
+$z = [math]::Round((Get-Item $zip_hub).Length / 1MB, 1)
+Write-Host "NicoHub -> $zip_hub  ($z MB da scaricare, $librerie_hub librerie nelle licenze)" -ForegroundColor Green
+
+# --- gli installer, con Inno Setup ---
 $iscc = @(
     (Get-Command iscc -ErrorAction SilentlyContinue).Source,
     "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
@@ -108,11 +131,16 @@ $iscc = @(
     "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
 ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 if (-not $iscc) {
-    Write-Host "Installer: manca Inno Setup 6, resta solo lo zip" -ForegroundColor Yellow
+    Write-Host "Installer: manca Inno Setup 6, restano solo gli zip" -ForegroundColor Yellow
     exit 0
 }
 & $iscc /Q "/DVersione=$versione" "/DArch=$Arch" installer\nicoreader.iss
 if ($LASTEXITCODE -ne 0) { throw "installer fallito (exit $LASTEXITCODE)" }
 $setup = "dist\NicoReader-$versione-windows-$Arch-setup.exe"
+$i = [math]::Round((Get-Item $setup).Length / 1MB, 1)
+Write-Host "Installer -> $setup  ($i MB da scaricare)" -ForegroundColor Green
+& $iscc /Q "/DVersione=$versione" "/DArch=$Arch" installer\nicohub.iss
+if ($LASTEXITCODE -ne 0) { throw "installer di NicoHub fallito (exit $LASTEXITCODE)" }
+$setup = "dist\NicoHub-$versione-windows-$Arch-setup.exe"
 $i = [math]::Round((Get-Item $setup).Length / 1MB, 1)
 Write-Host "Installer -> $setup  ($i MB da scaricare)" -ForegroundColor Green

@@ -12,8 +12,15 @@ use std::process::Command;
 
 use serde::Deserialize;
 
-/// Il pacchetto da cui si parte: l'eseguibile.
-const RADICE: &str = "fumetto";
+/// Un'app: il pacchetto del suo eseguibile, da cui si parte, e il suo nome.
+#[derive(Clone, Copy, Debug)]
+pub struct App {
+    pub pacchetto: &'static str,
+    pub nome: &'static str,
+}
+
+pub const NICOREADER: App = App { pacchetto: "fumetto", nome: "NicoReader" };
+pub const NICOHUB: App = App { pacchetto: "nicohub", nome: "NicoHub" };
 /// I nomi dei file di licenza (all'inizio del nome: LICENSE-MIT, COPYING.txt...).
 const NOMI: [&str; 6] = ["LICENSE", "LICENCE", "COPYING", "NOTICE", "UNLICENSE", "license"];
 /// Quante cartelle sotto quella del pacchetto si cercano.
@@ -62,7 +69,7 @@ struct DepKind {
 }
 
 /// Scrive il file delle licenze; dice quante librerie ci sono.
-pub fn scrivi(manifest: &Path, versione: &str, uscita: &Path, triple: &[&str]) -> io::Result<usize> {
+pub fn scrivi(manifest: &Path, app: App, versione: &str, uscita: &Path, triple: &[&str]) -> io::Result<usize> {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let mut comando = Command::new(cargo);
     comando.args(["metadata", "--format-version", "1", "--manifest-path"]).arg(manifest);
@@ -75,17 +82,18 @@ pub fn scrivi(manifest: &Path, versione: &str, uscita: &Path, triple: &[&str]) -
         return Err(io::Error::other(format!("cargo metadata: {}", errore.trim())));
     }
     let meta: Metadata = serde_json::from_slice(&out.stdout).map_err(io::Error::other)?;
-    let pacchetti = nell_eseguibile(&meta)?;
-    std::fs::write(uscita, testo(versione, &pacchetti)?)?;
+    let pacchetti = nell_eseguibile(&meta, app.pacchetto)?;
+    std::fs::write(uscita, testo(app.nome, versione, &pacchetti)?)?;
     Ok(pacchetti.len())
 }
 
 /// I pacchetti venuti da fuori che finiscono nell'eseguibile, per nome e
 /// versione: dalla radice, seguendo solo le dipendenze normali.
-fn nell_eseguibile(meta: &Metadata) -> io::Result<Vec<&Package>> {
+fn nell_eseguibile<'m>(meta: &'m Metadata, radice: &str) -> io::Result<Vec<&'m Package>> {
     let per_id: HashMap<&str, &Package> = meta.packages.iter().map(|p| (p.id.as_str(), p)).collect();
     let nodi: HashMap<&str, &Node> = meta.resolve.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
-    let radice = meta.packages.iter().find(|p| p.name == RADICE).ok_or_else(|| io::Error::other("manca fumetto"))?;
+    let radice =
+        meta.packages.iter().find(|p| p.name == radice).ok_or_else(|| io::Error::other(format!("manca {radice}")))?;
     let mut visti = HashSet::new();
     let mut coda = vec![radice.id.as_str()];
     while let Some(id) = coda.pop() {
@@ -102,11 +110,11 @@ fn nell_eseguibile(meta: &Metadata) -> io::Result<Vec<&Package>> {
     Ok(pacchetti)
 }
 
-fn testo(versione: &str, pacchetti: &[&Package]) -> io::Result<String> {
+fn testo(nome: &str, versione: &str, pacchetti: &[&Package]) -> io::Result<String> {
     let riga = "=".repeat(78);
     let mut out = format!(
-        "NicoReader {versione} contiene queste librerie. Qui sotto le loro licenze.\n\
-         NicoReader contains these libraries. Their licenses follow.\n\n"
+        "{nome} {versione} contiene queste librerie. Qui sotto le loro licenze.\n\
+         {nome} contains these libraries. Their licenses follow.\n\n"
     );
     for p in pacchetti {
         let licenza = p.license.as_deref().unwrap_or("licenza non dichiarata");
@@ -202,12 +210,13 @@ mod tests {
                 ],
             },
         };
-        let pacchetti = nell_eseguibile(&meta).unwrap();
+        let pacchetti = nell_eseguibile(&meta, "fumetto").unwrap();
+        assert!(nell_eseguibile(&meta, "manca").is_err());
         let nomi: Vec<&str> = pacchetti.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(nomi, ["a", "b"], "ne' il workspace, ne' build.rs, ne' le prove");
 
         std::fs::create_dir_all(dir.join("b")).unwrap();
-        let t = testo("9.9", &pacchetti).unwrap();
+        let t = testo("NicoReader", "9.9", &pacchetti).unwrap();
         let sep = std::path::MAIN_SEPARATOR;
         assert!(t.starts_with("NicoReader 9.9 contiene"));
         assert!(t.contains("a 1.0.0   (MIT)\nhttps://esempio.it/a\n"));

@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=NicoHub
+GenericName=App Launcher
+GenericName[it]=Le tue app
+Comment=Install and open the Nico apps, like NicoReader
+Comment[it]=Installa e apri le app Nico, come NicoReader
+Keywords=apps;launcher;nicoreader;
+Keywords[it]=app;applicazioni;nicoreader;
+# Exec lo riscrive installa.sh con il percorso dell'eseguibile
+Exec=nicohub
+Icon=nicohub
+Terminal=false
+Categories=Utility;
+# il nome che la finestra dichiara (finestra.rs, with_name)
+StartupWMClass=nicohub

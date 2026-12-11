@@ -1,5 +1,5 @@
 NICOREADER (prima: Fumetto) - lettore di fumetti, manga e webtoon
-Stato del progetto all'11 dicembre 2026 (versione 0.7.0)
+Stato del progetto all'11 dicembre 2026 (versione 0.7.1)
 =====================================================================
 
 Dal 27 settembre il programma si chiama NicoReader e il progetto e'
@@ -238,7 +238,8 @@ Il capitolo 7 ne tiene la memoria e i numeri.
 
 2.2 Come e' fatta
 -----------------
-  Quattro parti (crate), ognuna con un compito:
+  Le parti (crate), ognuna con un compito (le nico-* sono comuni alle app
+  Nico, per NicoHub; vedi 5j):
     fumetto-core     il nucleo, senza grafica: aprire i volumi, decodificare
                      (AVIF in avif.rs), rifilare e girare (adjust.rs),
                      rimpicciolire, lettura anticipata, progressi,
@@ -254,6 +255,10 @@ Il capitolo 7 ne tiene la memoria e i numeri.
                      miniature (thumbs.rs), le impostazioni (prefs.rs) e la
                      mappa dei tasti (keys.rs)
     fumetto-probe    lo strumento di misura e di scatto (vedi 2.7)
+    nico-aspetto     l'aspetto scelto, solo i dati: il tema e la grandezza
+                     dell'interfaccia (anche fumetto-core li usa)
+    nico-stile       lo stile: i colori dei temi, la scala dei caratteri, i
+                     raggi, i pannelli, i tasti e le icone
 
   Il principio: reader.rs, ui.rs, shelf.rs e thumbs.rs decidono cosa sta
   dove e cosa fanno tasti e clic, senza grafica ne' winit; producono una "scena"
@@ -1209,6 +1214,60 @@ Il capitolo 7 ne tiene la memoria e i numeri.
        (0,6 s, app::backdrop).
      - Scatti nuovi: lettura-fondo-colorato, impostazioni-130,
        libreria-130.
+  5j. [ ] NicoHub (dall'11 dicembre, nella 0.7.1). NicoReader diventa una
+      delle app di NicoHub: all'apertura un menu con tutte le app (prima
+      NicoReader, poi un lettore video tipo VLC), le impostazioni comuni
+      (tema, grandezza dell'interfaccia) e gli aggiornamenti app per app.
+      Ogni app e' un suo eseguibile (si aggiorna da sola, si apre anche da
+      sola: un doppio clic su un fumetto apre NicoReader). I passi, ognuno
+      con la sua PR:
+     1. [x] Temi e stile comuni: nico-aspetto (Theme, UI_SIZES, ui_scale;
+        fumetto-core li riesporta) e nico-stile (tavolozze, caratteri,
+        raggi, pannelli, tasti, icone). Il lettore li usa con gli stessi
+        nomi; nel suo ui/style.rs resta solo il fondo del colore della
+        pagina. A schermo non cambia niente: gli scatti sono uguali byte
+        per byte.
+     2. [x] NicoHub (crates/nicohub; come richiesto: arriva senza app,
+        ognuna si installa con un clic e compare fra le tue app come
+        un'icona). La libreria, provata senza finestra:
+        - catalogo.rs: le app per questo sistema dal catalogo app.json
+          dell'ultima Release, con il loro file (misura e impronta di
+          GitHub); id e percorsi da avviare controllati;
+        - installate.rs: ogni app in NicoHub/app/<id> (dati locali) con
+          nicohub.json; avviarla (staccata), toglierla (prima da parte);
+        - installa.rs: scaricare controllando l'impronta, scompattare (lo
+          zip in Rust, saltando i nomi che uscirebbero; il tar.gz con tar; il
+          dmg con hdiutil e ditto) in .<id>.nuovo, e solo alla fine al
+          posto di quella vecchia: un errore non lascia niente a meta', e
+          su Windows un'app aperta resta com'era ("chiudila e riprova");
+        - stato.rs: catalogo, installazioni in corso, conferme, avvisi;
+        - ui.rs: una colonna che scorre (le tue app come icone; tutte le
+          app con Installa, l'avanzamento, Aggiorna, Disinstalla con
+          conferma; la versione nuova di NicoHub; l'aspetto: dieci temi e
+          la grandezza); i clic si cercano fra i punti dell'ultimo disegno.
+        La finestra (finestra.rs, nell'eseguibile): winit e la scheda video
+        (solo l'overlay, niente pagine). Il tema e la grandezza stanno in
+        Nico/aspetto.json, comune a tutte le app (nico-aspetto): NicoReader
+        lo legge all'avvio e quando torna in primo piano, e lo scrive solo
+        quando li cambia chi legge. Le Release (l'ultima, i file con
+        l'impronta, lo scaricamento con l'avanzamento) stanno in
+        nico-rilasci, comune a NicoReader e NicoHub; la lingua in
+        nico-aspetto. NicoReader che trova nicohub.json accanto a se' (o
+        fino a quattro cartelle piu' su) non chiede le versioni nuove.
+        Scatti: fumetto-probe hub (hub-*.png, in ogni tema).
+     3. [x] Pacchetti e catalogo: l'icona (risorse/icona.svg, quattro app
+        sul fondo e il retino di NicoReader; fumetto-strumenti icona-hub);
+        Windows: zip e installer (installer/nicohub.iss: disinstallando
+        toglie anche le app installate); Linux: tar.gz (con installa.sh) e
+        AppImage; macOS: NicoHub.app universale e il dmg; le licenze con
+        fumetto-strumenti licenze-hub. Nella Release, con nomi senza
+        versione, e app.json scritto da crates/nicohub/catalogo.json (la
+        versione la mette la CI): NicoReader per Windows dallo zip, per
+        Linux dal tar.gz, per macOS dal dmg, che gia' c'erano.
+        Da fare piu' avanti: NicoReader installato da NicoHub su Windows
+        non apre i fumetti con il doppio clic (lo zip non registra i tipi
+        di file, l'installer si').
+     4. [ ] Il lettore video.
   5. Distribuzione (capitolo 5).
 
   Da decidere tu, quando vuoi:

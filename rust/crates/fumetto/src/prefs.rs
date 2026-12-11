@@ -15,7 +15,8 @@ use fumetto_render::{Align, Face, Layer, Measure, Rect, Text};
 
 use crate::keys::{Bind, Combo, Keymap};
 use crate::reader::Action;
-use crate::ui::{Command, Handled, Icon, Key, Palette, alpha, caps, draw_icon, fade, fit, pal, radius, size};
+use crate::ui::{Command, Handled, Icon, Key, alpha, caps, draw_icon, fade, fit, pal, radius, size};
+use nico_stile::{draw_choice, draw_swatch};
 
 mod draw;
 mod rows;
@@ -327,22 +328,6 @@ fn theme_index(theme: Theme) -> usize {
 /// perche' si veda anche il tema `k`.
 fn reveal(first: usize, k: usize) -> usize {
     first.clamp((k + 1).saturating_sub(SHOWN), k).min(LAST_FIRST)
-}
-
-/// Il nome di un tema.
-fn theme_name(theme: Theme) -> &'static str {
-    match theme {
-        Theme::Black => t("Nero", "Black"),
-        Theme::Graphite => t("Grafite", "Graphite"),
-        Theme::Paper => t("Carta", "Paper"),
-        Theme::Neon => "Neon",
-        Theme::Sepia => t("Seppia", "Sepia"),
-        Theme::Sakura => "Sakura",
-        Theme::Night => t("Notte", "Night"),
-        Theme::Forest => t("Foresta", "Forest"),
-        Theme::Amber => t("Ambra", "Amber"),
-        Theme::Signal => t("Segnale", "Signal"),
-    }
 }
 
 #[derive(Default)]

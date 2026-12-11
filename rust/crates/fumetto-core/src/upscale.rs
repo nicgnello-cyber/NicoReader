@@ -14,7 +14,6 @@
 //! dall'unico thread di questo modulo, e prende il suo posto senza avvisi.
 
 use std::collections::VecDeque;
-use std::process::Command;
 use std::sync::Arc;
 
 use crate::book::Book;
@@ -35,19 +34,6 @@ const KEEP_DONE: usize = 3;
 pub fn worth(native: (u32, u32), target: Target) -> bool {
     let (w, _) = target.fit.size(native.0, native.1);
     native.0 > 0 && w as f32 >= native.0 as f32 * MIN_GAIN
-}
-
-/// Su Windows un programma lanciato da qui (curl, per le versioni nuove)
-/// non apre la finestra nera della console.
-pub(crate) fn hide_window(cmd: &mut Command) {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
-    #[cfg(not(windows))]
-    let _ = cmd;
 }
 
 /// Il motore: la pagina ingrandita 2 o 4 volte; `Ok(None)` se il terzo

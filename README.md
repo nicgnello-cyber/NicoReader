@@ -21,7 +21,31 @@ without downloading them. The interface is
 in English and
 Italian.
 
+## NicoHub
+
+**NicoHub** keeps the Nico apps in one place. It comes with no apps: from its
+list you install NicoReader (and the apps still to come) with one click, and
+it appears among your apps as an icon that opens it. NicoHub tells you when an
+app has a new version and updates it with one click; the theme and the
+interface size you choose there apply to every app. NicoReader installed this
+way leaves its updates to NicoHub.
+
+| System | NicoHub |
+|---|---|
+| **Windows** (most PCs) | [NicoHub-windows-x64-setup.exe](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-windows-x64-setup.exe) |
+| **Windows on ARM** (Snapdragon X, Surface Pro 11) | [NicoHub-windows-arm64-setup.exe](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-windows-arm64-setup.exe) |
+| **macOS** 10.15 or later, Intel and Apple Silicon | [NicoHub-macos.dmg](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-macos.dmg) |
+| **Linux**: any distribution, one file | [NicoHub-linux-x64.AppImage](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-linux-x64.AppImage) |
+| **Linux**: other distributions | [NicoHub-linux-x64.tar.gz](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-linux-x64.tar.gz) |
+
+The apps go into a folder of their own (`%LOCALAPPDATA%\NicoHub\app` on
+Windows, `~/Library/Application Support/NicoHub/app` on macOS,
+`~/.local/share/NicoHub/app` on Linux), without administrator rights.
+Uninstalling NicoHub removes them too; reading progress and settings stay.
+
 ## Download
+
+NicoReader on its own:
 
 | System | Installer |
 |---|---|
@@ -258,13 +282,13 @@ every `v*` tag, and for pull requests that touch the code.
 To publish a new version, with the Download links following it
 automatically: raise `version` in `rust/Cargo.toml`, merge, then create the
 tag, either from the GitHub website (Releases → Draft a new release → tag
-`v0.7.0`, create on publish → Publish release) or with
+`v0.7.1`, create on publish → Publish release) or with
 
-    git tag v0.7.0
-    git push origin v0.7.0
+    git tag v0.7.1
+    git push origin v0.7.1
 
 Actions builds the packages for every system and publishes them in the
-`v0.7.0` Release, under the version-less names the links use (it stops if the
+`v0.7.1` Release, under the version-less names the links use (it stops if the
 tag doesn't match the version in Cargo.toml), with the notes from
 `.github/note-release.md` if the Release has none. To rewrite only the notes
 of the current version: Run workflow with "note" checked.

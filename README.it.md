@@ -21,7 +21,32 @@ da scaricare). La libreria può mostrare anche i volumi di un server Komga o
 Kavita, letti pagina per pagina senza scaricarli. In
 italiano e in inglese.
 
+## NicoHub
+
+**NicoHub** tiene le app Nico in un posto solo. Arriva senza app: dal suo
+elenco si installa NicoReader (e le app che verranno) con un clic, e compare
+fra le tue app come un'icona che lo apre. NicoHub dice quando un'app ha una
+versione nuova e la aggiorna con un clic; il tema e la grandezza
+dell'interfaccia scelti lì valgono per tutte le app. NicoReader installato
+così lascia a NicoHub gli aggiornamenti.
+
+| Sistema | NicoHub |
+|---|---|
+| **Windows** (quasi tutti i PC) | [NicoHub-windows-x64-setup.exe](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-windows-x64-setup.exe) |
+| **Windows su ARM** (Snapdragon X, Surface Pro 11) | [NicoHub-windows-arm64-setup.exe](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-windows-arm64-setup.exe) |
+| **macOS** 10.15 o più recente, Intel e Apple Silicon | [NicoHub-macos.dmg](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-macos.dmg) |
+| **Linux**: qualsiasi distribuzione, un file solo | [NicoHub-linux-x64.AppImage](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-linux-x64.AppImage) |
+| **Linux**: le altre distribuzioni | [NicoHub-linux-x64.tar.gz](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-linux-x64.tar.gz) |
+
+Le app vanno in una cartella tutta loro (`%LOCALAPPDATA%\NicoHub\app` su
+Windows, `~/Library/Application Support/NicoHub/app` su macOS,
+`~/.local/share/NicoHub/app` su Linux), senza permessi da amministratore.
+Disinstallando NicoHub si tolgono anche loro; i progressi di lettura e le
+impostazioni restano.
+
 ## Scarica
+
+NicoReader da solo:
 
 | Sistema | Installer |
 |---|---|
@@ -260,13 +285,13 @@ e per le pull request che toccano il codice.
 
 Una nuova versione, con i link di "Scarica" che la seguono da soli: si alza
 `version` in `rust/Cargo.toml`, e dopo il merge si crea il tag, dal sito di
-GitHub (Releases -> Draft a new release -> tag `v0.7.0`, "create on publish"
+GitHub (Releases -> Draft a new release -> tag `v0.7.1`, "create on publish"
 -> Publish release) oppure con
 
-    git tag v0.7.0
-    git push origin v0.7.0
+    git tag v0.7.1
+    git push origin v0.7.1
 
-Actions fa i pacchetti di tutti i sistemi e li pubblica nella Release `v0.7.0`,
+Actions fa i pacchetti di tutti i sistemi e li pubblica nella Release `v0.7.1`,
 con i nomi senza versione dei link (se il tag non è la versione di
 Cargo.toml si ferma), e con le note di `.github/note-release.md` se la
 Release non ne ha. Per riscrivere solo le note della versione attuale: Run

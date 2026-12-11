@@ -15,11 +15,8 @@
 //! Altrimenti (lo zip di Windows, il .deb installato in /opt, un'app in una
 //! cartella in sola lettura) si apre la pagina della Release, come prima.
 
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-
-use sha2::{Digest, Sha256};
 
 use super::{Asset, Release};
 use crate::lingua::t;
@@ -127,53 +124,12 @@ pub fn cleanup() {
 /// impronta devono essere quelle che dice GitHub. Puo' metterci minuti: da un
 /// thread a parte.
 pub fn download(asset: &Asset) -> Result<PathBuf, String> {
-    let dir = downloads();
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let file = dir.join(&asset.name);
-    let mut curl = Command::new("curl");
-    curl.args(["--location", "--fail", "--silent", "--show-error", "--globoff"])
-        .args(["--proto", "=https", "--proto-redir", "=https"])
-        .args(["--connect-timeout", "15", "--speed-limit", "1024", "--speed-time", "60"])
-        .args(["--user-agent", concat!("NicoReader/", env!("CARGO_PKG_VERSION"))])
-        .arg("--output")
-        .arg(&file)
-        .arg(&asset.url)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped());
-    crate::upscale::hide_window(&mut curl);
-    let out = curl.output().map_err(|e| format!("curl: {e}"))?;
-    if !out.status.success() {
-        let _ = std::fs::remove_file(&file);
-        return Err(String::from_utf8_lossy(&out.stderr).trim().trim_start_matches("curl: ").to_owned());
-    }
-    if let Err(e) = check(&file, asset) {
-        let _ = std::fs::remove_file(&file);
-        return Err(e);
-    }
-    Ok(file)
-}
-
-/// Il file e' quello che dice GitHub: stessa misura, stessa impronta.
-fn check(file: &Path, asset: &Asset) -> Result<(), String> {
-    let damaged =
-        || t("il file scaricato non è quello della Release", "the downloaded file isn’t the Release’s").to_owned();
-    let mut f = std::fs::File::open(file).map_err(|e| e.to_string())?;
-    let mut hash = Sha256::new();
-    let mut buf = vec![0; 1 << 16];
-    let mut size = 0u64;
-    loop {
-        let n = f.read(&mut buf).map_err(|e| e.to_string())?;
-        if n == 0 {
-            break;
+    nico_rilasci::download(asset, &downloads(), super::AGENT, &mut |_| {}).map_err(|e| match e {
+        nico_rilasci::Error::Network(e) | nico_rilasci::Error::Disk(e) => e,
+        nico_rilasci::Error::Damaged => {
+            t("il file scaricato non è quello della Release", "the downloaded file isn’t the Release’s").to_owned()
         }
-        size += n as u64;
-        hash.update(&buf[..n]);
-    }
-    if size != asset.size || hash.finalize()[..] != asset.sha256[..] {
-        return Err(damaged());
-    }
-    Ok(())
+    })
 }
 
 /// Installa il file scaricato. Se torna Ok, NicoReader deve chiudersi subito

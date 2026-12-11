@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Il pacchetto da distribuire di NicoReader (versione Rust), per macOS.
+# I pacchetti da distribuire di NicoReader e di NicoHub, per macOS.
 #
 # Uso (nella cartella rust, su un Mac):
 #   ./pacchetto-mac.sh [--senza-prove]
@@ -21,6 +21,8 @@
 #      l'icona e le licenze in Contents/Resources/licenze, firmato "ad hoc"
 #      (senza un account sviluppatore Apple: vedi il README)
 #   5. dist/NicoReader-<versione>-macos.dmg, da mettere nelle Release
+#   6. NicoHub: dist/NicoHub.app (universale, firmato "ad hoc") e
+#      dist/NicoHub-<versione>-macos.dmg
 #
 # L'ingranditore AI sta gia' dentro l'eseguibile (i pesi, circa 1,2 MB): non serve
 # scaricare niente.
@@ -55,7 +57,7 @@ if (( prove )); then
     cargo test --workspace --quiet
 fi
 for s in "${sistemi[@]}"; do
-    cargo build --release -p fumetto --target "$s"
+    cargo build --release -p fumetto -p nicohub --target "$s"
 done
 
 versione=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
@@ -98,3 +100,28 @@ rm -f "$dmg"
 hdiutil create -quiet -volname NicoReader -srcfolder "$volume" -fs HFS+ -format UDZO "$dmg"
 rm -rf "$volume"
 echo "Pacchetto -> $dmg  ($(du -h "$dmg" | cut -f1) da scaricare)"
+
+# --- NicoHub: senza app (le installa lui), l'app universale e il suo dmg ---
+hub=dist/NicoHub.app
+rm -rf "$hub"
+mkdir -p "$hub/Contents/MacOS" "$hub/Contents/Resources/licenze"
+lipo -create -output "$hub/Contents/MacOS/nicohub" \
+    "target/aarch64-apple-darwin/release/nicohub" "target/x86_64-apple-darwin/release/nicohub"
+sed "s/@VERSIONE@/$versione/g" crates/nicohub/risorse/macos/Info.plist > "$hub/Contents/Info.plist"
+cp crates/nicohub/risorse/macos/nicohub.icns "$hub/Contents/Resources/"
+cp crates/fumetto-render/caratteri/OFL-*.txt "$hub/Contents/Resources/licenze/"
+cp ../LICENSE-MIT "$hub/Contents/Resources/licenze/NicoHub-LICENSE-MIT.txt"
+cp ../LICENSE-APACHE "$hub/Contents/Resources/licenze/NicoHub-LICENSE-APACHE.txt"
+librerie_hub=$(cargo run -q -p fumetto-strumenti -- licenze-hub "$versione" "$hub/Contents/Resources/licenze/terze-parti.txt" "${sistemi[@]}")
+plutil -lint "$hub/Contents/Info.plist" > /dev/null
+codesign --force --sign - "$hub"
+codesign --verify --strict "$hub"
+echo "Fatto -> $hub  (~$(du -sm "$hub" | cut -f1) MB, $librerie_hub librerie nelle licenze)"
+dmg_hub="dist/NicoHub-$versione-macos.dmg"
+volume=$(mktemp -d)
+cp -R "$hub" "$volume/"
+ln -s /Applications "$volume/Applications"
+rm -f "$dmg_hub"
+hdiutil create -quiet -volname NicoHub -srcfolder "$volume" -fs HFS+ -format UDZO "$dmg_hub"
+rm -rf "$volume"
+echo "Pacchetto -> $dmg_hub  ($(du -h "$dmg_hub" | cut -f1) da scaricare)"

@@ -880,13 +880,16 @@ checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
 
 [[package]]
 name = "fumetto"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "arboard",
  "dirs",
  "fumetto-core",
  "fumetto-render",
  "image",
+ "nico-aspetto",
+ "nico-rilasci",
+ "nico-stile",
  "objc2 0.6.4",
  "objc2-foundation 0.3.2",
  "pollster 1.0.1",
@@ -902,7 +905,7 @@ dependencies = [
 
 [[package]]
 name = "fumetto-core"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "avif-parse",
  "fast_image_resize",
@@ -912,13 +915,14 @@ dependencies = [
  "libloading 0.9.0",
  "libwebp-sys",
  "moxcms",
+ "nico-aspetto",
+ "nico-rilasci",
  "quick-xml",
  "rav1d",
  "serde",
  "serde_json",
  "sevenz-rust2",
  "sha2",
- "sys-locale",
  "tar",
  "thread-priority",
  "unrar",
@@ -927,19 +931,23 @@ dependencies = [
 
 [[package]]
 name = "fumetto-probe"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "fast_image_resize",
  "fumetto",
  "fumetto-core",
  "fumetto-render",
  "image",
+ "nico-aspetto",
+ "nico-rilasci",
+ "nico-stile",
+ "nicohub",
  "pollster 1.0.1",
 ]
 
 [[package]]
 name = "fumetto-render"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "bytemuck",
  "fumetto-core",
@@ -950,7 +958,7 @@ dependencies = [
 
 [[package]]
 name = "fumetto-strumenti"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "png",
  "resvg",
@@ -1759,6 +1767,49 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee6cda3051665f1fb8d9e08fc35c96d5a244fb1be711a03b71118828afc9a873"
 dependencies = [
  "jni-sys 0.3.1",
+]
+
+[[package]]
+name = "nico-aspetto"
+version = "0.7.1"
+dependencies = [
+ "dirs",
+ "serde",
+ "serde_json",
+ "sys-locale",
+]
+
+[[package]]
+name = "nico-rilasci"
+version = "0.7.1"
+dependencies = [
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "nico-stile"
+version = "0.7.1"
+dependencies = [
+ "fumetto-render",
+ "nico-aspetto",
+]
+
+[[package]]
+name = "nicohub"
+version = "0.7.1"
+dependencies = [
+ "dirs",
+ "fumetto-render",
+ "nico-aspetto",
+ "nico-rilasci",
+ "nico-stile",
+ "pollster 1.0.1",
+ "serde",
+ "serde_json",
+ "winit",
+ "winresource",
+ "zip",
 ]
 
 [[package]]

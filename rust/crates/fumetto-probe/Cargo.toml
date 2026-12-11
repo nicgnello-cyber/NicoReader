@@ -10,4 +10,8 @@ fumetto = { path = "../fumetto" }
 fumetto-core = { path = "../fumetto-core" }
 fumetto-render = { path = "../fumetto-render" }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
+nico-aspetto = { path = "../nico-aspetto" }
+nico-rilasci = { path = "../nico-rilasci" }
+nico-stile = { path = "../nico-stile" }
+nicohub = { path = "../nicohub" }
 pollster = "1.0.1"
