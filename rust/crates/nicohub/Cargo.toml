@@ -2,8 +2,9 @@
 name = "nicohub"
 description = "NicoHub: le app Nico in un posto solo. Si installano con un clic e compaiono come icone."
 edition.workspace = true
-# la sua, non quella di NicoReader: si pubblica con i tag "v0.7.1"
-version = "0.7.1"
+# la sua, non quella di NicoReader: si pubblica con i tag "v0.7.2" (la
+# v0.7.1 era ancora la Release di prima, NicoHub e NicoReader insieme)
+version = "0.7.2"
 license.workspace = true
 
 [dependencies]

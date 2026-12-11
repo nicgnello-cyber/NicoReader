@@ -49,7 +49,7 @@ Windows, `~/Library/Application Support/NicoHub/app` on macOS,
 `~/.local/share/NicoHub/app` on Linux), without administrator rights.
 Uninstalling NicoHub removes them too; reading progress and settings stay.
 
-Had NicoReader installed on its own (up to 0.7.0)? Install NicoHub, then
+Had NicoReader installed on its own (up to 0.7.1)? Install NicoHub, then
 NicoReader from its list: the settings, the library and the reading progress
 are the same. The old NicoReader can then be uninstalled.
 
@@ -274,7 +274,7 @@ Each app is published on its own, with its own tag:
 
 | App | Version in | Tag |
 |---|---|---|
-| NicoHub | `rust/crates/nicohub/Cargo.toml` | `v0.7.1` |
+| NicoHub | `rust/crates/nicohub/Cargo.toml` | `v0.7.2` |
 | NicoReader | `rust/Cargo.toml` (the workspace's) | `nicoreader-v0.7.1` |
 
 Raise the app's `version`, merge, then create its tag, either from the GitHub
@@ -299,9 +299,6 @@ doesn't match the version).
   catalog, `app.json` in the `catalogo` pre-release, created the first time;
   the other apps' entries stay as they are. NicoHub reads it at each launch
   and offers the update.
-
-The first time, publish NicoReader before NicoHub: until the catalog exists,
-NicoHub has no apps to offer.
 
 ## License
 
