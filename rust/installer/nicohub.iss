@@ -13,6 +13,8 @@
 ;   - il disinstallatore toglie NicoHub e le app che ha installato; le
 ;     impostazioni, i progressi di lettura e l'aspetto scelto restano (sono
 ;     dell'utente, non del programma)
+;   - /SILENT /RIAPRI=si: niente domande, e alla fine NicoHub si riapre (cosi'
+;     si aggiorna da se', vedi crates\nico-rilasci\src\aggiorna.rs)
 
 #ifndef Versione
   #error "manca /DVersione=..."
@@ -72,8 +74,17 @@ Name: "{autodesktop}\NicoHub"; Filename: "{app}\NicoHub.exe"; Tasks: desktop
 
 [Run]
 Filename: "{app}\NicoHub.exe"; Description: "{cm:LaunchProgram,NicoHub}"; Flags: nowait postinstall skipifsilent
+; l'aggiornamento lanciato da NicoHub: lui si e' chiuso, lo si riapre
+Filename: "{app}\NicoHub.exe"; Flags: nowait; Check: Riapri
 
 [UninstallDelete]
 ; le app installate da NicoHub (e i loro scaricamenti a meta')
 Type: filesandordirs; Name: "{localappdata}\NicoHub\app"
 Type: dirifempty; Name: "{localappdata}\NicoHub"
+
+[Code]
+// Lanciato da NicoHub per aggiornarsi (/RIAPRI=si): alla fine lo si riapre.
+function Riapri: Boolean;
+begin
+  Result := ExpandConstant('{param:RIAPRI|no}') = 'si';
+end;

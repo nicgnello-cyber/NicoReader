@@ -21,76 +21,69 @@ da scaricare). La libreria può mostrare anche i volumi di un server Komga o
 Kavita, letti pagina per pagina senza scaricarli. In
 italiano e in inglese.
 
-## NicoHub
+## Scarica
 
-**NicoHub** tiene le app Nico in un posto solo. Arriva senza app: dal suo
-elenco si installa NicoReader (e le app che verranno) con un clic, e compare
-fra le tue app come un'icona che lo apre. NicoHub dice quando un'app ha una
-versione nuova e la aggiorna con un clic; il tema e la grandezza
-dell'interfaccia scelti lì valgono per tutte le app. NicoReader installato
-così lascia a NicoHub gli aggiornamenti.
+NicoReader si installa e si aggiorna da **NicoHub**, che tiene le app Nico in
+un posto solo. NicoHub arriva senza app: dal suo elenco si installa
+NicoReader (e le app che verranno) con un clic, e compare fra le tue app come
+un'icona che lo apre. Ogni app ha la sua versione: quando ne esce una, NicoHub
+la mostra e aggiorna con un clic solo quell'app, e allo stesso modo aggiorna
+se stesso. Il tema e la grandezza dell'interfaccia scelti lì valgono per
+tutte le app.
 
 | Sistema | NicoHub |
 |---|---|
 | **Windows** (quasi tutti i PC) | [NicoHub-windows-x64-setup.exe](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-windows-x64-setup.exe) |
 | **Windows su ARM** (Snapdragon X, Surface Pro 11) | [NicoHub-windows-arm64-setup.exe](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-windows-arm64-setup.exe) |
-| **macOS** 10.15 o più recente, Intel e Apple Silicon | [NicoHub-macos.dmg](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-macos.dmg) |
+| **macOS** 10.15 o successivo, Intel e Apple Silicon | [NicoHub-macos.dmg](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-macos.dmg) |
 | **Linux**: qualsiasi distribuzione, un file solo | [NicoHub-linux-x64.AppImage](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-linux-x64.AppImage) |
-| **Linux**: le altre distribuzioni | [NicoHub-linux-x64.tar.gz](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-linux-x64.tar.gz) |
+| **Linux**: altre distribuzioni | [NicoHub-linux-x64.tar.gz](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-linux-x64.tar.gz) |
 
-Le app vanno in una cartella tutta loro (`%LOCALAPPDATA%\NicoHub\app` su
-Windows, `~/Library/Application Support/NicoHub/app` su macOS,
-`~/.local/share/NicoHub/app` su Linux), senza permessi da amministratore.
-Disinstallando NicoHub si tolgono anche loro; i progressi di lettura e le
+Per usarlo su Windows senza installare niente:
+[zip x64](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-windows-x64.zip),
+[zip ARM64](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-windows-arm64.zip).
+Cosa è cambiato in ogni versione: [Releases](https://github.com/nicgnello-cyber/NicoReader/releases).
+
+Le app vanno in una cartella loro (`%LOCALAPPDATA%\NicoHub\app` su Windows,
+`~/Library/Application Support/NicoHub/app` su macOS,
+`~/.local/share/NicoHub/app` su Linux), senza diritti di amministratore.
+Disinstallando NicoHub se ne vanno anche loro; i progressi di lettura e le
 impostazioni restano.
 
-## Scarica
-
-NicoReader da solo:
-
-| Sistema | Installer |
-|---|---|
-| **Windows** (quasi tutti i PC) | [NicoReader-windows-x64-setup.exe](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoReader-windows-x64-setup.exe) |
-| **Windows su ARM** (Snapdragon X, Surface Pro 11) | [NicoReader-windows-arm64-setup.exe](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoReader-windows-arm64-setup.exe) |
-| **macOS** 10.15 o più recente, Intel e Apple Silicon | [NicoReader-macos.dmg](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoReader-macos.dmg) |
-| **Linux**: Ubuntu, Debian, Mint | [NicoReader-linux-x64.deb](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoReader-linux-x64.deb) |
-| **Linux**: qualsiasi distribuzione, un file solo | [NicoReader-linux-x64.AppImage](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoReader-linux-x64.AppImage) |
-| **Linux**: le altre distribuzioni | [NicoReader-linux-x64.tar.gz](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoReader-linux-x64.tar.gz) |
-
-Senza installare niente, su Windows: [zip x64](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoReader-windows-x64.zip),
-[zip ARM64](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoReader-windows-arm64.zip). Le versioni precedenti e le
-novità di ognuna: [Releases](https://github.com/nicgnello-cyber/NicoReader/releases).
+Avevi NicoReader installato da solo (fino alla 0.7.0)? Installa NicoHub, poi
+NicoReader dal suo elenco: le impostazioni, la libreria e i progressi di
+lettura sono gli stessi. Il NicoReader di prima si può poi disinstallare.
 
 ## Installarlo
 
 **Windows.** Si apre il `-setup.exe`. Non è firmato, quindi la prima volta
-Windows SmartScreen avvisa: "Ulteriori informazioni" -> "Esegui comunque".
-Installa per l'utente, senza chiedere di essere amministratore (si può
-scegliere "per tutti"): menu Start, icona sul desktop se la si vuole, doppio
-clic sui CBZ, CBR, CB7 e CBT (solo se nessun altro programma li apre già),
-NicoReader in "Apri con" anche per i PDF. Si disinstalla da Impostazioni -> App.
+Windows SmartScreen avvisa: "Ulteriori informazioni", poi "Esegui comunque".
+Installa per l'utente senza chiedere i diritti di amministratore (si può
+scegliere "per tutti"), con la voce nel menu Start e l'icona sul desktop se
+la si vuole. Si disinstalla da Impostazioni → App. Per aprire i file CBZ,
+CBR, CB7, CBT e PDF con un doppio clic: clic destro su uno → Apri con →
+Scegli un'altra app → NicoReader (o "Scegli un'app sul PC" e
+`%LOCALAPPDATA%\NicoHub\app\nicoreader\NicoReader.exe`).
 
-**macOS.** Si apre il dmg e si trascina NicoReader in Applicazioni. Non è
+**macOS.** Si apre il dmg e si trascina NicoHub in Applicazioni. Non è
 firmato con un account sviluppatore Apple, quindi la prima volta macOS lo
-blocca: si apre da Impostazioni di Sistema -> Privacy e sicurezza -> "Apri
-comunque" (una volta sola), oppure da Terminale con
-`xattr -dr com.apple.quarantine /Applications/NicoReader.app`. I volumi si
-aprono dal Finder (doppio clic su CBZ, CBR, CB7 e CBT se nessun'altra app li
-apre già, "Apri con" per questi e per i PDF, o trascinandoli, anche una
-cartella, sull'icona nel Dock) e dall'app (Cmd+O, la libreria).
+blocca: lo si apre da Impostazioni di Sistema → Privacy e sicurezza → "Apri
+comunque" (una volta sola), o dal Terminale con
+`xattr -dr com.apple.quarantine /Applications/NicoHub.app`. Aperto una volta,
+NicoReader è fra le app di "Apri con" del Finder per i file CBZ, CBR, CB7, CBT
+e PDF, e apre i volumi trascinati sulla sua icona nel Dock.
 
-**Linux.** Il `.deb` si installa con un doppio clic o con
-`sudo apt install ./NicoReader-linux-x64.deb`: NicoReader finisce nel menu delle
-applicazioni e c'è il comando `nicoreader`. Con il tar.gz: si scompatta dove
-si vuole e `./installa.sh` mette NicoReader nel menu e tra i programmi per aprire
-CBZ, CBR, CB7, CBT e PDF (solo per l'utente, senza sudo); `./installa.sh
---rimuovi` lo toglie. L'AppImage non s'installa: lo si rende eseguibile
-(`chmod +x NicoReader-linux-x64.AppImage`, o Proprietà → Consenti
-l'esecuzione) e lo si apre. Servono i driver Vulkan (Mesa, o quelli NVIDIA) e
-libxkbcommon-x11, che ogni desktop ha già.
+**Linux.** L'AppImage non s'installa: lo si rende eseguibile (`chmod +x
+NicoHub-linux-x64.AppImage`, o Proprietà → Consenti l'esecuzione) e lo si
+apre. Con il tar.gz: lo si scompatta dove si vuole, poi `./installa.sh` mette
+NicoHub nel menu delle applicazioni (solo per l'utente, senza sudo);
+`./installa.sh --rimuovi` lo toglie. Lo stesso `installa.sh`, nella cartella
+di NicoReader (`~/.local/share/NicoHub/app/nicoreader/NicoReader`), mette
+NicoReader nel menu e fra i programmi che aprono i file CBZ, CBR, CB7, CBT e
+PDF. Servono i driver Vulkan (Mesa o quelli di NVIDIA) e libxkbcommon-x11,
+che ogni desktop ha già.
 
-Il codice è pronto anche per Linux ARM64, ma per lui non si fanno ancora
-pacchetti.
+Il codice si compila anche per Linux ARM64, ma per ora non ci sono pacchetti.
 
 ## Usarlo
 
@@ -238,14 +231,11 @@ Un PDF protetto da password la chiede quando lo si apre. Su Windows e
 macOS NicoReader la tiene nel portachiavi del sistema e non la richiede; su
 Linux la chiede a ogni avvio.
 
-A ogni avvio NicoReader chiede a GitHub qual è l'ultima versione (non manda
-nient'altro); se ne è uscita una nuova chiede, una volta per versione:
-Aggiorna, Novità (la pagina della Release) o Più tardi. Aggiorna scarica la
-versione nuova, la controlla con l'impronta SHA-256 che pubblica GitHub, si
-chiude, la installa e si riapre dove eri. Funziona con l'installer di
-Windows, su macOS, con l'AppImage e con la cartella del tar.gz di Linux;
-con lo zip di Windows o il .deb apre invece la pagina della Release. Il
-controllo si spegne in Impostazioni → Lettura.
+Per i suoi aggiornamenti NicoReader non va mai in rete: li cerca NicoHub a
+ogni avvio (chiede a GitHub il catalogo delle app e la sua ultima versione,
+non manda nient'altro) e li installa, controllando ogni file scaricato contro
+l'impronta SHA-256 scritta nel catalogo. Al primo avvio di una versione nuova,
+NicoReader lo dice per qualche secondo.
 
 Da riga di comando, dopo averlo compilato:
 
@@ -267,35 +257,57 @@ controlla tutti e due.
 Su Linux e macOS le prove dei PDF vogliono pdfium in `vendor/pdfium/`: lo
 scaricano `pacchetto.sh` e `pacchetto-mac.sh` la prima volta.
 
-I pacchetti da distribuire (eseguibile, pdfium, licenze; lo zip e l'installer
-per Windows, l'AppImage, il tar.gz e il .deb per Linux, il dmg per macOS):
+I pacchetti da distribuire, ogni app con la sua versione (NicoHub: lo zip e
+l'installer per Windows, l'AppImage e il tar.gz per Linux, il dmg per macOS;
+NicoReader: lo zip, il tar.gz e il dmg che installa NicoHub):
 
     powershell -ExecutionPolicy Bypass -File pacchetto.ps1               (Windows x64)
     powershell -ExecutionPolicy Bypass -File pacchetto.ps1 -Arch arm64   (Windows ARM64)
     ./pacchetto.sh                                                       (Linux)
     ./pacchetto-mac.sh                                                   (macOS)
 
-L'installer per Windows vuole Inno Setup 6 (`winget install
-JRSoftware.InnoSetup`); senza, `pacchetto.ps1` lo dice e fa solo lo zip. Il
-.deb vuole `dpkg-deb`, che c'è su Debian e Ubuntu.
+Con `-App nicohub` o `-App nicoreader` (`nicohub` o `nicoreader` con i due
+script `.sh`) se ne fa una sola. L'installer di NicoHub per Windows vuole Inno
+Setup 6 (`winget install JRSoftware.InnoSetup`); senza, `pacchetto.ps1` lo
+dice e fa solo lo zip.
 
 Gli stessi li fa GitHub Actions (`.github/workflows/pacchetti.yml`): a mano da
-Actions -> Pacchetti -> Run workflow (scegliendo i sistemi), per ogni tag `v*`,
-e per le pull request che toccano il codice.
+Actions → Pacchetti → Run workflow (scegliendo i sistemi), per ogni tag di
+pubblicazione, e per le pull request che toccano il codice.
 
-Una nuova versione, con i link di "Scarica" che la seguono da soli: si alza
-`version` in `rust/Cargo.toml`, e dopo il merge si crea il tag, dal sito di
-GitHub (Releases -> Draft a new release -> tag `v0.7.1`, "create on publish"
--> Publish release) oppure con
+### Pubblicare una versione
 
-    git tag v0.7.1
-    git push origin v0.7.1
+Ogni app si pubblica da sola, con il suo tag:
 
-Actions fa i pacchetti di tutti i sistemi e li pubblica nella Release `v0.7.1`,
-con i nomi senza versione dei link (se il tag non è la versione di
-Cargo.toml si ferma), e con le note di `.github/note-release.md` se la
-Release non ne ha. Per riscrivere solo le note della versione attuale: Run
-workflow con "note" spuntato.
+| App | Versione in | Tag |
+|---|---|---|
+| NicoHub | `rust/crates/nicohub/Cargo.toml` | `v0.7.1` |
+| NicoReader | `rust/Cargo.toml` (quella del workspace) | `nicoreader-v0.7.1` |
+
+Si alza la `version` dell'app, e dopo il merge si crea il suo tag, dal sito di
+GitHub (Releases → Draft a new release → tag, "create on publish" → Publish
+release) oppure con
+
+    git tag nicoreader-v0.7.1
+    git push origin nicoreader-v0.7.1
+
+Actions fa i pacchetti di quell'app per tutti i sistemi (se il tag non è la
+sua versione si ferma).
+
+- **NicoHub** (`v*`): li pubblica nella Release, con i nomi senza versione dei
+  link di "Scarica", e con le note di `.github/note-release.md` se la Release
+  non ne ha. Diventa l'ultima Release, e NicoHub già installato propone di
+  aggiornarsi. Per riscrivere solo le note della versione attuale: Run
+  workflow con "note" spuntato.
+- **NicoReader** (`nicoreader-v*`): la sua Release diventa una pre-release
+  (non è mai l'ultima: da GitHub si scarica solo NicoHub), con le note di
+  `.github/note-app.md` se non ne ha. Poi Actions scrive la voce di NicoReader
+  (versione, file, misure e impronte SHA-256) nel catalogo, `app.json` nella
+  pre-release `catalogo`, creata la prima volta; le voci delle altre app
+  restano come sono. NicoHub lo legge a ogni avvio e propone l'aggiornamento.
+
+La prima volta si pubblica NicoReader prima di NicoHub: finché il catalogo non
+c'è, NicoHub non ha app da proporre.
 
 ## Licenza
 
