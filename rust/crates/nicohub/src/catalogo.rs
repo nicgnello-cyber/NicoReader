@@ -193,6 +193,19 @@ pub(crate) mod tests {
         assert!(c.offers(&release, "windows-x64").is_empty(), "nel catalogo si', ma non fra i file della Release");
     }
 
+    /// Il catalogo che si pubblica con le Release (la versione la mette la
+    /// CI): ogni file che nomina c'e' davvero fra i pacchetti.
+    #[test]
+    fn il_catalogo_vero() {
+        let json = include_str!("../catalogo.json").replace("@VERSIONE@", env!("CARGO_PKG_VERSION"));
+        let c = Catalog::parse(json.as_bytes()).expect("si legge");
+        assert_eq!(c.apps.len(), 1, "nessuna app lasciata fuori");
+        let reader = &c.apps[0];
+        assert_eq!((reader.id.as_str(), reader.version.as_str()), ("nicoreader", env!("CARGO_PKG_VERSION")));
+        let systems: Vec<&str> = reader.files.keys().map(String::as_str).collect();
+        assert_eq!(systems, ["linux-x64", "macos", "windows-arm64", "windows-x64"]);
+    }
+
     #[test]
     fn nomi_e_percorsi_sicuri() {
         assert!(safe_id("nicoreader") && safe_id("lettore-video-2"));

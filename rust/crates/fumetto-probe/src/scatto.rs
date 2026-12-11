@@ -17,8 +17,10 @@ use fumetto_core::tint::Tint;
 use fumetto_core::{Book, Fit, Loaded, Loader, Settings, Target, decode_page, to_screen};
 use fumetto_render::{Adjust, GpuImage, OFFSCREEN_FORMAT, Overlay, Pass, Placement, Renderer, wgpu};
 
+mod hub;
 mod libreria;
 
+pub use hub::hub;
 pub use libreria::libreria;
 
 /// Le impostazioni di serie, per gli scatti che non ne vogliono altre (con il

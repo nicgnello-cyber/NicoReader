@@ -3,9 +3,17 @@
 //! niente) e, se e' piu' nuova di questa, la si propone una volta sola:
 //! installarla adesso (dove si puo', vedi update::installa), leggerne le
 //! novita', o lasciar stare. Si spegne dalle impostazioni.
+//!
+//! Installata da NicoHub, NicoReader non chiede niente: le versioni nuove le
+//! vede NicoHub, che la aggiorna con un clic.
 
 use super::*;
 use fumetto_core::update::{self, installa};
+
+/// NicoReader l'ha installata NicoHub: gli aggiornamenti li fa lui.
+fn by_hub() -> bool {
+    std::env::current_exe().is_ok_and(|exe| nico_rilasci::managed_by_hub(&std::fs::canonicalize(&exe).unwrap_or(exe)))
+}
 
 /// Le versioni nuove, per l'app.
 #[derive(Default)]
@@ -26,7 +34,7 @@ impl App {
     pub(super) fn check_update(&mut self) {
         // la prova automatica non esce sulla rete, e senza impostazioni non
         // ricorderebbe quale versione ha gia' proposto
-        if self.script.is_some() || !self.settings_file.exists() || !self.settings.check_updates {
+        if self.script.is_some() || !self.settings_file.exists() || !self.settings.check_updates || by_hub() {
             return;
         }
         // l'installer scaricato la volta prima non serve piu'

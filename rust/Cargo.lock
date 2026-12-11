@@ -888,6 +888,7 @@ dependencies = [
  "fumetto-render",
  "image",
  "nico-aspetto",
+ "nico-rilasci",
  "nico-stile",
  "objc2 0.6.4",
  "objc2-foundation 0.3.2",
@@ -937,6 +938,10 @@ dependencies = [
  "fumetto-core",
  "fumetto-render",
  "image",
+ "nico-aspetto",
+ "nico-rilasci",
+ "nico-stile",
+ "nicohub",
  "pollster 1.0.1",
 ]
 

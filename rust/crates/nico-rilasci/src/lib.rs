@@ -23,6 +23,16 @@ pub const PAGES: &str = "https://github.com/nicgnello-cyber/NicoReader/releases/
 /// Da dove si scaricano i file delle Release: solo da qui.
 pub const DOWNLOADS: &str = "https://github.com/nicgnello-cyber/NicoReader/releases/download/";
 
+/// Il file che NicoHub scrive nella cartella di ogni app che installa.
+pub const HUB_RECORD: &str = "nicohub.json";
+
+/// L'app che gira da `exe` l'ha installata NicoHub (accanto, o qualche
+/// cartella piu' su, c'e' [`HUB_RECORD`]: su macOS l'eseguibile sta in
+/// NicoReader.app/Contents/MacOS): gli aggiornamenti li fa lui.
+pub fn managed_by_hub(exe: &Path) -> bool {
+    exe.ancestors().skip(1).take(4).any(|dir| dir.join(HUB_RECORD).is_file())
+}
+
 /// Una Release: la versione ("0.2.0"), la sua pagina da aprire nel browser, e
 /// i suoi file.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -287,6 +297,19 @@ mod tests {
         assert!(!newer("0.1.0", "0.1.1"));
         assert!(!newer("0.2.0-beta", "0.1.1"), "non si legge: non e' nuova");
         assert!(!newer("1.2.3.4", "0.1.0"));
+    }
+
+    #[test]
+    fn un_app_di_nicohub_si_riconosce() {
+        let root = std::env::temp_dir().join(format!("nico-rilasci-hub-{}", std::process::id()));
+        let exe = root.join("nicoreader").join("NicoReader.app").join("Contents").join("MacOS").join("nicoreader");
+        std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+        assert!(!managed_by_hub(&exe));
+        std::fs::write(root.join("nicoreader").join(HUB_RECORD), b"{}").unwrap();
+        assert!(managed_by_hub(&exe), "quattro cartelle piu' su");
+        assert!(managed_by_hub(&root.join("nicoreader").join("NicoReader.exe")), "accanto");
+        assert!(!managed_by_hub(&root.join("altro").join("a").join("b").join("c").join("d").join("x")));
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

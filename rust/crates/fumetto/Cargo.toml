@@ -11,6 +11,7 @@ dirs = "7.0.0"
 fumetto-core = { path = "../fumetto-core" }
 fumetto-render = { path = "../fumetto-render" }
 nico-aspetto = { path = "../nico-aspetto" }
+nico-rilasci = { path = "../nico-rilasci" }
 nico-stile = { path = "../nico-stile" }
 # salvare una pagina in PNG o JPEG
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }

@@ -10,6 +10,8 @@
 //!                                        l'interfaccia vera sulle pagine vere, in PNG
 //!   fumetto-probe libreria <cartella> [uscita] [larghezza altezza scala]
 //!                                        la libreria vera di una cartella, in PNG
+//!   fumetto-probe hub [uscita] [larghezza altezza scala]
+//!                                        NicoHub in ogni stato, in PNG
 //!   fumetto-probe migliora <volume> [pagina] [larghezza altezza]
 //!                                        l'ingranditore AI su una pagina: prima e dopo, in PNG
 //!   fumetto-probe webtoon <volume>       le misure lette dalle intestazioni, e se e' un webtoon
@@ -66,13 +68,18 @@ fn main() {
             let size = (num(1, 1920.0) as u32, num(2, 1080.0) as u32);
             scatto::libreria(Path::new(root), &out, size, num(3, 1.0), power)
         }
+        ["hub", rest @ ..] => {
+            let out = rest.first().map_or("scatti".into(), PathBuf::from);
+            let num = |i: usize, d: f32| rest.get(i).and_then(|v| v.parse().ok()).unwrap_or(d);
+            scatto::hub(&out, (num(1, 1920.0) as u32, num(2, 1080.0) as u32), num(3, 1.0), power)
+        }
         ["prepara", volume, n @ ..] => prepara(Path::new(volume), n.first().and_then(|n| n.parse().ok()).unwrap_or(8)),
         ["migliora", volume, rest @ ..] => {
             let num = |i: usize, d: u32| rest.get(i).and_then(|v| v.parse().ok()).unwrap_or(d);
             migliora(Path::new(volume), num(0, 1) as usize - 1, (num(1, 1920), num(2, 1080)))
         }
         ["webtoon", volume] => webtoon(Path::new(volume)),
-        _ => Err("uso: fumetto-probe retino [cartella] | ridimensiona | disegna | scansione <cartella> \
+        _ => Err("uso: fumetto-probe retino [cartella] | ridimensiona | disegna | scansione <cartella> | hub \
                   [--integrata]"
             .into()),
     };
