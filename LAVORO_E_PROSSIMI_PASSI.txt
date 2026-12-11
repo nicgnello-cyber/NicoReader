@@ -1,5 +1,5 @@
 NICOREADER (prima: Fumetto) - lettore di fumetti, manga e webtoon
-Stato del progetto al 9 dicembre 2026 (versione 0.6.0)
+Stato del progetto all'11 dicembre 2026 (versione 0.7.0)
 =====================================================================
 
 Dal 27 settembre il programma si chiama NicoReader e il progetto e'
@@ -1164,7 +1164,7 @@ Il capitolo 7 ne tiene la memoria e i numeri.
        caption_tick), i tocchi (finger_down), fumetto-probe (decode_all).
      - Prova che a schermo non cambia niente: gli scatti dei quattro temi,
        byte per byte uguali a prima.
-  5h. [x] Dieci temi e la barra per scorrerli (11 dicembre).
+  5h. [x] Dieci temi e la barra per scorrerli (11 dicembre), nella 0.7.0.
      - Sei temi nuovi: Seppia (carta ingiallita, inchiostro bruno), Sakura
        (rosa tenue, accento ciliegia), Notte (blu notte, accento azzurro),
        Foresta (verde bosco), Ambra (testi ambra su nero, come i vecchi
@@ -1184,7 +1184,8 @@ Il capitolo 7 ne tiene la memoria e i numeri.
      - Lasciare una regolazione o la barra trascinata non e' piu' anche un
        clic su cio' che sta sotto il mouse.
   5i. [x] Grandezza dell'interfaccia e fondo del colore della pagina
-      (11 dicembre), in Impostazioni -> Lettura sotto i temi.
+      (11 dicembre), in Impostazioni -> Lettura sotto i temi, nella 0.7.0
+      (PR 47).
      - Grandezza dell'interfaccia: 90, 100, 115 o 130% (Settings.ui_size;
        un valore scritto a mano vale il piu' vicino). Testi, barre, foglio,
        libreria e lente crescono insieme: la scala dei punti e' quella
