@@ -50,7 +50,7 @@ Le app vanno in una cartella loro (`%LOCALAPPDATA%\NicoHub\app` su Windows,
 Disinstallando NicoHub se ne vanno anche loro; i progressi di lettura e le
 impostazioni restano.
 
-Avevi NicoReader installato da solo (fino alla 0.7.0)? Installa NicoHub, poi
+Avevi NicoReader installato da solo (fino alla 0.7.1)? Installa NicoHub, poi
 NicoReader dal suo elenco: le impostazioni, la libreria e i progressi di
 lettura sono gli stessi. Il NicoReader di prima si può poi disinstallare.
 
@@ -281,7 +281,7 @@ Ogni app si pubblica da sola, con il suo tag:
 
 | App | Versione in | Tag |
 |---|---|---|
-| NicoHub | `rust/crates/nicohub/Cargo.toml` | `v0.7.1` |
+| NicoHub | `rust/crates/nicohub/Cargo.toml` | `v0.7.2` |
 | NicoReader | `rust/Cargo.toml` (quella del workspace) | `nicoreader-v0.7.1` |
 
 Si alza la `version` dell'app, e dopo il merge si crea il suo tag, dal sito di
@@ -305,9 +305,6 @@ sua versione si ferma).
   (versione, file, misure e impronte SHA-256) nel catalogo, `app.json` nella
   pre-release `catalogo`, creata la prima volta; le voci delle altre app
   restano come sono. NicoHub lo legge a ogni avvio e propone l'aggiornamento.
-
-La prima volta si pubblica NicoReader prima di NicoHub: finché il catalogo non
-c'è, NicoHub non ha app da proporre.
 
 ## Licenza
 

@@ -14,8 +14,8 @@
 #   avvio: e' cosi' che vede la versione nuova e la installa.
 #
 # Quando: a mano (Actions -> Pacchetti -> Run workflow, scegliendo i
-# sistemi), per i tag e per le pull request che toccano il codice (con un tag
-# solo l'app del tag, altrimenti tutte e due). Il repository e' pubblico,
+# sistemi e l'app), per i tag e per le pull request che toccano il codice
+# (con un tag solo l'app del tag, altrimenti tutte e due). Il repository e' pubblico,
 # quindi i minuti di Actions non costano, macOS compreso.
 name: Pacchetti
 
@@ -27,6 +27,11 @@ on:
         type: choice
         options: [tutti, windows, linux, macos]
         default: tutti
+      app:
+        description: "Quale app (come farebbe il suo tag, ma senza pubblicare)"
+        type: choice
+        options: [tutte, nicohub, nicoreader]
+        default: tutte
       note:
         description: "Solo le note della Release dell'ultima versione di NicoHub (niente pacchetti)"
         type: boolean
@@ -39,8 +44,9 @@ on:
       - ".github/workflows/pacchetti.yml"
 
 env:
-  # l'app del tag; senza tag (pull request, a mano) vuoto: tutte e due
-  APP: ${{ startsWith(github.ref, 'refs/tags/nicoreader-v') && 'nicoreader' || (startsWith(github.ref, 'refs/tags/v') && 'nicohub' || '') }}
+  # l'app del tag, o quella scelta a mano; vuoto (pull request, "tutte"):
+  # tutte e due
+  APP: ${{ startsWith(github.ref, 'refs/tags/nicoreader-v') && 'nicoreader' || (startsWith(github.ref, 'refs/tags/v') && 'nicohub' || (inputs.app != 'tutte' && inputs.app || '')) }}
 
 jobs:
   # Un'app pubblicata dal sito come Release normale diventerebbe l'ultima, al
@@ -92,8 +98,10 @@ jobs:
           workspaces: rust
           key: ${{ matrix.arch }}
 
+      # i parametri per nome: uno splatting con una tabella (con un elenco
+      # "-App" arriverebbe come valore, non come nome)
       - run: |
-          $app = if ($env:APP) { @("-App", $env:APP) } else { @() }
+          $app = if ($env:APP) { @{ App = $env:APP } } else { @{} }
           ./rust/pacchetto.ps1 -Arch ${{ matrix.arch }} @app
         shell: pwsh
 
@@ -209,6 +217,10 @@ jobs:
           mv "NicoHub-$versione-linux-x64.tar.gz" ../uscita/NicoHub-linux-x64.tar.gz
           mv "NicoHub-$versione-linux-x64.AppImage" ../uscita/NicoHub-linux-x64.AppImage
           mv "NicoHub-$versione-macos.dmg" ../uscita/NicoHub-macos.dmg
+          # NicoHub 0.7.1 cerca il catalogo nell'ultima Release, e senza non
+          # mostra nemmeno la versione nuova: uno vuoto (le app installate
+          # restano), e propone di scaricare questa
+          echo '{"apps": []}' > ../uscita/app.json
           ls -l ../uscita
 
       # le note sono in .github/note-release.md; una Release creata dal sito

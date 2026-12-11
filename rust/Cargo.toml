@@ -6,7 +6,7 @@ members = ["crates/*"]
 edition = "2024"
 # la versione di NicoReader (e delle librerie, che non si pubblicano da
 # sole); NicoHub ha la sua, in crates/nicohub/Cargo.toml. Ognuna si pubblica
-# con il suo tag: "nicoreader-v0.7.1" e "v0.7.1" (vedi README)
+# con il suo tag: "nicoreader-v0.7.1" e "v0.7.2" (vedi README)
 version = "0.7.1"
 license = "MIT OR Apache-2.0"
 

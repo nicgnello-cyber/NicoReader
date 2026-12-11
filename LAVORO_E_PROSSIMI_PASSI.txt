@@ -1,5 +1,5 @@
 NICOREADER (prima: Fumetto) - lettore di fumetti, manga e webtoon
-Stato del progetto all'11 dicembre 2026 (NicoReader 0.7.1, NicoHub 0.7.1)
+Stato del progetto all'11 dicembre 2026 (NicoReader 0.7.1, NicoHub 0.7.2)
 =====================================================================
 
 Dal 27 settembre il programma si chiama NicoReader e il progetto e'
@@ -1266,9 +1266,11 @@ Il capitolo 7 ne tiene la memoria e i numeri.
      4. [x] Ogni app con la sua versione, e da GitHub solo NicoHub:
         - le versioni: NicoReader quella del workspace (rust/Cargo.toml),
           NicoHub la sua (crates/nicohub/Cargo.toml). Si pubblicano con
-          tag diversi: "v0.7.1" e' NicoHub (la Release normale, l'ultima),
+          tag diversi: "v0.7.2" e' NicoHub (la Release normale, l'ultima),
           "nicoreader-v0.7.1" e' NicoReader (una pre-release: mai
-          l'ultima, i suoi file li scarica solo NicoHub);
+          l'ultima, i suoi file li scarica solo NicoHub). La v0.7.1 e'
+          ancora la Release di prima (NicoHub e NicoReader insieme, con il
+          catalogo dentro): per questo NicoHub riparte dalla 0.7.2;
         - il catalogo sta sempre nello stesso posto: app.json nella
           pre-release "catalogo". Ogni app ha il suo modello
           (crates/fumetto/catalogo.json: id, nome, icona, per sistema il
@@ -1288,9 +1290,14 @@ Il capitolo 7 ne tiene la memoria e i numeri.
           dice solo, al primo avvio, che e' stato aggiornato. I suoi
           pacchetti sono solo quelli che installa NicoHub (zip, tar.gz,
           dmg): niente piu' installer, AppImage e .deb;
-        - chi aveva NicoReader 0.7.0 da solo: il suo avviso vede la 0.7.1
-          di NicoHub (senza il file per aggiornarsi) e apre la pagina, che
-          spiega di passare a NicoHub (.github/note-release.md).
+        - chi aveva NicoReader da solo (fino alla 0.7.1): il suo avviso
+          vede la 0.7.2 di NicoHub (senza il file per aggiornarsi) e apre
+          la pagina, che spiega di passare a NicoHub
+          (.github/note-release.md). Il NicoHub 0.7.1 di prima cerca il
+          catalogo nell'ultima Release, e se non c'e' non mostra nemmeno la
+          versione nuova: la CI mette nella Release di NicoHub un app.json
+          vuoto. Cosi' non trova app da installare (quelle installate
+          restano) ma mostra la 0.7.2 con il tasto per scaricarla.
         Da fare piu' avanti: NicoReader installato da NicoHub non apre i
         fumetti con il doppio clic su Windows (i tipi di file li
         registrava l'installer, che non c'e' piu': si fa "Apri con"; il
