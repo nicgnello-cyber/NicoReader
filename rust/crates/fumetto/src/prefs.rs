@@ -315,7 +315,8 @@ fn theme_name(theme: Theme) -> &'static str {
         Theme::Night => t("Notte", "Night"),
         Theme::Forest => t("Foresta", "Forest"),
         Theme::Amber => t("Ambra", "Amber"),
-        Theme::Contrast => t("Alto contrasto", "High contrast"),
+        // "alto contrasto" non sta sotto un campione
+        Theme::Contrast => t("Contrasto", "Contrast"),
     }
 }
 

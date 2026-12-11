@@ -95,19 +95,19 @@ impl Prefs {
     }
 
     /// La barra dei temi: la pista, un tratto per tema; la maniglia sopra
-    /// quelli a schermo (accesa sotto il mouse o trascinata); e, se il tema
-    /// scelto e' fuori, un punto dell'accento dove sta.
+    /// quelli a schermo (accesa sotto il mouse o trascinata); un punto
+    /// dell'accento dove sta il tema scelto, anche quando e' fuori.
     fn draw_theme_bar(&self, l: &mut Layer, g: &Geo, current: Theme, (i, top): (usize, f32)) {
         let p = pal();
         let [tx, tw, ty, th] = g.theme_track(top);
         l.rects.push(Rect::new(tx, ty, tw, th, p.hair).radius(th / 2.0));
+        let (mx, mw) = g.theme_thumb(top, self.first_theme(current));
+        let lit = self.theme_grab.is_some() || self.hover == Some(Hit::ThemeThumb(i));
+        l.rects.push(Rect::new(mx, ty, mw, th, if lit { p.ink_f } else { p.muted_f }).radius(th / 2.0));
         let each = tw / Theme::ALL.len() as f32;
         let d = th + (2.0 * g.s).round();
         let cx = tx + (theme_index(current) as f32 + 0.5) * each;
         l.rects.push(Rect::new((cx - d / 2.0).round(), ty - (d - th) / 2.0, d, d, p.accent).radius(d / 2.0));
-        let (mx, mw) = g.theme_thumb(top, self.first_theme(current));
-        let lit = self.theme_grab.is_some() || self.hover == Some(Hit::ThemeThumb(i));
-        l.rects.push(Rect::new(mx, ty, mw, th, if lit { p.ink_f } else { p.muted_f }).radius(th / 2.0));
     }
 
     /// In alto, sopra le righe che scorrono: il titolo, la crocetta e le sezioni.

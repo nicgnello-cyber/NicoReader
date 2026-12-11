@@ -1168,7 +1168,8 @@ Il capitolo 7 ne tiene la memoria e i numeri.
      - Sei temi nuovi: Seppia (carta ingiallita, inchiostro bruno), Sakura
        (rosa tenue, accento ciliegia), Notte (blu notte, accento azzurro),
        Foresta (verde bosco), Ambra (testi ambra su nero, come i vecchi
-       terminali) e Alto contrasto (nero, bianco e giallo, fili marcati).
+       terminali) e Contrasto (alto contrasto: nero, bianco e giallo, fili
+       marcati; "Alto contrasto" sotto il campione si tagliava).
        Passano tutti la prova WCAG dei temi; nel file delle impostazioni
        sepia, sakura, night, forest, amber, contrast (una versione vecchia
        li legge come Nero, senza perdere il resto).
@@ -1177,8 +1178,8 @@ Il capitolo 7 ne tiene la memoria e i numeri.
        maniglia copre quelli a schermo. Si trascina (i campioni scorrono a
        temi interi), un clic sulla pista ci porta il centro della maniglia,
        le frecce cambiano tema e scorrono quanto basta per vederlo. Il
-       foglio si apre con il tema scelto a schermo; se lo si scorre via, un
-       punto dell'accento sulla pista dice dov'e'.
+       foglio si apre con il tema scelto a schermo; un punto dell'accento
+       sulla barra dice dov'e', anche quando lo si scorre via.
      - Lasciare una regolazione o la barra trascinata non e' piu' anche un
        clic su cio' che sta sotto il mouse.
   5. Distribuzione (capitolo 5).

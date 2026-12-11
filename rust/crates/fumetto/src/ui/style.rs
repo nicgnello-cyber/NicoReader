@@ -277,7 +277,7 @@ const AMBER: Palette = Palette::of(Base {
     shadow: 0.6,
 });
 
-/// Alto contrasto: nero, bianco e un giallo acceso, fili e velature piu'
+/// Contrasto, alto: nero, bianco e un giallo acceso, fili e velature piu'
 /// marcati; per chi vede poco.
 const CONTRAST: Palette = Palette::of(Base {
     ground: 0x000000,
