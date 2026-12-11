@@ -81,14 +81,13 @@ fn main() {
     // l'ultima volta si e' chiuso per un errore: non si riapre da solo cio'
     // che si stava guardando, che potrebbe richiuderlo subito, a ogni avvio
     let crashed = crash::last_crash(&data_dir()).filter(|_| !prova);
-    let (settings, settings_path) = settings(prova, own_dir, crashed.is_some());
+    let stored = settings(prova, own_dir, crashed.is_some());
     // l'ultimo letto si riapre solo se lo si e' chiesto nelle impostazioni:
     // di serie si comincia dalla Home
-    let reopen = settings.resume_last && !prova && crashed.is_none();
+    let reopen = stored.settings.resume_last && !prova && crashed.is_none();
     let volume = asked.clone().or_else(|| if reopen { resume(&progress) } else { None });
     let script = prova.then(script::Script::new);
-    let mut app =
-        app::App::new(event_loop.create_proxy(), progress, settings, settings_path, cache_dir(), started, script);
+    let mut app = app::App::new(event_loop.create_proxy(), progress, stored, cache_dir(), started, script);
     if let Some(text) = crashed {
         app.notify(text);
     }
@@ -139,17 +138,30 @@ fn forwarded(event_loop: &EventLoop<app::UserEvent>, asked: Option<&Path>) -> bo
 /// vere (a meno di darle una cartella sua, `own_dir`) e apre sempre a
 /// pagina singola, anche un webtoon: le misure si confrontano fra una prova
 /// e l'altra. Dopo una chiusura per errore la libreria riparte dall'inizio,
-/// non dalla cartella di prima.
-fn settings(prova: bool, own_dir: bool, crashed: bool) -> (Settings, Option<PathBuf>) {
-    let path = (!prova || own_dir).then(|| data_dir().join("impostazioni.json"));
+/// non dalla cartella di prima. Tema e grandezza dell'interfaccia: quelli
+/// scelti nelle app Nico, se ce ne sono (anche in NicoHub).
+fn settings(prova: bool, own_dir: bool, crashed: bool) -> app::Stored {
+    let real = !prova || own_dir;
+    let path = real.then(|| data_dir().join("impostazioni.json"));
+    let look = if !real {
+        None
+    } else if own_dir {
+        Some(data_dir().join("aspetto.json"))
+    } else {
+        nico_aspetto::Aspetto::path()
+    };
     let mut settings = path.as_deref().map_or_else(Settings::default, Settings::load);
+    if let Some(chosen) = look.as_deref().and_then(nico_aspetto::Aspetto::load) {
+        settings.theme = chosen.theme;
+        settings.ui_size = chosen.ui_size;
+    }
     if prova {
         settings.webtoon = false;
     }
     if crashed {
         settings.library_folder = None;
     }
-    (settings, path)
+    app::Stored { settings, path, look }
 }
 
 /// Avviato senza volume, con "Riapri l'ultimo volume all'avvio": quale

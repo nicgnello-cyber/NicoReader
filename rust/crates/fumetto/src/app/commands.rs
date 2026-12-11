@@ -187,10 +187,12 @@ impl App {
                 s.theme = theme;
                 ui::set_theme(theme);
                 self.save_settings();
+                self.settings_file.share_look(&self.settings);
             }
             Pref::UiSize(size) => {
                 s.ui_size = size;
                 self.save_settings();
+                self.settings_file.share_look(&self.settings);
                 // la barra in alto cambia altezza: le pagine vanno rimesse sotto
                 self.fit_view();
                 self.changed();

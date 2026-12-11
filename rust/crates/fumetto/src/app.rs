@@ -458,11 +458,21 @@ fn info_cache_file(covers_dir: &Path) -> PathBuf {
     covers_dir.with_file_name("comicinfo-4.json")
 }
 
+/// Le impostazioni lette all'avvio, e dove si salvano: il file di NicoReader
+/// e quello dell'aspetto comune alle app Nico (`None`: la prova automatica,
+/// che non scrive niente).
+pub struct Stored {
+    pub settings: Settings,
+    pub path: Option<PathBuf>,
+    pub look: Option<PathBuf>,
+}
+
 impl App {
     pub fn new(
-        proxy: EventLoopProxy<UserEvent>, progress: Progress, mut settings: Settings, settings_path: Option<PathBuf>,
-        covers_dir: PathBuf, started: Instant, script: Option<Script>,
+        proxy: EventLoopProxy<UserEvent>, progress: Progress, stored: Stored, covers_dir: PathBuf, started: Instant,
+        script: Option<Script>,
     ) -> App {
+        let Stored { mut settings, path: settings_path, look } = stored;
         // nome e password per le pagine dei server, prima di aprire qualsiasi volume
         remote::set_servers(&settings.servers);
         // i punti di lettura visti sui server e i volumi scaricati: accanto ai
@@ -517,7 +527,7 @@ impl App {
             ui: Ui::new(),
             recent: Vec::new(),
             settings,
-            settings_file: SettingsFile::new(settings_path),
+            settings_file: SettingsFile::new(settings_path, look),
             library_open: false,
             lib: Lib::default(),
             info_cache,

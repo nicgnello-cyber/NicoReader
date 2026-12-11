@@ -1,13 +1,12 @@
 [package]
 name = "nico-aspetto"
-description = "L'aspetto delle app Nico (tema, grandezza dell'interfaccia): solo i dati, senza grafica."
+description = "L'aspetto delle app Nico (tema, grandezza dell'interfaccia, lingua): solo i dati, senza grafica."
 edition.workspace = true
 version.workspace = true
 license.workspace = true
 
 [dependencies]
+dirs = "7.0.0"
 serde = { version = "1.0.229", features = ["derive"] }
-sys-locale = "0.3.2"
-
-[dev-dependencies]
 serde_json = "1.0.151"
+sys-locale = "0.3.2"

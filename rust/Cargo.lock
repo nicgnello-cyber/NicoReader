@@ -887,6 +887,7 @@ dependencies = [
  "fumetto-core",
  "fumetto-render",
  "image",
+ "nico-aspetto",
  "nico-stile",
  "objc2 0.6.4",
  "objc2-foundation 0.3.2",
@@ -1767,6 +1768,7 @@ dependencies = [
 name = "nico-aspetto"
 version = "0.7.0"
 dependencies = [
+ "dirs",
  "serde",
  "serde_json",
  "sys-locale",

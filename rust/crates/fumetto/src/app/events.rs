@@ -209,10 +209,29 @@ impl App {
             WindowEvent::DoubleTapGesture { .. } => self.double_tap(self.cursor.0, self.cursor.1, event_loop),
             WindowEvent::DroppedFile(path) => self.open(&path),
             WindowEvent::Focused(on) => {
-                self.stats.note(if on { "finestra in primo piano" } else { "finestra sullo sfondo" })
+                self.stats.note(if on { "finestra in primo piano" } else { "finestra sullo sfondo" });
+                if on {
+                    self.follow_shared_look();
+                }
             }
             _ => {}
         }
+    }
+
+    /// Tornata in primo piano: se intanto in un'altra app Nico (NicoHub)
+    /// si e' scelto un altro tema o un'altra grandezza, li prende anche lei.
+    fn follow_shared_look(&mut self) {
+        let Some(look) = self.settings_file.shared_look() else { return };
+        if (look.theme, look.ui_size) == (self.settings.theme, self.settings.ui_size) {
+            return;
+        }
+        self.settings.theme = look.theme;
+        self.settings.ui_size = look.ui_size;
+        ui::set_theme(look.theme);
+        self.settings_file.touch();
+        // la barra in alto puo' aver cambiato altezza
+        self.fit_view();
+        self.changed();
     }
 
     fn resized(&mut self, width: u32, height: u32) {
