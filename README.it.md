@@ -285,13 +285,13 @@ e per le pull request che toccano il codice.
 
 Una nuova versione, con i link di "Scarica" che la seguono da soli: si alza
 `version` in `rust/Cargo.toml`, e dopo il merge si crea il tag, dal sito di
-GitHub (Releases -> Draft a new release -> tag `v0.7.0`, "create on publish"
+GitHub (Releases -> Draft a new release -> tag `v0.7.1`, "create on publish"
 -> Publish release) oppure con
 
-    git tag v0.7.0
-    git push origin v0.7.0
+    git tag v0.7.1
+    git push origin v0.7.1
 
-Actions fa i pacchetti di tutti i sistemi e li pubblica nella Release `v0.7.0`,
+Actions fa i pacchetti di tutti i sistemi e li pubblica nella Release `v0.7.1`,
 con i nomi senza versione dei link (se il tag non è la versione di
 Cargo.toml si ferma), e con le note di `.github/note-release.md` se la
 Release non ne ha. Per riscrivere solo le note della versione attuale: Run

@@ -1,7 +1,7 @@
 ; L'installer di NicoHub per Windows (Inno Setup 6.3 o piu' recente).
 ;
 ; Lo compila pacchetto.ps1 dopo lo zip di NicoHub, dalla cartella dist\NicoHub:
-;   ISCC /DVersione=0.8.0 /DArch=x64 installer\nicohub.iss
+;   ISCC /DVersione=0.7.1 /DArch=x64 installer\nicohub.iss
 ; e ne esce dist\NicoHub-<versione>-windows-<arch>-setup.exe.
 ;
 ; Cosa fa:

@@ -1,5 +1,5 @@
 NICOREADER (prima: Fumetto) - lettore di fumetti, manga e webtoon
-Stato del progetto all'11 dicembre 2026 (versione 0.7.0)
+Stato del progetto all'11 dicembre 2026 (versione 0.7.1)
 =====================================================================
 
 Dal 27 settembre il programma si chiama NicoReader e il progetto e'
@@ -1214,7 +1214,7 @@ Il capitolo 7 ne tiene la memoria e i numeri.
        (0,6 s, app::backdrop).
      - Scatti nuovi: lettura-fondo-colorato, impostazioni-130,
        libreria-130.
-  5j. [ ] NicoHub (dall'11 dicembre, dopo la 0.7.0). NicoReader diventa una
+  5j. [ ] NicoHub (dall'11 dicembre, nella 0.7.1). NicoReader diventa una
       delle app di NicoHub: all'apertura un menu con tutte le app (prima
       NicoReader, poi un lettore video tipo VLC), le impostazioni comuni
       (tema, grandezza dell'interfaccia) e gli aggiornamenti app per app.
