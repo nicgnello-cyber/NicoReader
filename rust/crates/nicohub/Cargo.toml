@@ -1,0 +1,18 @@
+[package]
+name = "nicohub"
+description = "NicoHub: le app Nico in un posto solo. Si installano con un clic e compaiono come icone."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+dirs = "7.0.0"
+fumetto-render = { path = "../fumetto-render" }
+nico-aspetto = { path = "../nico-aspetto" }
+nico-rilasci = { path = "../nico-rilasci" }
+nico-stile = { path = "../nico-stile" }
+pollster = "1.0.1"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"
+winit = "0.30"
+zip = { version = "8.6.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }

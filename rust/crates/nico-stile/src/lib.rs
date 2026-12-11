@@ -14,8 +14,10 @@ use fumetto_render::{Align, Face, Layer, Measure, Rect, Text};
 pub use nico_aspetto::{Theme, UI_SIZES, ui_scale};
 
 mod icone;
+mod scelte;
 
 pub use icone::{Icon, draw_icon};
+pub use scelte::{draw_choice, draw_swatch, theme_name};
 
 /// I colori di un tema. Chi disegna li prende da [`pal`], mai da numeri suoi:
 /// cambiare tema cambia tutto insieme.

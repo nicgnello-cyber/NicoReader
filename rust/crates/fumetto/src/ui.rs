@@ -49,9 +49,7 @@ use form::{Form, Outcome};
 pub(crate) use menu::Row;
 use menu::{Menu, main_rows};
 use motion::{Motion, Part, appear, veil};
-pub(crate) use nico_stile::{
-    BLACK, BUTTON, Icon, Palette, alpha, button, caps, draw_icon, fade, fit, pal, panel, radius, size,
-};
+pub(crate) use nico_stile::{BLACK, BUTTON, Icon, alpha, button, caps, draw_icon, fade, fit, pal, panel, radius, size};
 pub use nico_stile::{ground, pixel, set_theme, theme};
 use panels::{caption, goto, lens_ring, ruler, to_u8, toast_only};
 pub use style::tinted_ground;

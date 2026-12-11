@@ -1,0 +1,417 @@
+//! Lo stato di NicoHub: le app installate, il catalogo, le installazioni in
+//! corso, cosa aspetta una conferma, l'avviso a schermo, l'aspetto. Senza
+//! finestra: l'app lo cambia con gli eventi, l'interfaccia (ui.rs) lo
+//! disegna, le prove lo controllano.
+
+use std::collections::BTreeMap;
+use std::io;
+use std::time::{Duration, Instant};
+
+use nico_aspetto::lingua::{italian, t};
+use nico_aspetto::{Aspetto, Theme};
+use nico_rilasci::Release;
+
+use crate::catalogo::{Catalog, Offer};
+use crate::installa::{Failure, Step};
+use crate::installate::Installed;
+
+/// Quanto resta a schermo un avviso.
+const NOTICE: Duration = Duration::from_millis(3200);
+
+/// Cio' che si fa con un clic.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// Avvia un'app installata.
+    Open(String),
+    /// Installa (o riprova a installare) un'app del catalogo.
+    Install(String),
+    /// Installa la versione nuova di un'app installata.
+    Update(String),
+    /// Chiede se togliere un'app; poi la toglie davvero.
+    AskUninstall(String),
+    Uninstall(String),
+    /// Lascia stare cio' che chiedeva conferma.
+    Cancel,
+    /// Richiede il catalogo, che non era arrivato.
+    RetryCatalog,
+    /// Apre nel browser la pagina della versione nuova di NicoHub.
+    HubPage,
+    Theme(Theme),
+    /// La grandezza dell'interfaccia, in percento.
+    Size(u32),
+}
+
+/// Il catalogo: lo si sta chiedendo, e' arrivato, o non e' arrivato.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CatalogState {
+    Searching,
+    Ready {
+        offers: Vec<Offer>,
+        /// Una versione di NicoHub piu' nuova di questa, con la sua pagina.
+        hub: Option<(String, String)>,
+    },
+    Failed(String),
+}
+
+/// Un'installazione in corso, o finita male.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Job {
+    Download { done: u64, total: u64 },
+    Unpack,
+    Failed(String),
+}
+
+impl Job {
+    pub fn running(&self) -> bool {
+        !matches!(self, Job::Failed(_))
+    }
+}
+
+/// Un avviso in basso, per qualche secondo.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Notice {
+    pub text: String,
+    pub until: Instant,
+}
+
+/// Una riga dell'elenco delle app: dal catalogo, o installata (anche
+/// quando il catalogo non c'e').
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Row<'a> {
+    pub id: &'a str,
+    pub name: &'a str,
+    pub description: &'a str,
+    pub icon: &'a str,
+    /// Quanto e' grande da scaricare.
+    pub size: Option<u64>,
+    pub installed: bool,
+    pub state: RowState<'a>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RowState<'a> {
+    /// Si puo' installare.
+    Available,
+    /// Si sta installando (o aggiornando).
+    Busy(&'a Job),
+    /// Non e' riuscita: perche'.
+    Failed(&'a str),
+    /// Installata; `update`: la versione nuova, se c'e'.
+    Installed { version: &'a str, update: Option<&'a str> },
+    /// Aspetta la conferma per togliere l'app.
+    Confirm,
+}
+
+pub struct Hub {
+    pub installed: Vec<Installed>,
+    pub catalog: CatalogState,
+    pub jobs: BTreeMap<String, Job>,
+    /// L'app che aspetta la conferma per essere tolta.
+    pub confirm: Option<String>,
+    pub notice: Option<Notice>,
+    pub look: Aspetto,
+    /// Quanto e' scorsa la pagina, in pixel.
+    pub scroll: f32,
+    /// Cio' che sta sotto il mouse.
+    pub hover: Option<Action>,
+}
+
+impl Hub {
+    pub fn new(installed: Vec<Installed>, look: Aspetto) -> Hub {
+        Hub {
+            installed,
+            catalog: CatalogState::Searching,
+            jobs: BTreeMap::new(),
+            confirm: None,
+            notice: None,
+            look,
+            scroll: 0.0,
+            hover: None,
+        }
+    }
+
+    /// E' arrivato il catalogo (o non e' arrivato): per `platform`, con
+    /// NicoHub alla versione `hub`.
+    pub fn catalog_arrived(&mut self, result: Result<(Release, Catalog), String>, platform: &str, hub: &str) {
+        self.catalog = match result {
+            Ok((release, catalog)) => CatalogState::Ready {
+                offers: catalog.offers(&release, platform),
+                hub: nico_rilasci::newer(&release.version, hub).then(|| (release.version.clone(), release.url.clone())),
+            },
+            Err(e) => CatalogState::Failed(e),
+        };
+    }
+
+    pub fn offer(&self, id: &str) -> Option<&Offer> {
+        match &self.catalog {
+            CatalogState::Ready { offers, .. } => offers.iter().find(|o| o.app.id == id),
+            _ => None,
+        }
+    }
+
+    pub fn installed(&self, id: &str) -> Option<&Installed> {
+        self.installed.iter().find(|a| a.id == id)
+    }
+
+    /// Le righe dell'elenco: le app del catalogo, nel suo ordine, poi quelle
+    /// installate che il catalogo non ha (o tutte, se non e' arrivato).
+    pub fn rows(&self) -> Vec<Row<'_>> {
+        let offers: &[Offer] = match &self.catalog {
+            CatalogState::Ready { offers, .. } => offers,
+            _ => &[],
+        };
+        let from_catalog = offers.iter().map(|o| {
+            let app = &o.app;
+            self.row(&app.id, &app.name, app.description.get(), &app.icon, Some(o.asset.size))
+        });
+        let only_installed = self
+            .installed
+            .iter()
+            .filter(|a| !offers.iter().any(|o| o.app.id == a.id))
+            .map(|a| self.row(&a.id, &a.name, "", &a.icon, None));
+        from_catalog.chain(only_installed).collect()
+    }
+
+    fn row<'a>(
+        &'a self, id: &'a str, name: &'a str, description: &'a str, icon: &'a str, size: Option<u64>,
+    ) -> Row<'a> {
+        let installed = self.installed(id);
+        let update = self
+            .offer(id)
+            .zip(installed)
+            .and_then(|(o, i)| nico_rilasci::newer(&o.app.version, &i.version).then_some(o.app.version.as_str()));
+        let state = match (self.jobs.get(id), installed) {
+            (Some(Job::Failed(e)), _) => RowState::Failed(e),
+            (Some(job), _) => RowState::Busy(job),
+            (None, Some(_)) if self.confirm.as_deref() == Some(id) => RowState::Confirm,
+            (None, Some(app)) => RowState::Installed { version: &app.version, update },
+            (None, None) => RowState::Available,
+        };
+        Row { id, name, description, icon, size, installed: installed.is_some(), state }
+    }
+
+    /// Comincia a installare `id`: l'offerta del catalogo, se c'e' e non si
+    /// sta gia' installando.
+    pub fn start(&mut self, id: &str) -> Option<Offer> {
+        if self.jobs.get(id).is_some_and(Job::running) {
+            return None;
+        }
+        let offer = self.offer(id)?.clone();
+        self.jobs.insert(id.to_owned(), Job::Download { done: 0, total: offer.asset.size });
+        self.confirm = None;
+        Some(offer)
+    }
+
+    /// Come va l'installazione di `id`.
+    pub fn step(&mut self, id: &str, step: Step) {
+        let Some(job) = self.jobs.get_mut(id) else { return };
+        *job = match (step, &*job) {
+            (Step::Download(done), Job::Download { total, .. }) => Job::Download { done, total: *total },
+            (Step::Download(_), _) => return,
+            (Step::Unpack, _) => Job::Unpack,
+        };
+    }
+
+    /// L'installazione di `id` e' finita.
+    pub fn finished(&mut self, id: &str, result: Result<Installed, Failure>, now: Instant) {
+        match result {
+            Ok(app) => {
+                self.jobs.remove(id);
+                let text = match self.installed.iter().position(|a| a.id == app.id) {
+                    Some(i) => {
+                        let text = format!("{} {} {}", app.name, t("aggiornata alla", "updated to"), app.version);
+                        self.installed[i] = app;
+                        text
+                    }
+                    None => {
+                        let text = format!(
+                            "{} {}",
+                            app.name,
+                            t("installata: è fra le tue app", "installed: it’s among your apps")
+                        );
+                        self.installed.push(app);
+                        self.installed.sort_by_key(|a| a.name.to_lowercase());
+                        text
+                    }
+                };
+                self.say(text, now);
+            }
+            Err(e) => {
+                self.jobs.insert(id.to_owned(), Job::Failed(e.explain()));
+            }
+        }
+    }
+
+    /// `id` e' stata tolta (o non si e' potuto).
+    pub fn uninstalled(&mut self, id: &str, result: io::Result<()>, now: Instant) {
+        self.confirm = None;
+        let Some(i) = self.installed.iter().position(|a| a.id == id) else { return };
+        let name = self.installed[i].name.clone();
+        match result {
+            Ok(()) => {
+                self.installed.remove(i);
+                self.jobs.remove(id);
+                self.say(format!("{name} {}", t("disinstallata", "uninstalled")), now);
+            }
+            Err(e) => {
+                let why = if cfg!(windows) && matches!(e.raw_os_error(), Some(5 | 32)) {
+                    t("è aperta: chiudila e riprova", "it’s open: close it and try again").to_owned()
+                } else {
+                    e.to_string()
+                };
+                self.say(format!("{} {name}: {why}", t("Non riesco a togliere", "Can’t remove")), now);
+            }
+        }
+    }
+
+    /// Un avviso in basso, per qualche secondo.
+    pub fn say(&mut self, text: String, now: Instant) {
+        self.notice = Some(Notice { text, until: now + NOTICE });
+    }
+
+    /// Toglie l'avviso scaduto; `true` se c'era.
+    pub fn expire(&mut self, now: Instant) -> bool {
+        let gone = self.notice.as_ref().is_some_and(|n| now >= n.until);
+        if gone {
+            self.notice = None;
+        }
+        gone
+    }
+}
+
+/// Una misura in MB, come si scrive nella lingua dell'interfaccia ("18,4 MB").
+pub fn megabytes(bytes: u64) -> String {
+    let text = format!("{:.1} MB", bytes as f64 / 1_000_000.0);
+    if italian() { text.replace('.', ",") } else { text }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalogo::tests::sample;
+    use nico_rilasci::Asset;
+
+    fn release(version: &str) -> Release {
+        let asset =
+            Asset { name: "NicoReader-linux-x64.tar.gz".into(), url: String::new(), size: 18_400_000, sha256: [0; 32] };
+        Release { version: version.into(), url: format!("https://pagina/{version}"), assets: vec![asset] }
+    }
+
+    fn reader(version: &str) -> Installed {
+        Installed {
+            id: "nicoreader".into(),
+            name: "NicoReader".into(),
+            version: version.into(),
+            icon: "libreria".into(),
+            run: "NicoReader/nicoreader".into(),
+            dir: "/app/nicoreader".into(),
+        }
+    }
+
+    fn hub(installed: Vec<Installed>) -> Hub {
+        let mut hub = Hub::new(installed, Aspetto::default());
+        hub.catalog_arrived(Ok((release("0.8.0"), sample())), "linux-x64", "0.8.0");
+        hub
+    }
+
+    #[test]
+    fn senza_app_si_puo_installare_nicoreader() {
+        let mut h = Hub::new(Vec::new(), Aspetto::default());
+        assert!(h.rows().is_empty(), "il catalogo non e' ancora arrivato");
+        h.catalog_arrived(Ok((release("0.8.0"), sample())), "linux-x64", "0.8.0");
+        let rows = h.rows();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(
+            (rows[0].name, rows[0].size, &rows[0].state),
+            ("NicoReader", Some(18_400_000), &RowState::Available)
+        );
+        assert_eq!(h.catalog, CatalogState::Ready { offers: h.rows_offers(), hub: None });
+        // su un sistema senza il suo file, niente
+        h.catalog_arrived(Ok((release("0.8.0"), sample())), "macos", "0.8.0");
+        assert!(h.rows().is_empty());
+    }
+
+    impl Hub {
+        fn rows_offers(&self) -> Vec<Offer> {
+            match &self.catalog {
+                CatalogState::Ready { offers, .. } => offers.clone(),
+                _ => Vec::new(),
+            }
+        }
+    }
+
+    #[test]
+    fn installare_passo_per_passo() {
+        let mut h = hub(Vec::new());
+        let now = Instant::now();
+        let offer = h.start("nicoreader").expect("nel catalogo");
+        assert_eq!(offer.run, "NicoReader/nicoreader");
+        assert_eq!(h.start("nicoreader"), None, "gia' in corso");
+        assert_eq!(h.start("manca"), None);
+        h.step("nicoreader", Step::Download(9_200_000));
+        assert_eq!(h.rows()[0].state, RowState::Busy(&Job::Download { done: 9_200_000, total: 18_400_000 }));
+        h.step("nicoreader", Step::Unpack);
+        h.step("nicoreader", Step::Download(1));
+        assert_eq!(h.rows()[0].state, RowState::Busy(&Job::Unpack), "scaricato: non si torna indietro");
+        h.finished("nicoreader", Ok(reader("0.8.0")), now);
+        assert_eq!(h.rows()[0].state, RowState::Installed { version: "0.8.0", update: None });
+        assert_eq!(h.installed.len(), 1, "fra le tue app");
+        assert!(h.notice.as_ref().is_some_and(|n| n.text.starts_with("NicoReader")));
+        assert!(!h.expire(now) && h.expire(now + NOTICE), "l'avviso resta qualche secondo");
+        assert_eq!(h.notice, None);
+    }
+
+    #[test]
+    fn un_errore_si_mostra_e_si_riprova() {
+        let mut h = hub(Vec::new());
+        h.start("nicoreader");
+        h.finished("nicoreader", Err(Failure::InUse), Instant::now());
+        assert!(matches!(h.rows()[0].state, RowState::Failed(_)));
+        assert!(h.start("nicoreader").is_some(), "si riprova");
+        assert!(matches!(h.rows()[0].state, RowState::Busy(_)));
+    }
+
+    #[test]
+    fn la_versione_nuova_di_un_app_e_di_nicohub() {
+        let mut h = Hub::new(vec![reader("0.7.0")], Aspetto::default());
+        h.catalog_arrived(Ok((release("0.8.0"), sample())), "linux-x64", "0.7.0");
+        assert_eq!(h.rows()[0].state, RowState::Installed { version: "0.7.0", update: Some("0.8.0") });
+        assert_eq!(
+            h.catalog,
+            CatalogState::Ready { offers: h.rows_offers(), hub: Some(("0.8.0".into(), "https://pagina/0.8.0".into())) }
+        );
+        h.start("nicoreader");
+        h.finished("nicoreader", Ok(reader("0.8.0")), Instant::now());
+        assert_eq!(h.rows()[0].state, RowState::Installed { version: "0.8.0", update: None });
+        assert_eq!(h.installed.len(), 1, "al posto della vecchia");
+    }
+
+    #[test]
+    fn togliere_un_app_chiede_conferma() {
+        let mut h = hub(vec![reader("0.8.0")]);
+        h.confirm = Some("nicoreader".into());
+        assert_eq!(h.rows()[0].state, RowState::Confirm);
+        h.uninstalled("nicoreader", Err(io::Error::other("no")), Instant::now());
+        assert_eq!(h.installed.len(), 1, "non tolta");
+        assert!(h.notice.is_some() && h.confirm.is_none());
+        h.uninstalled("nicoreader", Ok(()), Instant::now());
+        assert!(h.installed.is_empty());
+        assert_eq!(h.rows()[0].state, RowState::Available, "resta da installare");
+    }
+
+    #[test]
+    fn senza_catalogo_le_app_installate_restano() {
+        let mut h = Hub::new(vec![reader("0.8.0")], Aspetto::default());
+        h.catalog_arrived(Err("niente rete".into()), "linux-x64", "0.8.0");
+        let rows = h.rows();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].state, RowState::Installed { version: "0.8.0", update: None });
+        assert_eq!(h.start("nicoreader"), None, "senza catalogo non si installa");
+    }
+
+    #[test]
+    fn i_megabyte() {
+        let text = megabytes(18_400_000);
+        assert!(text == "18,4 MB" || text == "18.4 MB", "{text}");
+    }
+}

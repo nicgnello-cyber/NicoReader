@@ -1791,6 +1791,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "nicohub"
+version = "0.7.0"
+dependencies = [
+ "dirs",
+ "fumetto-render",
+ "nico-aspetto",
+ "nico-rilasci",
+ "nico-stile",
+ "pollster 1.0.1",
+ "serde",
+ "serde_json",
+ "winit",
+ "zip",
+]
+
+[[package]]
 name = "num-traits"
 version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"

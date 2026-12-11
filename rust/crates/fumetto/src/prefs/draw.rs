@@ -67,7 +67,7 @@ impl Prefs {
                     Some(Hit::Pick(r, k)) if r == i => Some(k),
                     _ => None,
                 };
-                draw_choice(l, g, options, *chosen, hover, top);
+                draw_choice(l, options, &g.options(top, options.len()), *chosen, hover, g.s);
             }
         }
     }
@@ -78,26 +78,11 @@ impl Prefs {
     /// scorrerli.
     fn draw_themes(&self, l: &mut Layer, g: &Geo, current: Theme, (i, top): (usize, f32), m: &mut dyn Measure) {
         let s = g.s;
-        let p = pal();
         let first = self.first_theme(current);
         l.texts.push(label(g, t("Tema", "Theme"), top, 26.0));
-        for (&theme, [x, y, w, h]) in Theme::ALL[first..].iter().zip(g.swatches(top)) {
-            let own = Palette::of_theme(theme);
-            let r = radius::MEDIUM * s;
-            let on = theme == current;
-            if on || self.hover == Some(Hit::Swatch(i, theme)) {
-                let (o, ring) = ((3.0 * s).round(), if on { p.accent } else { p.tick });
-                let stroke = if on { (2.0 * s).round() } else { s.round().max(1.0) };
-                l.rects.push(Rect::new(x - o, y - o, w + 2.0 * o, h + 2.0 * o, ring).radius(r + o).stroke(stroke));
-            }
-            l.rects.push(Rect::new(x, y, w, h, own.ground).radius(r));
-            l.rects.push(Rect::new(x, y, w, h, p.hair).radius(r).stroke(s.round().max(1.0)));
-            let aa = Text::new("Aa", Face::Serif, size::CARD * s, own.ink);
-            l.texts.push(aa.on_baseline(x + 11.0 * s, y + h / 2.0 + 6.0 * s));
-            let d = (8.0 * s).round();
-            l.rects.push(Rect::new(x + w - 11.0 * s - d, y + (h - d) / 2.0, d, d, own.accent).radius(d / 2.0));
-            let name = caps(theme_name(theme), size::MICRO * s, if on { p.ink } else { p.muted });
-            l.texts.push(fit(m, name, w).boxed(w, Align::Center).on_baseline(x, y + h + 20.0 * s));
+        for (&theme, swatch) in Theme::ALL[first..].iter().zip(g.swatches(top)) {
+            let lit = self.hover == Some(Hit::Swatch(i, theme));
+            draw_swatch(l, m, theme, swatch, theme == current, lit, s);
         }
         self.draw_theme_bar(l, g, current, (i, top));
     }
@@ -196,28 +181,6 @@ fn draw_slider(l: &mut Layer, g: &Geo, name: &str, which: Slider, v: f32, top: f
     let d = (14.0 * s).round();
     let knob = if lit { pal().ink_f } else { pal().knob };
     l.rects.push(Rect::new(at(v) - d / 2.0, ty - d / 2.0, d, d, knob).radius(d / 2.0));
-}
-
-/// Le voci di una scelta, una accanto all'altra: la scelta con l'anello
-/// dell'accento, come il tema; quella sotto il mouse con uno piu' tenue.
-fn draw_choice(l: &mut Layer, g: &Geo, options: &[String], chosen: usize, hover: Option<usize>, top: f32) {
-    let s = g.s;
-    let p = pal();
-    let r = radius::MEDIUM * s;
-    for (k, (text, [x, y, w, h])) in options.iter().zip(g.options(top, options.len())).enumerate() {
-        let on = k == chosen;
-        let lit = hover == Some(k);
-        l.rects.push(Rect::new(x, y, w, h, if on || lit { p.fill_hover } else { p.fill_soft }).radius(r));
-        let (ring, stroke) = match (on, lit) {
-            (true, _) => (p.accent, (2.0 * s).round()),
-            (false, true) => (p.tick, s.round().max(1.0)),
-            (false, false) => (p.hair, s.round().max(1.0)),
-        };
-        l.rects.push(Rect::new(x, y, w, h, ring).radius(r).stroke(stroke));
-        let ink = if on || lit { p.ink } else { p.muted };
-        let text = Text::new(text.as_str(), Face::Sans, size::BODY * s, ink).weight(if on { 600 } else { 450 });
-        l.texts.push(text.tabular().boxed(w, Align::Center).on_baseline(x, y + h / 2.0 + 4.5 * s));
-    }
 }
 
 /// Un tasto (ripristinare): una pastiglia con la scritta, come il tasto per
