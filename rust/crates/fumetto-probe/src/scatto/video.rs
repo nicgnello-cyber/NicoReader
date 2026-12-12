@@ -164,6 +164,10 @@ pub fn video(out: &Path, size: (u32, u32), scale: f32, power: wgpu::PowerPrefere
     let duration = studio.frame("prova-10bit.mkv", 0.5)?;
     let ten = Status { title: Some("prova-10bit.mkv"), position: 0.5, duration, ..Status::default() };
     studio.shot("video-10bit", &ui(now), ten, true)?;
+    // AV1 (rav1d)
+    let duration = studio.frame("prova-av1.mp4", 1.0)?;
+    let av1 = Status { title: Some("prova-av1.mp4"), duration, ..paused };
+    studio.shot("video-av1", &ui(now), av1, true)?;
     // un video che non si apre
     studio.screen.clear();
     let broken = OpenError::new(Trouble::Unreadable, "Invalid data found when processing input");

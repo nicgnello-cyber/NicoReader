@@ -10,6 +10,9 @@
 
 use std::ptr;
 
+use rav1d::include::dav1d::headers::{DAV1D_PIXEL_LAYOUT_I400, DAV1D_PIXEL_LAYOUT_I420, DAV1D_PIXEL_LAYOUT_I422};
+
+use crate::av1::Av1Picture;
 use crate::ffmpeg::{self, AVColorRange, AVColorSpace, AVPixelFormat, Ffmpeg};
 use crate::media::Frame;
 
@@ -65,8 +68,10 @@ pub struct Layout {
 
 /// Da dove vengono i dati dei piani.
 enum Data {
-    /// Quelli del decodificatore, senza copie.
+    /// Quelli del decodificatore di FFmpeg, senza copie.
     Av(Frame),
+    /// Quelli di rav1d (AV1), senza copie.
+    Av1(Av1Picture),
     /// Convertiti da swscale (in YUV 4:2:0 a 8 bit).
     Owned([Vec<u8>; 3]),
 }
@@ -101,7 +106,8 @@ impl Picture {
         if width == 0 || height == 0 {
             return Err("fotogramma vuoto".into());
         }
-        let color = color(raw, height);
+        let color =
+            color(raw.colorspace, raw.color_range == AVColorRange::AVCOL_RANGE_JPEG || jpeg(raw.format), height);
         let sar = raw.sample_aspect_ratio;
         let sar = if sar.num > 0 && sar.den > 0 { sar.num as f64 / sar.den as f64 } else { 1.0 };
         let aspect = width as f64 * sar / height as f64;
@@ -142,6 +148,44 @@ impl Picture {
         })
     }
 
+    /// Un fotogramma di rav1d, al tempo `time`; `pixel_aspect`: larghezza /
+    /// altezza di un pixel.
+    pub fn from_av1(pic: Av1Picture, time: f64, pixel_aspect: f64) -> Result<Picture, String> {
+        let p = &pic.0;
+        let (width, height) = (p.p.w.max(0) as u32, p.p.h.max(0) as u32);
+        if width == 0 || height == 0 {
+            return Err("fotogramma vuoto".into());
+        }
+        // SAFETY: l'intestazione della sequenza vive quanto l'immagine
+        let seq = unsafe { p.seq_hdr.ok_or("fotogramma senza sequenza")?.as_ref() };
+        let (planes, chroma_shift) = match p.p.layout {
+            DAV1D_PIXEL_LAYOUT_I400 => (1, (0, 0)),
+            DAV1D_PIXEL_LAYOUT_I420 => (3, (1, 1)),
+            DAV1D_PIXEL_LAYOUT_I422 => (3, (1, 0)),
+            _ => (3, (0, 0)),
+        };
+        let (luma, chroma) = (p.stride[0], p.stride[1]);
+        if luma <= 0 || (planes == 3 && chroma <= 0) || (0..planes).any(|i| p.data[i].is_none()) {
+            return Err("piani di AV1 al contrario".into());
+        }
+        let bits = p.p.bpc as u8;
+        // i codici delle matrici di AV1 sono quelli di FFmpeg (H.273)
+        let color = color(seq.mtrx as AVColorSpace::Type, seq.color_range != 0, height);
+        Ok(Picture {
+            time,
+            width,
+            height,
+            aspect: width as f64 * pixel_aspect / height as f64,
+            planes,
+            chroma_shift,
+            bytes: if bits > 8 { 2 } else { 1 },
+            shift: 0,
+            color: Color { bits, ..color },
+            strides: [luma as usize, chroma.max(0) as usize, chroma.max(0) as usize],
+            data: Data::Av1(pic),
+        })
+    }
+
     /// U e V alternati in un piano solo (NV12, P010).
     pub fn interleaved(&self) -> bool {
         self.planes == 2
@@ -161,6 +205,11 @@ impl Picture {
             // di `stride` byte, l'ultima almeno larga quanto il piano), e
             // vive quanto il fotogramma, cioe' quanto self
             Data::Av(frame) => unsafe { std::slice::from_raw_parts(frame.raw().data[i], len) },
+            // SAFETY: come sopra, per i piani di rav1d (controllati in from_av1)
+            Data::Av1(pic) => unsafe {
+                let base = pic.0.data[i].expect("piano controllato in from_av1").as_ptr() as *const u8;
+                std::slice::from_raw_parts(base, len)
+            },
             Data::Owned(planes) => &planes[i][..len],
         };
         Plane { data, stride, width, height, components }
@@ -214,10 +263,19 @@ fn layout(ff: &Ffmpeg, format: i32) -> Option<Layout> {
     })
 }
 
-/// I colori del fotogramma; senza indicazioni, come li intende chi gira
-/// video: alta definizione da 720 righe in su, valori da TV.
-fn color(raw: &ffmpeg::AVFrame, height: u32) -> Color {
-    let matrix = match raw.colorspace {
+/// I vecchi formati "J" (yuvj420p, del JPEG) sono sempre a valori pieni.
+fn jpeg(format: i32) -> bool {
+    matches!(
+        format,
+        AVPixelFormat::AV_PIX_FMT_YUVJ420P | AVPixelFormat::AV_PIX_FMT_YUVJ422P | AVPixelFormat::AV_PIX_FMT_YUVJ444P
+    )
+}
+
+/// I colori del fotogramma (8 bit: i bit veri li mette chi chiama); senza
+/// indicazioni, come li intende chi gira video: alta definizione da 720
+/// righe in su, valori da TV.
+fn color(space: AVColorSpace::Type, full: bool, height: u32) -> Color {
+    let matrix = match space {
         AVColorSpace::AVCOL_SPC_BT709 => Matrix::Bt709,
         AVColorSpace::AVCOL_SPC_BT470BG | AVColorSpace::AVCOL_SPC_SMPTE170M | AVColorSpace::AVCOL_SPC_FCC => {
             Matrix::Bt601
@@ -226,12 +284,7 @@ fn color(raw: &ffmpeg::AVFrame, height: u32) -> Color {
         _ if height >= 720 => Matrix::Bt709,
         _ => Matrix::Bt601,
     };
-    // i vecchi formati "J" (yuvj420p, del JPEG) sono sempre a valori pieni
-    let jpeg = matches!(
-        raw.format,
-        AVPixelFormat::AV_PIX_FMT_YUVJ420P | AVPixelFormat::AV_PIX_FMT_YUVJ422P | AVPixelFormat::AV_PIX_FMT_YUVJ444P
-    );
-    Color { matrix, full: raw.color_range == AVColorRange::AVCOL_RANGE_JPEG || jpeg, bits: 8 }
+    Color { matrix, full, bits: 8 }
 }
 
 /// Il fotogramma `frame` in un altro formato dei pixel, delle stesse misure
@@ -442,14 +495,11 @@ mod tests {
 
     #[test]
     fn senza_indicazioni_i_colori_dipendono_dalla_misura() {
-        let mut raw: ffmpeg::AVFrame = unsafe { std::mem::zeroed() };
-        assert_eq!(color(&raw, 1080).matrix, Matrix::Bt709);
-        assert_eq!(color(&raw, 480).matrix, Matrix::Bt601);
-        raw.colorspace = AVColorSpace::AVCOL_SPC_BT2020_NCL;
-        raw.color_range = AVColorRange::AVCOL_RANGE_JPEG;
-        assert_eq!(color(&raw, 480), Color { matrix: Matrix::Bt2020, full: true, bits: 8 });
-        raw.color_range = AVColorRange::AVCOL_RANGE_UNSPECIFIED;
-        raw.format = AVPixelFormat::AV_PIX_FMT_YUVJ420P;
-        assert!(color(&raw, 480).full, "i formati J sono a valori pieni");
+        use AVColorSpace::*;
+        assert_eq!(color(AVCOL_SPC_UNSPECIFIED, false, 1080).matrix, Matrix::Bt709);
+        assert_eq!(color(AVCOL_SPC_UNSPECIFIED, false, 480).matrix, Matrix::Bt601);
+        assert_eq!(color(AVCOL_SPC_BT2020_NCL, true, 480), Color { matrix: Matrix::Bt2020, full: true, bits: 8 });
+        assert!(jpeg(AVPixelFormat::AV_PIX_FMT_YUVJ420P), "i formati J sono a valori pieni");
+        assert!(!jpeg(AVPixelFormat::AV_PIX_FMT_YUV420P));
     }
 }

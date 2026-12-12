@@ -191,7 +191,7 @@ mod tests {
         } else {
             AV_PIX_FMT_VULKAN
         };
-        for id in [AV_CODEC_ID_H264, AV_CODEC_ID_HEVC, AV_CODEC_ID_VP9] {
+        for id in [AV_CODEC_ID_H264, AV_CODEC_ID_HEVC, AV_CODEC_ID_VP9, AV_CODEC_ID_AV1] {
             // SAFETY: decodificatore statico di FFmpeg
             let codec = unsafe { ff.codec.avcodec_find_decoder(id) };
             assert_eq!(format(ff, codec, KIND), Some(expected), "codec {id} sulla scheda (ffmpeg.sh)");

@@ -7,6 +7,7 @@
 //! Le parti, tutte provate senza finestra:
 //! - ffmpeg: le librerie di FFmpeg, caricate dalla loro cartella;
 //! - media: un file aperto, i decodificatori, i pacchetti, i fotogrammi;
+//! - av1: l'AV1 col processore (rav1d), dove la scheda video non lo sa;
 //! - hardware: la decodifica sulla scheda video (D3D11VA, VideoToolbox, Vulkan);
 //! - fotogramma: il fotogramma pronto per la scheda video;
 //! - motore: la riproduzione, con i suoi thread, i salti, la fine;
@@ -17,6 +18,7 @@
 //!
 //! La finestra (winit e la scheda video) sta nell'eseguibile, in finestra.rs.
 
+pub mod av1;
 pub mod ffmpeg;
 pub mod fotogramma;
 pub mod hardware;

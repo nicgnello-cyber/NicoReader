@@ -34,15 +34,17 @@ versione=9.1
 commit=74e4393595cf2b5857f0da925c4e0dd74ea306e5
 
 demuxer=mov,matroska,avi,mpegts,mpegps,flv,ogg,wav,mp3,aac,ac3,eac3,flac,asf,ivf,m4v,h264,hevc,mpegvideo,truehd
-video=h264,hevc,vp8,vp9,mpeg4,msmpeg4v3,mpeg2video,mpeg1video,mjpeg,theora,vc1,wmv3,wmv2,h263,flv,rawvideo
+# av1: quello di FFmpeg decodifica solo con la scheda video; col processore
+# l'AV1 lo decodifica NicoVideo con rav1d
+video=h264,hevc,vp8,vp9,av1,mpeg4,msmpeg4v3,mpeg2video,mpeg1video,mjpeg,theora,vc1,wmv3,wmv2,h263,flv,rawvideo
 audio=aac,aac_latm,mp2,mp3,opus,vorbis,flac,ac3,eac3,dca,truehd,alac,pcm_s16le,pcm_s24le,pcm_f32le,pcm_u8,wmav2,wmapro
-parser=h264,hevc,vp8,vp9,mpeg4video,mpegvideo,mpegaudio,aac,aac_latm,ac3,opus,vorbis,flac,dca,mjpeg,vc1,h263
+parser=h264,hevc,vp8,vp9,av1,mpeg4video,mpegvideo,mpegaudio,aac,aac_latm,ac3,opus,vorbis,flac,dca,mjpeg,vc1,h263
 # per scheda video: i codec che sa fare, con le API di ogni sistema
 # (su Windows le versioni "2", quelle con il dispositivo a parte, stanno negli
 # stessi file delle altre: si compilano solo insieme)
-hw_windows=$(printf '%s_d3d11va,%s_d3d11va2,' h264{,} hevc{,} vp9{,} mpeg2{,} vc1{,} wmv3{,})
-hw_macos=$(printf '%s_videotoolbox,' h264 hevc vp9 mpeg1 mpeg2 mpeg4 h263)
-hw_linux=$(printf '%s_vulkan,' h264 hevc vp9)
+hw_windows=$(printf '%s_d3d11va,%s_d3d11va2,' h264{,} hevc{,} vp9{,} av1{,} mpeg2{,} vc1{,} wmv3{,})
+hw_macos=$(printf '%s_videotoolbox,' h264 hevc vp9 av1 mpeg1 mpeg2 mpeg4 h263)
+hw_linux=$(printf '%s_vulkan,' h264 hevc vp9 av1)
 vulkan_headers=v1.4.365
 vulkan_commit=c46850864f4661461b0f6cb9922c058ffea4915e
 scelte=(

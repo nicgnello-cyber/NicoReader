@@ -1357,7 +1357,13 @@ Il capitolo 7 ne tiene la memoria e i numeri.
           separati; le prove, che FFmpeg di ogni sistema abbia la sua API.
           VA-API no: FFmpeg ci si collegherebbe (libva diventerebbe
           obbligatoria); Vulkan c'e' con Mesa recente e NVIDIA.
-        - [ ] AV1 (rav1d come NicoReader; la scheda dove c'e').
+        - [x] AV1 (av1.rs): col processore rav1d, come le pagine AVIF di
+          NicoReader (su tutti i processori; su ARM64 senza assembly, il
+          pacchetto 1.1.0 non lo compila); con la scheda video il
+          decodificatore AV1 di FFmpeg, che sa solo quella (D3D11VA,
+          VideoToolbox sui Mac M3 e dopo, Vulkan). Se la scheda non sa AV1
+          la prova se ne accorge e rav1d riparte dall'ultimo fotogramma
+          chiave. Le intestazioni (av1C) si ridanno a rav1d dopo ogni salto.
         - [ ] I sottotitoli, interni ed esterni, e la scelta delle tracce.
         - [ ] Velocita', riprendere dov'eri, capitoli, la cartella come
           playlist; aprire dal Finder (application:openURLs:) e con il

@@ -1903,6 +1903,7 @@ dependencies = [
  "nico-aspetto",
  "nico-stile",
  "pollster 1.0.1",
+ "rav1d",
  "rfd",
  "winit",
  "winresource",

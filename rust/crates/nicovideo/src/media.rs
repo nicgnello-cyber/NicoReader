@@ -98,8 +98,12 @@ impl Input {
         // SAFETY: contesto aperto; nessun decodificatore richiesto
         let index = unsafe { self.ff.format.av_find_best_stream(self.ctx, kind, -1, -1, ptr::null_mut(), 0) };
         let stream = self.stream(index)?;
-        // SAFETY: flusso del contesto, con i suoi parametri
-        let found = unsafe { !self.ff.codec.avcodec_find_decoder((*(*stream).codecpar).codec_id).is_null() };
+        // SAFETY: flusso del contesto, con i suoi parametri; l'AV1 lo sa
+        // sempre rav1d (av1.rs), anche senza il decodificatore di FFmpeg
+        let found = unsafe {
+            let id = (*(*stream).codecpar).codec_id;
+            id == ffmpeg::AVCodecID::AV_CODEC_ID_AV1 || !self.ff.codec.avcodec_find_decoder(id).is_null()
+        };
         // SAFETY: come sopra
         found.then(|| Stream { index, time_base: unsafe { (*stream).time_base } })
     }
@@ -208,6 +212,35 @@ pub struct Params {
 unsafe impl Send for Params {}
 
 impl Params {
+    /// Il codec del flusso.
+    pub fn codec(&self) -> ffmpeg::AVCodecID::Type {
+        // SAFETY: parametri validi, nostri
+        unsafe { (*self.ptr).codec_id }
+    }
+
+    /// I suoi dati d'avvio (le intestazioni del codec), anche vuoti.
+    pub fn extradata(&self) -> &[u8] {
+        // SAFETY: parametri validi; `extradata` lungo `extradata_size`
+        unsafe {
+            let p = &*self.ptr;
+            if p.extradata.is_null() || p.extradata_size <= 0 {
+                return &[];
+            }
+            std::slice::from_raw_parts(p.extradata, p.extradata_size as usize)
+        }
+    }
+
+    pub fn time_base(&self) -> AVRational {
+        self.time_base
+    }
+
+    /// Larghezza / altezza di un pixel (1: quadrato, anche se non si sa).
+    pub fn pixel_aspect(&self) -> f64 {
+        // SAFETY: parametri validi, nostri
+        let sar = unsafe { (*self.ptr).sample_aspect_ratio };
+        if sar.num > 0 && sar.den > 0 { sar.num as f64 / sar.den as f64 } else { 1.0 }
+    }
+
     /// Una copia di `from`.
     ///
     /// # Safety
@@ -370,6 +403,26 @@ impl Packet {
     pub fn stream(&self) -> i32 {
         // SAFETY: pacchetto allocato
         unsafe { (*self.ptr).stream_index }
+    }
+
+    /// I suoi byte.
+    pub fn data(&self) -> &[u8] {
+        // SAFETY: pacchetto allocato; `data` lungo `size` (o nullo, vuoto)
+        unsafe {
+            let p = &*self.ptr;
+            if p.data.is_null() || p.size <= 0 {
+                return &[];
+            }
+            std::slice::from_raw_parts(p.data, p.size as usize)
+        }
+    }
+
+    /// Quando va mostrato, nella base dei tempi del suo flusso (o quando va
+    /// decodificato, se il file non lo dice).
+    pub fn pts(&self) -> i64 {
+        // SAFETY: pacchetto allocato
+        let p = unsafe { &*self.ptr };
+        if p.pts != ffmpeg::AV_NOPTS_VALUE { p.pts } else { p.dts }
     }
 
     /// Comincia un fotogramma chiave: da qui si decodifica senza quelli prima.

@@ -36,8 +36,8 @@ app.
 
 Le app di NicoHub: **NicoReader**, per fumetti, manga e webtoon (questo
 README), e **NicoVideo**, il lettore video: MKV, MP4, WebM, AVI, MOV e quasi
-tutto il resto, con un FFmpeg snello (i decodificatori di VLC). La scheda video
-decodifica il video dove puo' (D3D11VA su Windows, VideoToolbox su macOS,
+tutto il resto, con un FFmpeg snello (i decodificatori di VLC) e rav1d per
+l'AV1. La scheda video decodifica il video dove puo' (D3D11VA su Windows, VideoToolbox su macOS,
 Vulkan su Linux; se no il processore, anche se la scheda si arrende a meta'),
 poi converte e ridimensiona i fotogrammi. I controlli sono quelli di
 sempre: un clic o Spazio avanti e pausa, le frecce saltano di 5 secondi e

@@ -23,10 +23,11 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender, TryR
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use crate::ffmpeg::{self, AVMediaType, AVRational, AvError, Ffmpeg};
+use crate::av1::{Av1, Av1Picture};
+use crate::ffmpeg::{self, AVCodecID, AVMediaType, AvError, Ffmpeg};
 use crate::fotogramma::{Picture, Scaler};
-use crate::hardware;
-use crate::media::{Decoder, Frame, Got, Info, Input, Packet, Params, Stream};
+use crate::hardware::{self, Device};
+use crate::media::{Decoder, Frame, Got, Info, Input, Packet, Params, Stream, seconds};
 use crate::orologio::Clock;
 use crate::ricampiona::Resampler;
 use crate::suono::{Chunk, Output, Sink};
@@ -190,9 +191,9 @@ impl Player {
                 // i parametri restano al thread: se la scheda video si
                 // rompe a meta', rifa' il decodificatore col processore
                 let params = input.params(stream).map_err(other)?;
-                let decoder = Decoder::open(&params, hardware::device(ff)).map_err(other)?;
+                let decoder = Video::open(ff, &params, hardware::device(ff)).map_err(other)?;
                 let (tx, rx) = mpsc::sync_channel(PACKETS);
-                let work = move || decode_video(ff, decoder, params, stream.time_base, rx, pictures_tx);
+                let work = move || decode_video(ff, decoder, params, rx, pictures_tx);
                 threads.push(spawn("video", work).map_err(other)?);
                 Some((stream.index, tx))
             }
@@ -439,6 +440,80 @@ fn read(
     }
 }
 
+/// Chi decodifica il video: FFmpeg (col processore, o con la scheda video),
+/// o rav1d per l'AV1 col processore.
+enum Video {
+    Ffmpeg(Decoder, Frame),
+    Av1(Av1),
+}
+
+/// Cosa da' il decodificatore video.
+enum Out {
+    /// Un fotogramma di FFmpeg (forse ancora sulla scheda video).
+    Frame(Frame),
+    /// Un fotogramma di rav1d.
+    Av1(Av1Picture),
+    /// Vuole altri pacchetti.
+    Hungry,
+    /// Ha dato tutto.
+    Done,
+}
+
+impl Video {
+    /// Il decodificatore per `params`: con la scheda video `card`, se c'e' e
+    /// sa il codec; l'AV1 col processore lo fa rav1d (FFmpeg lo sa solo con
+    /// la scheda).
+    fn open(ff: &'static Ffmpeg, params: &Params, card: Option<&Device>) -> Result<Video, String> {
+        if params.codec() == AVCodecID::AV_CODEC_ID_AV1 {
+            if let Some(device) = card
+                && let Ok(d) = Decoder::open(params, Some(device))
+                && d.card().is_some()
+            {
+                return Ok(Video::Ffmpeg(d, Frame::new(ff)));
+            }
+            return Ok(Video::Av1(Av1::open(params)?));
+        }
+        Ok(Video::Ffmpeg(Decoder::open(params, card)?, Frame::new(ff)))
+    }
+
+    /// L'API della scheda video con cui prova a decodificare.
+    fn card(&self) -> Option<&str> {
+        match self {
+            Video::Ffmpeg(d, _) => d.card(),
+            Video::Av1(_) => None,
+        }
+    }
+
+    fn send(&mut self, packet: Option<&Packet>) -> Result<(), String> {
+        match self {
+            Video::Ffmpeg(d, _) => d.send(packet),
+            Video::Av1(a) => a.send(packet),
+        }
+    }
+
+    fn receive(&mut self, ff: &'static Ffmpeg) -> Result<Out, String> {
+        Ok(match self {
+            Video::Ffmpeg(d, frame) => match d.receive(frame)? {
+                Got::Frame => Out::Frame(std::mem::replace(frame, Frame::new(ff))),
+                Got::Hungry => Out::Hungry,
+                Got::Done => Out::Done,
+            },
+            Video::Av1(a) => match a.receive()? {
+                (Got::Frame, Some(pic)) => Out::Av1(pic),
+                (Got::Done, _) => Out::Done,
+                _ => Out::Hungry,
+            },
+        })
+    }
+
+    fn flush(&mut self) {
+        match self {
+            Video::Ffmpeg(d, _) => d.flush(),
+            Video::Av1(a) => a.flush(),
+        }
+    }
+}
+
 /// Errori di fila della scheda video prima di tornare al processore (un
 /// pacchetto rovinato ne da' uno, un driver che non va tutti).
 const CARD_FAILURES: u32 = 3;
@@ -471,11 +546,10 @@ fn resume(from: Option<f64>, shown: Option<f64>) -> Option<f64> {
 
 /// Chi decodifica il video: fotogrammi alla finestra, in ordine.
 fn decode_video(
-    ff: &'static Ffmpeg, mut decoder: Decoder, params: Params, base: AVRational, packets: Receiver<PacketMsg>,
-    out: SyncSender<VideoMsg>,
+    ff: &'static Ffmpeg, mut decoder: Video, params: Params, packets: Receiver<PacketMsg>, out: SyncSender<VideoMsg>,
 ) {
+    let base = params.time_base();
     let mut scaler = Scaler::new(ff);
-    let mut frame = Frame::new(ff);
     let (mut serial, mut from) = (0, None::<f64>);
     let mut last = 0.0;
     // l'ultimo fotogramma mandato alla finestra, in questo turno
@@ -498,9 +572,9 @@ fn decode_video(
         // la scheda video non va: si rifa' il decodificatore col processore
         // e gli si ridanno i pacchetti tenuti; i fotogrammi gia' mostrati
         // non si rimostrano
-        let mut fail = |decoder: &mut Decoder, why: &str, trial: &mut Option<Trial>| {
+        let mut fail = |decoder: &mut Video, why: &str, trial: &mut Option<Trial>| {
             eprintln!("NicoVideo: la scheda video non va ({why}): si decodifica col processore");
-            match Decoder::open(&params, None) {
+            match Video::open(ff, &params, None) {
                 Ok(d) => *decoder = d,
                 Err(e) => eprintln!("video: {e}"),
             }
@@ -544,56 +618,9 @@ fn decode_video(
             }
         }
         loop {
-            match decoder.receive(&mut frame) {
-                Ok(Got::Frame) => {
-                    failures = 0;
-                    if let Some(t) = &mut trial {
-                        t.good += 1;
-                        if t.good >= TRIAL {
-                            trial = None;
-                        }
-                    }
-                    let time = frame.time(base).unwrap_or(last + 0.04);
-                    last = time;
-                    // dopo un salto, dal punto esatto (mezzo millesimo di tolleranza)
-                    if from.is_some_and(|to| time < to - 0.0005) {
-                        continue;
-                    }
-                    from = None;
-                    let done = std::mem::replace(&mut frame, Frame::new(ff));
-                    if !told {
-                        told = true;
-                        match (decoder.card(), done.on_card()) {
-                            (Some(card), true) => eprintln!("NicoVideo: video decodificato dalla scheda ({card})"),
-                            (Some(card), false) => eprintln!("NicoVideo: la scheda ({card}) non sa questo video"),
-                            (None, _) => eprintln!("NicoVideo: video decodificato dal processore"),
-                        }
-                    }
-                    // dalla scheda: i pixel tornano in memoria (e la sua
-                    // superficie torna libera per il prossimo)
-                    let done = if done.on_card() {
-                        let mut copy = Frame::new(ff);
-                        if let Err(e) = done.download(&mut copy) {
-                            fail(&mut decoder, &e, &mut trial);
-                            from = resume(from, shown);
-                            break;
-                        }
-                        copy
-                    } else {
-                        done
-                    };
-                    match Picture::new(ff, done, time, &mut scaler) {
-                        Ok(p) => {
-                            if out.send(VideoMsg::Picture(p, serial)).is_err() {
-                                return;
-                            }
-                            shown = Some(time);
-                        }
-                        Err(e) => eprintln!("fotogramma: {e}"),
-                    }
-                }
-                Ok(Got::Hungry) => break,
-                Ok(Got::Done) => {
+            let got = match decoder.receive(ff) {
+                Ok(Out::Hungry) => break,
+                Ok(Out::Done) => {
                     // svuotato: per ripartire (dopo un salto) va dimenticato
                     decoder.flush();
                     if out.send(VideoMsg::End(serial)).is_err() {
@@ -601,6 +628,7 @@ fn decode_video(
                     }
                     break;
                 }
+                Ok(got) => got,
                 Err(e) => {
                     if decoder.card().is_some() {
                         failures += 1;
@@ -613,6 +641,61 @@ fn decode_video(
                     }
                     break;
                 }
+            };
+            failures = 0;
+            if let Some(t) = &mut trial {
+                t.good += 1;
+                if t.good >= TRIAL {
+                    trial = None;
+                }
+            }
+            let stamp = match &got {
+                Out::Frame(f) => f.time(base),
+                Out::Av1(pic) => seconds(pic.timestamp(), base),
+                _ => None,
+            };
+            let time = stamp.unwrap_or(last + 0.04);
+            last = time;
+            // dopo un salto, dal punto esatto (mezzo millesimo di tolleranza)
+            if from.is_some_and(|to| time < to - 0.0005) {
+                continue;
+            }
+            from = None;
+            if !told {
+                told = true;
+                match (&got, decoder.card()) {
+                    (Out::Frame(f), Some(card)) if f.on_card() => {
+                        eprintln!("NicoVideo: video decodificato dalla scheda ({card})")
+                    }
+                    (Out::Frame(_), Some(card)) => eprintln!("NicoVideo: la scheda ({card}) non sa questo video"),
+                    (Out::Av1(_), _) => eprintln!("NicoVideo: AV1 decodificato dal processore (rav1d)"),
+                    _ => eprintln!("NicoVideo: video decodificato dal processore"),
+                }
+            }
+            let picture = match got {
+                // dalla scheda: i pixel tornano in memoria (e la sua
+                // superficie torna libera per il prossimo)
+                Out::Frame(done) if done.on_card() => {
+                    let mut copy = Frame::new(ff);
+                    if let Err(e) = done.download(&mut copy) {
+                        fail(&mut decoder, &e, &mut trial);
+                        from = resume(from, shown);
+                        break;
+                    }
+                    Picture::new(ff, copy, time, &mut scaler)
+                }
+                Out::Frame(done) => Picture::new(ff, done, time, &mut scaler),
+                Out::Av1(pic) => Picture::from_av1(pic, time, params.pixel_aspect()),
+                Out::Hungry | Out::Done => continue,
+            };
+            match picture {
+                Ok(p) => {
+                    if out.send(VideoMsg::Picture(p, serial)).is_err() {
+                        return;
+                    }
+                    shown = Some(time);
+                }
+                Err(e) => eprintln!("fotogramma: {e}"),
             }
         }
     }
@@ -787,6 +870,30 @@ mod tests {
         p.seek(1.0, now);
         until(&mut p, now, |_, _| sink.queued() > Duration::ZERO);
         assert!(!sink.drained());
+    }
+
+    #[test]
+    fn l_av1_lo_decodifica_rav1d_anche_dopo_un_salto() {
+        let Some(_) = crate::ffmpeg::tests::ffmpeg() else { return };
+        let now = Instant::now();
+        let mut p = Player::open(&sample("prova-av1.mp4"), Sound::Off).unwrap();
+        assert_eq!(p.info.video.as_ref().unwrap().codec, "av1");
+        until(&mut p, now, |p, _| p.picture().is_some());
+        let pic = p.picture().unwrap();
+        assert_eq!((pic.width, pic.height, pic.planes, pic.bytes), (320, 180, 3, 1));
+        assert_eq!(pic.time, 0.0);
+        assert_eq!(pic.color.matrix, crate::fotogramma::Matrix::Bt709, "dall'intestazione di AV1");
+        assert!(pic.plane(0).data.iter().any(|&v| v > 100), "c'e' l'immagine");
+        // il salto al punto esatto, dal fotogramma chiave prima
+        p.seek(1.5, now);
+        until(&mut p, now, |p, t| t.changed && p.picture().is_some());
+        let time = p.picture().unwrap().time;
+        assert!((time - 1.52).abs() < 0.001, "dal punto esatto: {time}");
+        // fino alla fine
+        p.play(true, now);
+        let tick = until(&mut p, now + Duration::from_secs(3), |_, t| t.ended);
+        assert!(tick.ended);
+        assert!((p.picture().unwrap().time - 1.96).abs() < 0.001);
     }
 
     #[test]
