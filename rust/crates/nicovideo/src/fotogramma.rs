@@ -3,6 +3,10 @@
 //! leggerne i colori. La conversione in RGB la fa la scheda video
 //! (schermo.rs): qui non si copia niente, se non per i pochi formati che
 //! non sono "YUV a piani" (quelli li converte swscale).
+//!
+//! I piani sono tre (Y, U, V), uno solo (in bianco e nero) o due: Y, e U e V
+//! alternati in un piano solo, come li da' la decodifica sulla scheda video
+//! (NV12; P010 sopra gli 8 bit, con i 10 bit in cima ai 16).
 
 use std::ptr;
 
@@ -38,9 +42,25 @@ pub struct Plane<'a> {
     pub data: &'a [u8],
     /// Byte da una riga alla successiva.
     pub stride: usize,
-    /// In campioni.
+    /// In punti (un punto: un campione, o U e V insieme nel piano dei colori
+    /// alternati).
     pub width: u32,
     pub height: u32,
+    /// Campioni per punto: 1, o 2 (U e V alternati).
+    pub components: u8,
+}
+
+/// Come stanno i campioni nei piani di un formato.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Layout {
+    /// 3 (Y, U, V), 1 (in bianco e nero) o 2 (Y; U e V alternati).
+    pub planes: usize,
+    /// Di quanto sono piu' piccoli U e V: 1 = meta', in larghezza e altezza.
+    pub chroma_shift: (u8, u8),
+    /// Bit per campione.
+    pub bits: u8,
+    /// Di quanti bit sta spostato in su ogni campione nei suoi byte (P010: 6).
+    pub shift: u8,
 }
 
 /// Da dove vengono i dati dei piani.
@@ -59,12 +79,14 @@ pub struct Picture {
     pub height: u32,
     /// Larghezza / altezza come si vede (i pixel possono non essere quadrati).
     pub aspect: f64,
-    /// 3 piani (Y, U, V) o 1 (in bianco e nero).
+    /// 3 piani (Y, U, V), 1 (in bianco e nero) o 2 (Y; U e V alternati).
     pub planes: usize,
     /// Di quanto sono piu' piccoli U e V: 1 = meta', in larghezza e altezza.
     pub chroma_shift: (u8, u8),
     /// Byte per campione: 1, o 2 sopra gli 8 bit.
     pub bytes: u8,
+    /// Di quanti bit sta spostato in su ogni campione (P010: 6).
+    pub shift: u8,
     pub color: Color,
     data: Data,
     strides: [usize; 3],
@@ -83,21 +105,21 @@ impl Picture {
         let sar = raw.sample_aspect_ratio;
         let sar = if sar.num > 0 && sar.den > 0 { sar.num as f64 / sar.den as f64 } else { 1.0 };
         let aspect = width as f64 * sar / height as f64;
-        if let Some((planes, chroma_shift, bits)) = planar(ff, raw.format) {
+        if let Some(layout) = layout(ff, raw.format) {
+            let planes = layout.planes;
             let strides = [0, 1, 2].map(|i| if i < planes { raw.linesize[i].max(0) as usize } else { 0 });
             // linee al contrario (linesize negativo): rarissime, si convertono
             if (0..planes).all(|i| raw.linesize[i] > 0 && !raw.data[i].is_null()) {
-                let color = Color { bits, ..color };
-                let bytes = if bits > 8 { 2 } else { 1 };
                 return Ok(Picture {
                     time,
                     width,
                     height,
                     aspect,
                     planes,
-                    chroma_shift,
-                    bytes,
-                    color,
+                    chroma_shift: layout.chroma_shift,
+                    bytes: if layout.bits + layout.shift > 8 { 2 } else { 1 },
+                    shift: layout.shift,
+                    color: Color { bits: layout.bits, ..color },
                     data: Data::Av(frame),
                     strides,
                 });
@@ -113,20 +135,27 @@ impl Picture {
             planes: 3,
             chroma_shift: (1, 1),
             bytes: 1,
+            shift: 0,
             color: Color { bits: 8, ..color },
             data: Data::Owned(planes),
             strides,
         })
     }
 
-    /// Il piano `i` (0: Y; 1 e 2: U e V).
+    /// U e V alternati in un piano solo (NV12, P010).
+    pub fn interleaved(&self) -> bool {
+        self.planes == 2
+    }
+
+    /// Il piano `i` (0: Y; 1 e 2: U e V, o 1: U e V alternati).
     pub fn plane(&self, i: usize) -> Plane<'_> {
         assert!(i < self.planes, "piano {i} di {}", self.planes);
         let (sw, sh) = if i == 0 { (0, 0) } else { self.chroma_shift };
         let width = self.width.div_ceil(1 << sw);
         let height = self.height.div_ceil(1 << sh);
+        let components = if i == 1 && self.interleaved() { 2 } else { 1 };
         let stride = self.strides[i];
-        let len = stride * (height as usize - 1) + width as usize * self.bytes as usize;
+        let len = stride * (height as usize - 1) + width as usize * components as usize * self.bytes as usize;
         let data = match &self.data {
             // SAFETY: il piano del fotogramma e' lungo almeno cosi' (righe
             // di `stride` byte, l'ultima almeno larga quanto il piano), e
@@ -134,14 +163,14 @@ impl Picture {
             Data::Av(frame) => unsafe { std::slice::from_raw_parts(frame.raw().data[i], len) },
             Data::Owned(planes) => &planes[i][..len],
         };
-        Plane { data, stride, width, height }
+        Plane { data, stride, width, height, components }
     }
 }
 
-/// Se i piani del formato vanno bene cosi' come sono: YUV (o grigio) a piani
-/// separati, little endian, fino a 16 bit. Torna quanti piani, di quanto sono
-/// piu' piccoli i colori e quanti bit.
-fn planar(ff: &Ffmpeg, format: i32) -> Option<(usize, (u8, u8), u8)> {
+/// Se i piani del formato vanno bene cosi' come sono: YUV (o grigio) little
+/// endian fino a 16 bit, a piani separati o con U e V alternati (in
+/// quest'ordine). I campioni possono stare spostati in su nei loro byte.
+fn layout(ff: &Ffmpeg, format: i32) -> Option<Layout> {
     // SAFETY: descrittore statico di FFmpeg, o nullo per un formato che non c'e'
     let desc = unsafe { ff.util.av_pix_fmt_desc_get(format).as_ref()? };
     let flags = desc.flags;
@@ -150,19 +179,39 @@ fn planar(ff: &Ffmpeg, format: i32) -> Option<(usize, (u8, u8), u8)> {
         | ffmpeg::AV_PIX_FMT_FLAG_BITSTREAM
         | ffmpeg::AV_PIX_FMT_FLAG_RGB
         | ffmpeg::AV_PIX_FMT_FLAG_HWACCEL) as u64;
-    if flags & ffmpeg::AV_PIX_FMT_FLAG_PLANAR as u64 == 0 || flags & bad != 0 {
+    // a piani (in bianco e nero il piano e' uno solo: non lo dice)
+    if (desc.nb_components >= 3 && flags & ffmpeg::AV_PIX_FMT_FLAG_PLANAR as u64 == 0) || flags & bad != 0 {
+        return None;
+    }
+    let y = desc.comp[0];
+    let step = if y.depth + y.shift > 8 { 2 } else { 1 };
+    // campioni interi, tutti con la stessa profondita' e lo stesso spostamento
+    let same = |c: &ffmpeg::AVComponentDescriptor| c.depth == y.depth && c.shift == y.shift;
+    let at = |c: &ffmpeg::AVComponentDescriptor, plane, step, offset| {
+        same(c) && c.plane == plane && c.step == step && c.offset == offset
+    };
+    if !at(&y, 0, step, 0) || !(8..=16).contains(&y.depth) || y.depth + y.shift > 8 * step {
         return None;
     }
     // il colore senza trasparenza: Y, U, V (o solo Y)
-    let components = if desc.nb_components >= 3 { 3 } else { 1 };
-    let depth = desc.comp[0].depth;
-    let step = if depth > 8 { 2 } else { 1 };
-    // ogni componente nel suo piano, campioni interi, senza spostamenti
-    let ok = (0..components).all(|i| {
-        let c = &desc.comp[i];
-        c.plane == i as i32 && c.step == step && c.offset == 0 && c.shift == 0 && c.depth == depth
-    });
-    (ok && (8..=16).contains(&depth)).then_some((components, (desc.log2_chroma_w, desc.log2_chroma_h), depth as u8))
+    let planes = if desc.nb_components < 3 {
+        1
+    } else {
+        let (u, v) = (&desc.comp[1], &desc.comp[2]);
+        if at(u, 1, step, 0) && at(v, 2, step, 0) {
+            3
+        } else if at(u, 1, 2 * step, 0) && at(v, 1, 2 * step, step) {
+            2
+        } else {
+            return None;
+        }
+    };
+    Some(Layout {
+        planes,
+        chroma_shift: (desc.log2_chroma_w, desc.log2_chroma_h),
+        bits: y.depth as u8,
+        shift: y.shift as u8,
+    })
 }
 
 /// I colori del fotogramma; senza indicazioni, come li intende chi gira
@@ -183,6 +232,59 @@ fn color(raw: &ffmpeg::AVFrame, height: u32) -> Color {
         AVPixelFormat::AV_PIX_FMT_YUVJ420P | AVPixelFormat::AV_PIX_FMT_YUVJ422P | AVPixelFormat::AV_PIX_FMT_YUVJ444P
     );
     Color { matrix, full: raw.color_range == AVColorRange::AVCOL_RANGE_JPEG || jpeg, bits: 8 }
+}
+
+/// Il fotogramma `frame` in un altro formato dei pixel, delle stesse misure
+/// e con gli stessi tempi e colori (swscale). Per le prove e il probe: lo
+/// stesso fotogramma come lo darebbe la scheda video (NV12, P010), da
+/// confrontare con quello a piani.
+pub fn convert(ff: &'static Ffmpeg, frame: &Frame, to: AVPixelFormat::Type) -> Result<Frame, String> {
+    let raw = frame.raw();
+    let (w, h) = (raw.width, raw.height);
+    let out = Frame::new(ff);
+    // SAFETY: fotogramma nuovo con misure e formato, poi i suoi buffer;
+    // swscale da un fotogramma decodificato a quello, delle stesse misure
+    unsafe {
+        (*out.ptr).format = to;
+        (*out.ptr).width = w;
+        (*out.ptr).height = h;
+        if ff.util.av_frame_get_buffer(out.ptr, 0) < 0 || ff.util.av_frame_copy_props(out.ptr, frame.ptr) < 0 {
+            return Err("fotogramma senza memoria".into());
+        }
+        let null = ptr::null_mut();
+        let ctx = ff.scale.sws_getCachedContext(
+            ptr::null_mut(),
+            w,
+            h,
+            raw.format,
+            w,
+            h,
+            to,
+            SWS_BILINEAR,
+            null,
+            null,
+            ptr::null(),
+        );
+        if ctx.is_null() {
+            return Err("formato dei pixel che non si sa convertire".into());
+        }
+        let src = raw.data.map(|p| p.cast_const());
+        let dst = (*out.ptr).data;
+        let rows = ff.scale.sws_scale(
+            ctx,
+            src.as_ptr(),
+            raw.linesize.as_ptr(),
+            0,
+            h,
+            dst.as_ptr(),
+            (*out.ptr).linesize.as_ptr(),
+        );
+        ff.scale.sws_freeContext(ctx);
+        if rows <= 0 {
+            return Err("conversione dei pixel non riuscita".into());
+        }
+    }
+    Ok(out)
 }
 
 /// La conversione dei formati rari in YUV 4:2:0 a 8 bit (swscale), tenuta
@@ -252,27 +354,11 @@ impl Drop for Scaler {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ffmpeg::AVMediaType;
     use crate::media::tests::sample;
-    use crate::media::{Got, Input, Packet};
 
     /// Il primo fotogramma del video di prova `name`.
     fn first(ff: &'static Ffmpeg, name: &str) -> (Frame, f64) {
-        let mut input = Input::open(ff, &sample(name)).unwrap();
-        let stream = input.best(AVMediaType::AVMEDIA_TYPE_VIDEO).unwrap();
-        let mut decoder = input.decoder(stream).unwrap();
-        let (mut packet, mut frame) = (Packet::new(ff), Frame::new(ff));
-        loop {
-            let more = input.read(&mut packet).unwrap();
-            if more && packet.stream() != stream.index {
-                continue;
-            }
-            decoder.send(more.then_some(&packet)).unwrap();
-            if decoder.receive(&mut frame).unwrap() == Got::Frame {
-                let time = frame.time(stream.time_base).unwrap();
-                return (frame, time);
-            }
-        }
+        crate::media::first_frame(ff, &sample(name)).unwrap()
     }
 
     #[test]
@@ -293,6 +379,55 @@ mod tests {
         let p = Picture::new(ff, frame, time, &mut scaler).unwrap();
         assert_eq!((p.width, p.planes, p.bytes, p.color.bits), (160, 3, 2, 10), "10 bit in 2 byte");
         assert_eq!(p.plane(2).data.len(), p.plane(2).stride * 44 + 80 * 2);
+    }
+
+    #[test]
+    fn come_stanno_i_piani_dei_formati() {
+        use AVPixelFormat::*;
+        let Some(ff) = crate::ffmpeg::tests::ffmpeg() else { return };
+        let l = |f| layout(ff, f).map(|l| (l.planes, l.chroma_shift, l.bits, l.shift));
+        assert_eq!(l(AV_PIX_FMT_YUV420P), Some((3, (1, 1), 8, 0)));
+        assert_eq!(l(AV_PIX_FMT_YUV444P10LE), Some((3, (0, 0), 10, 0)));
+        assert_eq!(l(AV_PIX_FMT_GRAY8), Some((1, (0, 0), 8, 0)));
+        assert_eq!(l(AV_PIX_FMT_NV12), Some((2, (1, 1), 8, 0)));
+        assert_eq!(l(AV_PIX_FMT_P010LE), Some((2, (1, 1), 10, 6)), "10 bit in cima ai 16");
+        assert_eq!(l(AV_PIX_FMT_P016LE), Some((2, (1, 1), 16, 0)));
+        // V prima di U, big endian, RGB, sulla scheda: si convertono
+        for other in [AV_PIX_FMT_NV21, AV_PIX_FMT_P010BE, AV_PIX_FMT_RGB24, AV_PIX_FMT_VULKAN] {
+            assert_eq!(l(other), None, "formato {other}");
+        }
+    }
+
+    #[test]
+    fn u_e_v_alternati_come_dalla_scheda() {
+        use AVPixelFormat::*;
+        let Some(ff) = crate::ffmpeg::tests::ffmpeg() else { return };
+        let mut scaler = Scaler::new(ff);
+        let (frame, time) = first(ff, "prova.mp4");
+        let p = Picture::new(ff, convert(ff, &frame, AV_PIX_FMT_NV12).unwrap(), time, &mut scaler).unwrap();
+        assert_eq!((p.planes, p.interleaved(), p.bytes, p.shift, p.color.bits), (2, true, 1, 0, 8));
+        let uv = p.plane(1);
+        assert_eq!((uv.width, uv.height, uv.components), (160, 90, 2));
+        assert_eq!(uv.data.len(), uv.stride * 89 + 320);
+        assert!(matches!(p.data, Data::Av(_)), "senza copie");
+
+        // P010: gli stessi valori dei 10 bit a piani, spostati di 6
+        let (frame, time) = first(ff, "prova-10bit.mkv");
+        let planar = Picture::new(ff, convert(ff, &frame, AV_PIX_FMT_YUV420P10LE).unwrap(), time, &mut scaler).unwrap();
+        let p = Picture::new(ff, convert(ff, &frame, AV_PIX_FMT_P010LE).unwrap(), time, &mut scaler).unwrap();
+        assert_eq!((p.planes, p.bytes, p.shift, p.color.bits), (2, 2, 6, 10));
+        let sample = |pl: &Plane, i: usize| u16::from_le_bytes([pl.data[2 * i], pl.data[2 * i + 1]]);
+        let (a, b) = (planar.plane(0), p.plane(0));
+        for i in [0, 37, 159] {
+            assert_eq!(sample(&b, i) >> 6, sample(&a, i), "luminosita' al campione {i}");
+        }
+        assert_eq!(sample(&p.plane(1), 1) >> 6, sample(&planar.plane(2), 0), "V dopo U");
+
+        // V prima di U: lo converte swscale
+        let (frame, time) = first(ff, "prova.mp4");
+        let p = Picture::new(ff, convert(ff, &frame, AV_PIX_FMT_NV21).unwrap(), time, &mut scaler).unwrap();
+        assert_eq!(p.planes, 3);
+        assert!(matches!(p.data, Data::Owned(_)));
     }
 
     #[test]

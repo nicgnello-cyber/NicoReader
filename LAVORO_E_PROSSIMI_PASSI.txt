@@ -1342,13 +1342,31 @@ Il capitolo 7 ne tiene la memoria e i numeri.
         - Pacchetti: zip, tar.gz e dmg con FFmpeg dentro, che installa
           NicoHub (catalogo: crates/nicovideo/catalogo.json, icona "video");
           si pubblica col tag "nicovideo-v0.1.0". Scatti: fumetto-probe video.
-        Da fare piu' avanti: la decodifica con la scheda video (D3D11VA,
-        VideoToolbox, VA-API: per il 4K HEVC sui portatili), i sottotitoli,
-        la scelta delle tracce audio e dei sottotitoli, AV1 (con dav1d, o
-        rav1d come NicoReader), l'HDR (oggi si vede come SDR), le playlist,
-        aprire i video dal Finder (application:openURLs:, come NicoReader)
-        e su Windows con il doppio clic (i tipi di file), ricordare il
-        volume e dove si era arrivati.
+        Passo 2, colmare le mancanze rispetto a VLC, mpv e IINA (in corso):
+        - [x] La decodifica sulla scheda video (hardware.rs): D3D11VA su
+          Windows, VideoToolbox su macOS, Vulkan su Linux (FFmpeg carica
+          d3d11.dll e libvulkan.so.1 mentre gira: nessuna dipendenza in
+          piu'; per Vulkan solo gli header, Vulkan-Headers 1.4.365). H.264,
+          HEVC, VP9 e gli altri che la scheda sa; il fotogramma torna in
+          memoria (NV12, P010) e la scheda video lo disegna come gli altri
+          (U e V alternati in una texture a due canali). Se la scheda non sa
+          il codec FFmpeg torna da solo al processore; se si rompe a meta',
+          i primi 50 fotogrammi sono una prova e il processore riparte
+          dall'ultimo fotogramma chiave, senza salti. NICOVIDEO_HW=no la
+          spegne. Il probe controlla che NV12 e P010 vengano come i piani
+          separati; le prove, che FFmpeg di ogni sistema abbia la sua API.
+          VA-API no: FFmpeg ci si collegherebbe (libva diventerebbe
+          obbligatoria); Vulkan c'e' con Mesa recente e NVIDIA.
+        - [ ] AV1 (rav1d come NicoReader; la scheda dove c'e').
+        - [ ] I sottotitoli, interni ed esterni, e la scelta delle tracce.
+        - [ ] Velocita', riprendere dov'eri, capitoli, la cartella come
+          playlist; aprire dal Finder (application:openURLs:) e con il
+          doppio clic su Windows; ricordare il volume.
+        - [ ] HDR verso SDR, deinterlacciamento, ridimensionamento migliore.
+        - [ ] I flussi di rete (http, https, HLS).
+        La copia dalla scheda in memoria costa qualcosa: piu' avanti si puo'
+        dare alla finestra direttamente la texture della scheda (D3D11 e
+        Vulkan con wgpu, IOSurface su macOS).
   5. Distribuzione (capitolo 5).
 
   Da decidere tu, quando vuoi:

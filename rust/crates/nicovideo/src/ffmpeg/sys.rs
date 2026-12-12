@@ -18,7 +18,18 @@ pub const AV_LOG_SKIP_REPEATED: i32 = 1;
 pub const AV_LOG_PRINT_LEVEL: i32 = 2;
 pub const AV_LOG_PRINT_TIME: i32 = 4;
 pub const AV_LOG_PRINT_DATETIME: i32 = 8;
+pub const AV_PKT_FLAG_KEY: i32 = 1;
+pub const AV_PKT_FLAG_CORRUPT: i32 = 2;
+pub const AV_PKT_FLAG_DISCARD: i32 = 4;
+pub const AV_PKT_FLAG_TRUSTED: i32 = 8;
+pub const AV_PKT_FLAG_DISPOSABLE: i32 = 16;
 pub const AV_NUM_DATA_POINTERS: i32 = 8;
+pub const AV_FRAME_FLAG_CORRUPT: i32 = 1;
+pub const AV_FRAME_FLAG_KEY: i32 = 2;
+pub const AV_FRAME_FLAG_DISCARD: i32 = 4;
+pub const AV_FRAME_FLAG_INTERLACED: i32 = 8;
+pub const AV_FRAME_FLAG_TOP_FIELD_FIRST: i32 = 16;
+pub const AV_FRAME_FLAG_LOSSLESS: i32 = 32;
 pub const AVSEEK_FLAG_BACKWARD: i32 = 1;
 pub const AVSEEK_FLAG_BYTE: i32 = 2;
 pub const AVSEEK_FLAG_ANY: i32 = 4;
@@ -1354,16 +1365,66 @@ const _: () = {
     ["Size of AVIOContext"][::std::mem::size_of::<AVIOContext>() - 208usize];
     ["Alignment of AVIOContext"][::std::mem::align_of::<AVIOContext>() - 8usize];
 };
+pub mod AVFrameSideDataType {
+    pub type Type = ::std::os::raw::c_uint;
+    pub const AV_FRAME_DATA_PANSCAN: Type = 0;
+    pub const AV_FRAME_DATA_A53_CC: Type = 1;
+    pub const AV_FRAME_DATA_STEREO3D: Type = 2;
+    pub const AV_FRAME_DATA_MATRIXENCODING: Type = 3;
+    pub const AV_FRAME_DATA_DOWNMIX_INFO: Type = 4;
+    pub const AV_FRAME_DATA_REPLAYGAIN: Type = 5;
+    pub const AV_FRAME_DATA_DISPLAYMATRIX: Type = 6;
+    pub const AV_FRAME_DATA_AFD: Type = 7;
+    pub const AV_FRAME_DATA_MOTION_VECTORS: Type = 8;
+    pub const AV_FRAME_DATA_SKIP_SAMPLES: Type = 9;
+    pub const AV_FRAME_DATA_AUDIO_SERVICE_TYPE: Type = 10;
+    pub const AV_FRAME_DATA_MASTERING_DISPLAY_METADATA: Type = 11;
+    pub const AV_FRAME_DATA_GOP_TIMECODE: Type = 12;
+    pub const AV_FRAME_DATA_SPHERICAL: Type = 13;
+    pub const AV_FRAME_DATA_CONTENT_LIGHT_LEVEL: Type = 14;
+    pub const AV_FRAME_DATA_ICC_PROFILE: Type = 15;
+    pub const AV_FRAME_DATA_S12M_TIMECODE: Type = 16;
+    pub const AV_FRAME_DATA_DYNAMIC_HDR_PLUS: Type = 17;
+    pub const AV_FRAME_DATA_REGIONS_OF_INTEREST: Type = 18;
+    pub const AV_FRAME_DATA_VIDEO_ENC_PARAMS: Type = 19;
+    pub const AV_FRAME_DATA_SEI_UNREGISTERED: Type = 20;
+    pub const AV_FRAME_DATA_FILM_GRAIN_PARAMS: Type = 21;
+    pub const AV_FRAME_DATA_DETECTION_BBOXES: Type = 22;
+    pub const AV_FRAME_DATA_DOVI_RPU_BUFFER: Type = 23;
+    pub const AV_FRAME_DATA_DOVI_METADATA: Type = 24;
+    pub const AV_FRAME_DATA_DYNAMIC_HDR_VIVID: Type = 25;
+    pub const AV_FRAME_DATA_AMBIENT_VIEWING_ENVIRONMENT: Type = 26;
+    pub const AV_FRAME_DATA_VIDEO_HINT: Type = 27;
+    pub const AV_FRAME_DATA_LCEVC: Type = 28;
+    pub const AV_FRAME_DATA_VIEW_ID: Type = 29;
+    pub const AV_FRAME_DATA_3D_REFERENCE_DISPLAYS: Type = 30;
+    pub const AV_FRAME_DATA_EXIF: Type = 31;
+    pub const AV_FRAME_DATA_DYNAMIC_HDR_SMPTE_2094_APP5: Type = 32;
+    pub const AV_FRAME_DATA_IAMF_MIX_GAIN_PARAM: Type = 33;
+    pub const AV_FRAME_DATA_IAMF_DEMIXING_INFO_PARAM: Type = 34;
+    pub const AV_FRAME_DATA_IAMF_RECON_GAIN_INFO_PARAM: Type = 35;
+    pub const AV_FRAME_DATA_RAW_COLOR_PARAMS: Type = 36;
+    pub const AV_FRAME_DATA_DOWNMIX_MATRIX: Type = 37;
+    pub const AV_FRAME_DATA_GAIN_MAP_PARAMS: Type = 38;
+}
 #[repr(C)]
-#[repr(align(8))]
 #[derive(Debug, Copy, Clone)]
 pub struct AVFrameSideData {
-    pub _bindgen_opaque_blob: [u64; 5usize],
+    pub type_: AVFrameSideDataType::Type,
+    pub data: *mut u8,
+    pub size: usize,
+    pub metadata: *mut AVDictionary,
+    pub buf: *mut AVBufferRef,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     ["Size of AVFrameSideData"][::std::mem::size_of::<AVFrameSideData>() - 40usize];
     ["Alignment of AVFrameSideData"][::std::mem::align_of::<AVFrameSideData>() - 8usize];
+    ["Offset of field: AVFrameSideData::type_"][::std::mem::offset_of!(AVFrameSideData, type_) - 0usize];
+    ["Offset of field: AVFrameSideData::data"][::std::mem::offset_of!(AVFrameSideData, data) - 8usize];
+    ["Offset of field: AVFrameSideData::size"][::std::mem::offset_of!(AVFrameSideData, size) - 16usize];
+    ["Offset of field: AVFrameSideData::metadata"][::std::mem::offset_of!(AVFrameSideData, metadata) - 24usize];
+    ["Offset of field: AVFrameSideData::buf"][::std::mem::offset_of!(AVFrameSideData, buf) - 32usize];
 };
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -1455,6 +1516,24 @@ const _: () = {
     ["Offset of field: AVFrame::duration"][::std::mem::offset_of!(AVFrame, duration) - 408usize];
     ["Offset of field: AVFrame::alpha_mode"][::std::mem::offset_of!(AVFrame, alpha_mode) - 416usize];
 };
+pub mod AVHWDeviceType {
+    pub type Type = ::std::os::raw::c_uint;
+    pub const AV_HWDEVICE_TYPE_NONE: Type = 0;
+    pub const AV_HWDEVICE_TYPE_VDPAU: Type = 1;
+    pub const AV_HWDEVICE_TYPE_CUDA: Type = 2;
+    pub const AV_HWDEVICE_TYPE_VAAPI: Type = 3;
+    pub const AV_HWDEVICE_TYPE_DXVA2: Type = 4;
+    pub const AV_HWDEVICE_TYPE_QSV: Type = 5;
+    pub const AV_HWDEVICE_TYPE_VIDEOTOOLBOX: Type = 6;
+    pub const AV_HWDEVICE_TYPE_D3D11VA: Type = 7;
+    pub const AV_HWDEVICE_TYPE_DRM: Type = 8;
+    pub const AV_HWDEVICE_TYPE_OPENCL: Type = 9;
+    pub const AV_HWDEVICE_TYPE_MEDIACODEC: Type = 10;
+    pub const AV_HWDEVICE_TYPE_VULKAN: Type = 11;
+    pub const AV_HWDEVICE_TYPE_D3D12VA: Type = 12;
+    pub const AV_HWDEVICE_TYPE_AMF: Type = 13;
+    pub const AV_HWDEVICE_TYPE_OHCODEC: Type = 14;
+}
 #[repr(C)]
 #[repr(align(8))]
 #[derive(Debug, Copy, Clone)]
@@ -1492,6 +1571,21 @@ const _: () = {
     ["Offset of field: AVCodec::priv_class"][::std::mem::offset_of!(AVCodec, priv_class) - 32usize];
     ["Offset of field: AVCodec::profiles"][::std::mem::offset_of!(AVCodec, profiles) - 40usize];
     ["Offset of field: AVCodec::wrapper_name"][::std::mem::offset_of!(AVCodec, wrapper_name) - 48usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct AVCodecHWConfig {
+    pub pix_fmt: AVPixelFormat::Type,
+    pub methods: ::std::os::raw::c_int,
+    pub device_type: AVHWDeviceType::Type,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of AVCodecHWConfig"][::std::mem::size_of::<AVCodecHWConfig>() - 12usize];
+    ["Alignment of AVCodecHWConfig"][::std::mem::align_of::<AVCodecHWConfig>() - 4usize];
+    ["Offset of field: AVCodecHWConfig::pix_fmt"][::std::mem::offset_of!(AVCodecHWConfig, pix_fmt) - 0usize];
+    ["Offset of field: AVCodecHWConfig::methods"][::std::mem::offset_of!(AVCodecHWConfig, methods) - 4usize];
+    ["Offset of field: AVCodecHWConfig::device_type"][::std::mem::offset_of!(AVCodecHWConfig, device_type) - 8usize];
 };
 #[repr(C)]
 #[repr(align(8))]
@@ -1733,15 +1827,23 @@ const _: () = {
     ["Alignment of AVProgram"][::std::mem::align_of::<AVProgram>() - 8usize];
 };
 #[repr(C)]
-#[repr(align(8))]
 #[derive(Debug, Copy, Clone)]
 pub struct AVChapter {
-    pub _bindgen_opaque_blob: [u64; 5usize],
+    pub id: i64,
+    pub time_base: AVRational,
+    pub start: i64,
+    pub end: i64,
+    pub metadata: *mut AVDictionary,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     ["Size of AVChapter"][::std::mem::size_of::<AVChapter>() - 40usize];
     ["Alignment of AVChapter"][::std::mem::align_of::<AVChapter>() - 8usize];
+    ["Offset of field: AVChapter::id"][::std::mem::offset_of!(AVChapter, id) - 0usize];
+    ["Offset of field: AVChapter::time_base"][::std::mem::offset_of!(AVChapter, time_base) - 8usize];
+    ["Offset of field: AVChapter::start"][::std::mem::offset_of!(AVChapter, start) - 16usize];
+    ["Offset of field: AVChapter::end"][::std::mem::offset_of!(AVChapter, end) - 24usize];
+    ["Offset of field: AVChapter::metadata"][::std::mem::offset_of!(AVChapter, metadata) - 32usize];
 };
 pub type av_format_control_message = ::std::option::Option<
     unsafe extern "C" fn(
@@ -2430,6 +2532,66 @@ const _: () = {
     ["Size of AVHWAccel"][::std::mem::size_of::<AVHWAccel>() - 24usize];
     ["Alignment of AVHWAccel"][::std::mem::align_of::<AVHWAccel>() - 8usize];
 };
+pub mod AVSubtitleType {
+    pub type Type = ::std::os::raw::c_uint;
+    pub const SUBTITLE_NONE: Type = 0;
+    pub const SUBTITLE_BITMAP: Type = 1;
+    pub const SUBTITLE_TEXT: Type = 2;
+    pub const SUBTITLE_ASS: Type = 3;
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct AVSubtitleRect {
+    pub x: ::std::os::raw::c_int,
+    pub y: ::std::os::raw::c_int,
+    pub w: ::std::os::raw::c_int,
+    pub h: ::std::os::raw::c_int,
+    pub nb_colors: ::std::os::raw::c_int,
+    pub data: [*mut u8; 4usize],
+    pub linesize: [::std::os::raw::c_int; 4usize],
+    pub flags: ::std::os::raw::c_int,
+    pub type_: AVSubtitleType::Type,
+    pub text: *mut ::std::os::raw::c_char,
+    pub ass: *mut ::std::os::raw::c_char,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of AVSubtitleRect"][::std::mem::size_of::<AVSubtitleRect>() - 96usize];
+    ["Alignment of AVSubtitleRect"][::std::mem::align_of::<AVSubtitleRect>() - 8usize];
+    ["Offset of field: AVSubtitleRect::x"][::std::mem::offset_of!(AVSubtitleRect, x) - 0usize];
+    ["Offset of field: AVSubtitleRect::y"][::std::mem::offset_of!(AVSubtitleRect, y) - 4usize];
+    ["Offset of field: AVSubtitleRect::w"][::std::mem::offset_of!(AVSubtitleRect, w) - 8usize];
+    ["Offset of field: AVSubtitleRect::h"][::std::mem::offset_of!(AVSubtitleRect, h) - 12usize];
+    ["Offset of field: AVSubtitleRect::nb_colors"][::std::mem::offset_of!(AVSubtitleRect, nb_colors) - 16usize];
+    ["Offset of field: AVSubtitleRect::data"][::std::mem::offset_of!(AVSubtitleRect, data) - 24usize];
+    ["Offset of field: AVSubtitleRect::linesize"][::std::mem::offset_of!(AVSubtitleRect, linesize) - 56usize];
+    ["Offset of field: AVSubtitleRect::flags"][::std::mem::offset_of!(AVSubtitleRect, flags) - 72usize];
+    ["Offset of field: AVSubtitleRect::type_"][::std::mem::offset_of!(AVSubtitleRect, type_) - 76usize];
+    ["Offset of field: AVSubtitleRect::text"][::std::mem::offset_of!(AVSubtitleRect, text) - 80usize];
+    ["Offset of field: AVSubtitleRect::ass"][::std::mem::offset_of!(AVSubtitleRect, ass) - 88usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct AVSubtitle {
+    pub format: u16,
+    pub start_display_time: u32,
+    pub end_display_time: u32,
+    pub num_rects: ::std::os::raw::c_uint,
+    pub rects: *mut *mut AVSubtitleRect,
+    pub pts: i64,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of AVSubtitle"][::std::mem::size_of::<AVSubtitle>() - 32usize];
+    ["Alignment of AVSubtitle"][::std::mem::align_of::<AVSubtitle>() - 8usize];
+    ["Offset of field: AVSubtitle::format"][::std::mem::offset_of!(AVSubtitle, format) - 0usize];
+    ["Offset of field: AVSubtitle::start_display_time"]
+        [::std::mem::offset_of!(AVSubtitle, start_display_time) - 4usize];
+    ["Offset of field: AVSubtitle::end_display_time"][::std::mem::offset_of!(AVSubtitle, end_display_time) - 8usize];
+    ["Offset of field: AVSubtitle::num_rects"][::std::mem::offset_of!(AVSubtitle, num_rects) - 12usize];
+    ["Offset of field: AVSubtitle::rects"][::std::mem::offset_of!(AVSubtitle, rects) - 16usize];
+    ["Offset of field: AVSubtitle::pts"][::std::mem::offset_of!(AVSubtitle, pts) - 24usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct AVComponentDescriptor {
@@ -2474,6 +2636,48 @@ const _: () = {
     ["Offset of field: AVPixFmtDescriptor::flags"][::std::mem::offset_of!(AVPixFmtDescriptor, flags) - 16usize];
     ["Offset of field: AVPixFmtDescriptor::comp"][::std::mem::offset_of!(AVPixFmtDescriptor, comp) - 24usize];
     ["Offset of field: AVPixFmtDescriptor::alias"][::std::mem::offset_of!(AVPixFmtDescriptor, alias) - 104usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct AVMasteringDisplayMetadata {
+    pub display_primaries: [[AVRational; 2usize]; 3usize],
+    pub white_point: [AVRational; 2usize],
+    pub min_luminance: AVRational,
+    pub max_luminance: AVRational,
+    pub has_primaries: ::std::os::raw::c_int,
+    pub has_luminance: ::std::os::raw::c_int,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of AVMasteringDisplayMetadata"][::std::mem::size_of::<AVMasteringDisplayMetadata>() - 88usize];
+    ["Alignment of AVMasteringDisplayMetadata"][::std::mem::align_of::<AVMasteringDisplayMetadata>() - 4usize];
+    ["Offset of field: AVMasteringDisplayMetadata::display_primaries"]
+        [::std::mem::offset_of!(AVMasteringDisplayMetadata, display_primaries) - 0usize];
+    ["Offset of field: AVMasteringDisplayMetadata::white_point"]
+        [::std::mem::offset_of!(AVMasteringDisplayMetadata, white_point) - 48usize];
+    ["Offset of field: AVMasteringDisplayMetadata::min_luminance"]
+        [::std::mem::offset_of!(AVMasteringDisplayMetadata, min_luminance) - 64usize];
+    ["Offset of field: AVMasteringDisplayMetadata::max_luminance"]
+        [::std::mem::offset_of!(AVMasteringDisplayMetadata, max_luminance) - 72usize];
+    ["Offset of field: AVMasteringDisplayMetadata::has_primaries"]
+        [::std::mem::offset_of!(AVMasteringDisplayMetadata, has_primaries) - 80usize];
+    ["Offset of field: AVMasteringDisplayMetadata::has_luminance"]
+        [::std::mem::offset_of!(AVMasteringDisplayMetadata, has_luminance) - 84usize];
+};
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct AVContentLightMetadata {
+    pub MaxCLL: ::std::os::raw::c_uint,
+    pub MaxFALL: ::std::os::raw::c_uint,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of AVContentLightMetadata"][::std::mem::size_of::<AVContentLightMetadata>() - 8usize];
+    ["Alignment of AVContentLightMetadata"][::std::mem::align_of::<AVContentLightMetadata>() - 4usize];
+    ["Offset of field: AVContentLightMetadata::MaxCLL"]
+        [::std::mem::offset_of!(AVContentLightMetadata, MaxCLL) - 0usize];
+    ["Offset of field: AVContentLightMetadata::MaxFALL"]
+        [::std::mem::offset_of!(AVContentLightMetadata, MaxFALL) - 4usize];
 };
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -2522,6 +2726,8 @@ pub struct Avutil {
     pub av_channel_layout_default:
         unsafe extern "C" fn(ch_layout: *mut AVChannelLayout, nb_channels: ::std::os::raw::c_int),
     pub av_channel_layout_uninit: unsafe extern "C" fn(channel_layout: *mut AVChannelLayout),
+    pub av_buffer_ref: unsafe extern "C" fn(buf: *const AVBufferRef) -> *mut AVBufferRef,
+    pub av_buffer_unref: unsafe extern "C" fn(buf: *mut *mut AVBufferRef),
     pub av_dict_get: unsafe extern "C" fn(
         m: *const AVDictionary,
         key: *const ::std::os::raw::c_char,
@@ -2531,6 +2737,24 @@ pub struct Avutil {
     pub av_frame_alloc: unsafe extern "C" fn() -> *mut AVFrame,
     pub av_frame_free: unsafe extern "C" fn(frame: *mut *mut AVFrame),
     pub av_frame_unref: unsafe extern "C" fn(frame: *mut AVFrame),
+    pub av_frame_get_buffer:
+        unsafe extern "C" fn(frame: *mut AVFrame, align: ::std::os::raw::c_int) -> ::std::os::raw::c_int,
+    pub av_frame_copy_props: unsafe extern "C" fn(dst: *mut AVFrame, src: *const AVFrame) -> ::std::os::raw::c_int,
+    pub av_frame_get_side_data:
+        unsafe extern "C" fn(frame: *const AVFrame, type_: AVFrameSideDataType::Type) -> *mut AVFrameSideData,
+    pub av_hwdevice_get_type_name: unsafe extern "C" fn(type_: AVHWDeviceType::Type) -> *const ::std::os::raw::c_char,
+    pub av_hwdevice_ctx_create: unsafe extern "C" fn(
+        device_ctx: *mut *mut AVBufferRef,
+        type_: AVHWDeviceType::Type,
+        device: *const ::std::os::raw::c_char,
+        opts: *mut AVDictionary,
+        flags: ::std::os::raw::c_int,
+    ) -> ::std::os::raw::c_int,
+    pub av_hwframe_transfer_data: unsafe extern "C" fn(
+        dst: *mut AVFrame,
+        src: *const AVFrame,
+        flags: ::std::os::raw::c_int,
+    ) -> ::std::os::raw::c_int,
     pub av_pix_fmt_desc_get: unsafe extern "C" fn(pix_fmt: AVPixelFormat::Type) -> *const AVPixFmtDescriptor,
 }
 impl Avutil {
@@ -2551,10 +2775,18 @@ impl Avutil {
         let av_log_set_level = __library.get(b"av_log_set_level\0").map(|sym| *sym)?;
         let av_channel_layout_default = __library.get(b"av_channel_layout_default\0").map(|sym| *sym)?;
         let av_channel_layout_uninit = __library.get(b"av_channel_layout_uninit\0").map(|sym| *sym)?;
+        let av_buffer_ref = __library.get(b"av_buffer_ref\0").map(|sym| *sym)?;
+        let av_buffer_unref = __library.get(b"av_buffer_unref\0").map(|sym| *sym)?;
         let av_dict_get = __library.get(b"av_dict_get\0").map(|sym| *sym)?;
         let av_frame_alloc = __library.get(b"av_frame_alloc\0").map(|sym| *sym)?;
         let av_frame_free = __library.get(b"av_frame_free\0").map(|sym| *sym)?;
         let av_frame_unref = __library.get(b"av_frame_unref\0").map(|sym| *sym)?;
+        let av_frame_get_buffer = __library.get(b"av_frame_get_buffer\0").map(|sym| *sym)?;
+        let av_frame_copy_props = __library.get(b"av_frame_copy_props\0").map(|sym| *sym)?;
+        let av_frame_get_side_data = __library.get(b"av_frame_get_side_data\0").map(|sym| *sym)?;
+        let av_hwdevice_get_type_name = __library.get(b"av_hwdevice_get_type_name\0").map(|sym| *sym)?;
+        let av_hwdevice_ctx_create = __library.get(b"av_hwdevice_ctx_create\0").map(|sym| *sym)?;
+        let av_hwframe_transfer_data = __library.get(b"av_hwframe_transfer_data\0").map(|sym| *sym)?;
         let av_pix_fmt_desc_get = __library.get(b"av_pix_fmt_desc_get\0").map(|sym| *sym)?;
         Ok(Avutil {
             __library,
@@ -2563,10 +2795,18 @@ impl Avutil {
             av_log_set_level,
             av_channel_layout_default,
             av_channel_layout_uninit,
+            av_buffer_ref,
+            av_buffer_unref,
             av_dict_get,
             av_frame_alloc,
             av_frame_free,
             av_frame_unref,
+            av_frame_get_buffer,
+            av_frame_copy_props,
+            av_frame_get_side_data,
+            av_hwdevice_get_type_name,
+            av_hwdevice_ctx_create,
+            av_hwframe_transfer_data,
             av_pix_fmt_desc_get,
         })
     }
@@ -2589,6 +2829,12 @@ impl Avutil {
     pub unsafe fn av_channel_layout_uninit(&self, channel_layout: *mut AVChannelLayout) {
         (self.av_channel_layout_uninit)(channel_layout)
     }
+    pub unsafe fn av_buffer_ref(&self, buf: *const AVBufferRef) -> *mut AVBufferRef {
+        (self.av_buffer_ref)(buf)
+    }
+    pub unsafe fn av_buffer_unref(&self, buf: *mut *mut AVBufferRef) {
+        (self.av_buffer_unref)(buf)
+    }
     pub unsafe fn av_dict_get(
         &self, m: *const AVDictionary, key: *const ::std::os::raw::c_char, prev: *const AVDictionaryEntry,
         flags: ::std::os::raw::c_int,
@@ -2604,6 +2850,33 @@ impl Avutil {
     pub unsafe fn av_frame_unref(&self, frame: *mut AVFrame) {
         (self.av_frame_unref)(frame)
     }
+    pub unsafe fn av_frame_get_buffer(
+        &self, frame: *mut AVFrame, align: ::std::os::raw::c_int,
+    ) -> ::std::os::raw::c_int {
+        (self.av_frame_get_buffer)(frame, align)
+    }
+    pub unsafe fn av_frame_copy_props(&self, dst: *mut AVFrame, src: *const AVFrame) -> ::std::os::raw::c_int {
+        (self.av_frame_copy_props)(dst, src)
+    }
+    pub unsafe fn av_frame_get_side_data(
+        &self, frame: *const AVFrame, type_: AVFrameSideDataType::Type,
+    ) -> *mut AVFrameSideData {
+        (self.av_frame_get_side_data)(frame, type_)
+    }
+    pub unsafe fn av_hwdevice_get_type_name(&self, type_: AVHWDeviceType::Type) -> *const ::std::os::raw::c_char {
+        (self.av_hwdevice_get_type_name)(type_)
+    }
+    pub unsafe fn av_hwdevice_ctx_create(
+        &self, device_ctx: *mut *mut AVBufferRef, type_: AVHWDeviceType::Type, device: *const ::std::os::raw::c_char,
+        opts: *mut AVDictionary, flags: ::std::os::raw::c_int,
+    ) -> ::std::os::raw::c_int {
+        (self.av_hwdevice_ctx_create)(device_ctx, type_, device, opts, flags)
+    }
+    pub unsafe fn av_hwframe_transfer_data(
+        &self, dst: *mut AVFrame, src: *const AVFrame, flags: ::std::os::raw::c_int,
+    ) -> ::std::os::raw::c_int {
+        (self.av_hwframe_transfer_data)(dst, src, flags)
+    }
     pub unsafe fn av_pix_fmt_desc_get(&self, pix_fmt: AVPixelFormat::Type) -> *const AVPixFmtDescriptor {
         (self.av_pix_fmt_desc_get)(pix_fmt)
     }
@@ -2616,7 +2889,14 @@ pub struct Avcodec {
     pub av_packet_alloc: unsafe extern "C" fn() -> *mut AVPacket,
     pub av_packet_free: unsafe extern "C" fn(pkt: *mut *mut AVPacket),
     pub av_packet_unref: unsafe extern "C" fn(pkt: *mut AVPacket),
+    pub avcodec_parameters_alloc: unsafe extern "C" fn() -> *mut AVCodecParameters,
+    pub avcodec_parameters_free: unsafe extern "C" fn(par: *mut *mut AVCodecParameters),
+    pub avcodec_parameters_copy:
+        unsafe extern "C" fn(dst: *mut AVCodecParameters, src: *const AVCodecParameters) -> ::std::os::raw::c_int,
     pub avcodec_find_decoder: unsafe extern "C" fn(id: AVCodecID::Type) -> *const AVCodec,
+    pub avcodec_find_decoder_by_name: unsafe extern "C" fn(name: *const ::std::os::raw::c_char) -> *const AVCodec,
+    pub avcodec_get_hw_config:
+        unsafe extern "C" fn(codec: *const AVCodec, index: ::std::os::raw::c_int) -> *const AVCodecHWConfig,
     pub avcodec_version: unsafe extern "C" fn() -> ::std::os::raw::c_uint,
     pub avcodec_alloc_context3: unsafe extern "C" fn(codec: *const AVCodec) -> *mut AVCodecContext,
     pub avcodec_free_context: unsafe extern "C" fn(avctx: *mut *mut AVCodecContext),
@@ -2626,6 +2906,13 @@ pub struct Avcodec {
         avctx: *mut AVCodecContext,
         codec: *const AVCodec,
         options: *mut *mut AVDictionary,
+    ) -> ::std::os::raw::c_int,
+    pub avsubtitle_free: unsafe extern "C" fn(sub: *mut AVSubtitle),
+    pub avcodec_decode_subtitle2: unsafe extern "C" fn(
+        avctx: *mut AVCodecContext,
+        sub: *mut AVSubtitle,
+        got_sub_ptr: *mut ::std::os::raw::c_int,
+        avpkt: *const AVPacket,
     ) -> ::std::os::raw::c_int,
     pub avcodec_send_packet:
         unsafe extern "C" fn(avctx: *mut AVCodecContext, avpkt: *const AVPacket) -> ::std::os::raw::c_int,
@@ -2649,12 +2936,19 @@ impl Avcodec {
         let av_packet_alloc = __library.get(b"av_packet_alloc\0").map(|sym| *sym)?;
         let av_packet_free = __library.get(b"av_packet_free\0").map(|sym| *sym)?;
         let av_packet_unref = __library.get(b"av_packet_unref\0").map(|sym| *sym)?;
+        let avcodec_parameters_alloc = __library.get(b"avcodec_parameters_alloc\0").map(|sym| *sym)?;
+        let avcodec_parameters_free = __library.get(b"avcodec_parameters_free\0").map(|sym| *sym)?;
+        let avcodec_parameters_copy = __library.get(b"avcodec_parameters_copy\0").map(|sym| *sym)?;
         let avcodec_find_decoder = __library.get(b"avcodec_find_decoder\0").map(|sym| *sym)?;
+        let avcodec_find_decoder_by_name = __library.get(b"avcodec_find_decoder_by_name\0").map(|sym| *sym)?;
+        let avcodec_get_hw_config = __library.get(b"avcodec_get_hw_config\0").map(|sym| *sym)?;
         let avcodec_version = __library.get(b"avcodec_version\0").map(|sym| *sym)?;
         let avcodec_alloc_context3 = __library.get(b"avcodec_alloc_context3\0").map(|sym| *sym)?;
         let avcodec_free_context = __library.get(b"avcodec_free_context\0").map(|sym| *sym)?;
         let avcodec_parameters_to_context = __library.get(b"avcodec_parameters_to_context\0").map(|sym| *sym)?;
         let avcodec_open2 = __library.get(b"avcodec_open2\0").map(|sym| *sym)?;
+        let avsubtitle_free = __library.get(b"avsubtitle_free\0").map(|sym| *sym)?;
+        let avcodec_decode_subtitle2 = __library.get(b"avcodec_decode_subtitle2\0").map(|sym| *sym)?;
         let avcodec_send_packet = __library.get(b"avcodec_send_packet\0").map(|sym| *sym)?;
         let avcodec_receive_frame = __library.get(b"avcodec_receive_frame\0").map(|sym| *sym)?;
         let avcodec_flush_buffers = __library.get(b"avcodec_flush_buffers\0").map(|sym| *sym)?;
@@ -2663,12 +2957,19 @@ impl Avcodec {
             av_packet_alloc,
             av_packet_free,
             av_packet_unref,
+            avcodec_parameters_alloc,
+            avcodec_parameters_free,
+            avcodec_parameters_copy,
             avcodec_find_decoder,
+            avcodec_find_decoder_by_name,
+            avcodec_get_hw_config,
             avcodec_version,
             avcodec_alloc_context3,
             avcodec_free_context,
             avcodec_parameters_to_context,
             avcodec_open2,
+            avsubtitle_free,
+            avcodec_decode_subtitle2,
             avcodec_send_packet,
             avcodec_receive_frame,
             avcodec_flush_buffers,
@@ -2683,8 +2984,27 @@ impl Avcodec {
     pub unsafe fn av_packet_unref(&self, pkt: *mut AVPacket) {
         (self.av_packet_unref)(pkt)
     }
+    pub unsafe fn avcodec_parameters_alloc(&self) -> *mut AVCodecParameters {
+        (self.avcodec_parameters_alloc)()
+    }
+    pub unsafe fn avcodec_parameters_free(&self, par: *mut *mut AVCodecParameters) {
+        (self.avcodec_parameters_free)(par)
+    }
+    pub unsafe fn avcodec_parameters_copy(
+        &self, dst: *mut AVCodecParameters, src: *const AVCodecParameters,
+    ) -> ::std::os::raw::c_int {
+        (self.avcodec_parameters_copy)(dst, src)
+    }
     pub unsafe fn avcodec_find_decoder(&self, id: AVCodecID::Type) -> *const AVCodec {
         (self.avcodec_find_decoder)(id)
+    }
+    pub unsafe fn avcodec_find_decoder_by_name(&self, name: *const ::std::os::raw::c_char) -> *const AVCodec {
+        (self.avcodec_find_decoder_by_name)(name)
+    }
+    pub unsafe fn avcodec_get_hw_config(
+        &self, codec: *const AVCodec, index: ::std::os::raw::c_int,
+    ) -> *const AVCodecHWConfig {
+        (self.avcodec_get_hw_config)(codec, index)
     }
     pub unsafe fn avcodec_version(&self) -> ::std::os::raw::c_uint {
         (self.avcodec_version)()
@@ -2704,6 +3024,15 @@ impl Avcodec {
         &self, avctx: *mut AVCodecContext, codec: *const AVCodec, options: *mut *mut AVDictionary,
     ) -> ::std::os::raw::c_int {
         (self.avcodec_open2)(avctx, codec, options)
+    }
+    pub unsafe fn avsubtitle_free(&self, sub: *mut AVSubtitle) {
+        (self.avsubtitle_free)(sub)
+    }
+    pub unsafe fn avcodec_decode_subtitle2(
+        &self, avctx: *mut AVCodecContext, sub: *mut AVSubtitle, got_sub_ptr: *mut ::std::os::raw::c_int,
+        avpkt: *const AVPacket,
+    ) -> ::std::os::raw::c_int {
+        (self.avcodec_decode_subtitle2)(avctx, sub, got_sub_ptr, avpkt)
     }
     pub unsafe fn avcodec_send_packet(
         &self, avctx: *mut AVCodecContext, avpkt: *const AVPacket,

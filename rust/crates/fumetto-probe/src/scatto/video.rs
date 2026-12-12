@@ -3,12 +3,19 @@
 //! scheda video come nell'app, con l'interfaccia sopra in ogni stato. Senza
 //! FFmpeg (rust/ffmpeg.sh) solo gli scatti senza video. Il tema e' quello
 //! scelto con --tema.
+//!
+//! In piu' un controllo: lo stesso fotogramma con U e V alternati (NV12,
+//! P010, come li da' la decodifica sulla scheda video) deve venire uguale a
+//! quello a piani separati. Se no, gli scatti si fermano con un errore.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use fumetto_render::{OFFSCREEN_FORMAT, Overlay, Pass, Renderer, wgpu};
 use nico_aspetto::Aspetto;
+use nicovideo::ffmpeg::AVPixelFormat;
+use nicovideo::fotogramma::{Picture, Scaler, convert};
+use nicovideo::media::first_frame;
 use nicovideo::motore::{OpenError, Player, Sound, Trouble};
 use nicovideo::schermo::Screen;
 use nicovideo::stato::{Action, Ui};
@@ -56,19 +63,55 @@ impl Studio<'_> {
         Ok(player.info.duration)
     }
 
-    fn shot(&mut self, name: &str, ui: &Ui, status: Status, controls: bool) -> Result<(), String> {
+    /// Il primo fotogramma di `name` sulla scheda video: cosi' com'e', o
+    /// convertito in `format` (come lo darebbe la decodifica sulla scheda).
+    fn first(&mut self, name: &str, format: Option<AVPixelFormat::Type>) -> Result<(), String> {
+        let ff = nicovideo::ffmpeg::get()?;
+        let (frame, time) = first_frame(ff, &sample(name))?;
+        let frame = match format {
+            Some(f) => convert(ff, &frame, f)?,
+            None => frame,
+        };
+        let picture = Picture::new(ff, frame, time, &mut Scaler::new(ff))?;
+        self.screen.upload(&self.device, &self.queue, &picture);
+        Ok(())
+    }
+
+    /// L'interfaccia sopra il video, in RGBA.
+    fn render(&mut self, name: &str, ui: &Ui, status: Status, controls: bool) -> Vec<u8> {
         let view = self.view(ui);
         let drawn = ui::draw(ui, status, view, controls, &mut self.overlay);
         let (size, overlay, screen, queue) = (self.size, &mut self.overlay, &self.screen, &self.queue);
         let area = [0.0, 0.0, size.0 as f32, size.1 as f32];
-        let rgba = self.renderer.render_to_rgba_with(size, &[], Pass::PLAIN, |encoder, target| {
+        self.renderer.render_to_rgba_with(size, &[], Pass::PLAIN, |encoder, target| {
             screen.draw(queue, encoder, target, size, area);
             if let Err(e) = overlay.draw(encoder, target, size, &drawn.scene) {
                 eprintln!("{name}: {e}");
             }
-        });
-        crate::save(&self.out.join(format!("{name}.png")), &rgba, size.0, size.1)?;
+        })
+    }
+
+    fn shot(&mut self, name: &str, ui: &Ui, status: Status, controls: bool) -> Result<(), String> {
+        let rgba = self.render(name, ui, status, controls);
+        crate::save(&self.out.join(format!("{name}.png")), &rgba, self.size.0, self.size.1)?;
         println!("{name}.png");
+        Ok(())
+    }
+
+    /// Il primo fotogramma di `name` con U e V alternati (`format`) deve
+    /// venire come quello a piani separati: al piu' un passo di differenza.
+    fn same_as_planar(&mut self, ui: &Ui, name: &str, format: AVPixelFormat::Type) -> Result<(), String> {
+        // solo il video: nessun controllo sopra
+        let still = Status { title: Some(name), ..Status::default() };
+        self.first(name, None)?;
+        let planar = self.render(name, ui, still, false);
+        self.first(name, Some(format))?;
+        let interleaved = self.render(name, ui, still, false);
+        let worst = planar.iter().zip(&interleaved).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0);
+        if worst > 1 {
+            return Err(format!("{name}: con U e V alternati (formato {format}) i colori cambiano di {worst}"));
+        }
+        println!("{name}: U e V alternati come i piani (formato {format}, differenza {worst})");
         Ok(())
     }
 }
@@ -130,5 +173,9 @@ pub fn video(out: &Path, size: (u32, u32), scale: f32, power: wgpu::PowerPrefere
     studio.shot("video-errore", &u, broken, true)?;
     // solo audio
     let audio = Status { title: Some("Concerto.flac"), position: 83.0, duration: Some(312.0), ..playing };
-    studio.shot("video-audio", &ui(now), Status { audio_only: true, ..audio }, true)
+    studio.shot("video-audio", &ui(now), Status { audio_only: true, ..audio }, true)?;
+
+    // come dalla decodifica sulla scheda video: NV12 e P010
+    studio.same_as_planar(&ui(now), "prova.mp4", AVPixelFormat::AV_PIX_FMT_NV12)?;
+    studio.same_as_planar(&ui(now), "prova-10bit.mkv", AVPixelFormat::AV_PIX_FMT_P010LE)
 }

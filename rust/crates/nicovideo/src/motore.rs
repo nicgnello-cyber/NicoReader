@@ -25,7 +25,8 @@ use std::time::{Duration, Instant};
 
 use crate::ffmpeg::{self, AVMediaType, AVRational, AvError, Ffmpeg};
 use crate::fotogramma::{Picture, Scaler};
-use crate::media::{Decoder, Frame, Got, Info, Input, Packet, Stream};
+use crate::hardware;
+use crate::media::{Decoder, Frame, Got, Info, Input, Packet, Params, Stream};
 use crate::orologio::Clock;
 use crate::ricampiona::Resampler;
 use crate::suono::{Chunk, Output, Sink};
@@ -186,9 +187,12 @@ impl Player {
         let (pictures_tx, pictures) = mpsc::sync_channel(PICTURES);
         let video_route = match video {
             Some(stream) => {
-                let decoder = input.decoder(stream).map_err(other)?;
+                // i parametri restano al thread: se la scheda video si
+                // rompe a meta', rifa' il decodificatore col processore
+                let params = input.params(stream).map_err(other)?;
+                let decoder = Decoder::open(&params, hardware::device(ff)).map_err(other)?;
                 let (tx, rx) = mpsc::sync_channel(PACKETS);
-                let work = move || decode_video(ff, decoder, stream.time_base, rx, pictures_tx);
+                let work = move || decode_video(ff, decoder, params, stream.time_base, rx, pictures_tx);
                 threads.push(spawn("video", work).map_err(other)?);
                 Some((stream.index, tx))
             }
@@ -196,7 +200,7 @@ impl Player {
         };
         let audio_route = match (audio, &sink) {
             (Some(stream), Some(sink)) => {
-                let decoder = input.decoder(stream).map_err(other)?;
+                let decoder = input.decoder(stream, None).map_err(other)?;
                 let (tx, rx) = mpsc::sync_channel(PACKETS);
                 let (sink, quit) = (sink.clone(), quit.clone());
                 let work = move || decode_audio(ff, decoder, stream, rx, sink, quit);
@@ -435,24 +439,104 @@ fn read(
     }
 }
 
+/// Errori di fila della scheda video prima di tornare al processore (un
+/// pacchetto rovinato ne da' uno, un driver che non va tutti).
+const CARD_FAILURES: u32 = 3;
+
+/// I primi fotogrammi della scheda video sono una prova: finche' dura si
+/// tengono i pacchetti dall'ultimo fotogramma chiave, e se la scheda non va
+/// il processore riparte da li', senza salti.
+const TRIAL: u32 = 50;
+/// ...ma non piu' di tanti pacchetti (una scheda che non da' niente e non
+/// dice niente): poi la prova finisce.
+const TRIAL_PACKETS: usize = 600;
+
+/// La prova della scheda video: i pacchetti tenuti, e i fotogrammi riusciti.
+#[derive(Default)]
+struct Trial {
+    kept: Vec<Packet>,
+    good: u32,
+}
+
+/// Da dove mostrare dopo che il processore ha preso il posto della scheda:
+/// dopo l'ultimo fotogramma gia' mostrato (quelli prima si rivedrebbero), o
+/// dal punto del salto in corso, se e' piu' avanti.
+fn resume(from: Option<f64>, shown: Option<f64>) -> Option<f64> {
+    match (from, shown) {
+        (from, None) => from,
+        (None, Some(shown)) => Some(shown + 0.001),
+        (Some(from), Some(shown)) => Some(from.max(shown + 0.001)),
+    }
+}
+
 /// Chi decodifica il video: fotogrammi alla finestra, in ordine.
 fn decode_video(
-    ff: &'static Ffmpeg, mut decoder: Decoder, base: AVRational, packets: Receiver<PacketMsg>,
+    ff: &'static Ffmpeg, mut decoder: Decoder, params: Params, base: AVRational, packets: Receiver<PacketMsg>,
     out: SyncSender<VideoMsg>,
 ) {
     let mut scaler = Scaler::new(ff);
     let mut frame = Frame::new(ff);
     let (mut serial, mut from) = (0, None::<f64>);
     let mut last = 0.0;
-    for msg in packets {
+    // l'ultimo fotogramma mandato alla finestra, in questo turno
+    let mut shown = None::<f64>;
+    // si dice una volta sola chi decodifica davvero
+    let mut told = false;
+    // la scheda video: in prova, ed errori di fila
+    let mut trial = decoder.card().is_some().then(Trial::default);
+    let mut failures = 0;
+    // i pacchetti da ridare al processore, se la scheda non va
+    let mut replay = VecDeque::new();
+    loop {
+        let msg = match replay.pop_front() {
+            Some(p) => PacketMsg::Packet(p),
+            None => match packets.recv() {
+                Ok(msg) => msg,
+                Err(_) => return,
+            },
+        };
+        // la scheda video non va: si rifa' il decodificatore col processore
+        // e gli si ridanno i pacchetti tenuti; i fotogrammi gia' mostrati
+        // non si rimostrano
+        let mut fail = |decoder: &mut Decoder, why: &str, trial: &mut Option<Trial>| {
+            eprintln!("NicoVideo: la scheda video non va ({why}): si decodifica col processore");
+            match Decoder::open(&params, None) {
+                Ok(d) => *decoder = d,
+                Err(e) => eprintln!("video: {e}"),
+            }
+            replay.extend(trial.take().map(|t| t.kept).unwrap_or_default());
+        };
         match msg {
             PacketMsg::Packet(p) => {
                 // un pacchetto rovinato si salta: il resto si vede lo stesso
-                let _ = decoder.send(Some(&p));
+                let sent = decoder.send(Some(&p));
+                if let Some(t) = &mut trial {
+                    if p.key() {
+                        t.kept.clear();
+                    }
+                    t.kept.push(p);
+                    if t.kept.len() > TRIAL_PACKETS {
+                        trial = None;
+                    }
+                }
+                if let Err(e) = sent
+                    && decoder.card().is_some()
+                {
+                    failures += 1;
+                    if failures >= CARD_FAILURES {
+                        fail(&mut decoder, &e, &mut trial);
+                        from = resume(from, shown);
+                        continue;
+                    }
+                }
             }
             PacketMsg::Flush { serial: s, to } => {
                 decoder.flush();
-                (serial, from) = (s, Some(to));
+                if let Some(t) = &mut trial {
+                    t.kept.clear();
+                }
+                replay.clear();
+                (serial, from, shown) = (s, Some(to), None);
                 continue;
             }
             PacketMsg::End => {
@@ -462,6 +546,13 @@ fn decode_video(
         loop {
             match decoder.receive(&mut frame) {
                 Ok(Got::Frame) => {
+                    failures = 0;
+                    if let Some(t) = &mut trial {
+                        t.good += 1;
+                        if t.good >= TRIAL {
+                            trial = None;
+                        }
+                    }
                     let time = frame.time(base).unwrap_or(last + 0.04);
                     last = time;
                     // dopo un salto, dal punto esatto (mezzo millesimo di tolleranza)
@@ -470,11 +561,33 @@ fn decode_video(
                     }
                     from = None;
                     let done = std::mem::replace(&mut frame, Frame::new(ff));
+                    if !told {
+                        told = true;
+                        match (decoder.card(), done.on_card()) {
+                            (Some(card), true) => eprintln!("NicoVideo: video decodificato dalla scheda ({card})"),
+                            (Some(card), false) => eprintln!("NicoVideo: la scheda ({card}) non sa questo video"),
+                            (None, _) => eprintln!("NicoVideo: video decodificato dal processore"),
+                        }
+                    }
+                    // dalla scheda: i pixel tornano in memoria (e la sua
+                    // superficie torna libera per il prossimo)
+                    let done = if done.on_card() {
+                        let mut copy = Frame::new(ff);
+                        if let Err(e) = done.download(&mut copy) {
+                            fail(&mut decoder, &e, &mut trial);
+                            from = resume(from, shown);
+                            break;
+                        }
+                        copy
+                    } else {
+                        done
+                    };
                     match Picture::new(ff, done, time, &mut scaler) {
                         Ok(p) => {
                             if out.send(VideoMsg::Picture(p, serial)).is_err() {
                                 return;
                             }
+                            shown = Some(time);
                         }
                         Err(e) => eprintln!("fotogramma: {e}"),
                     }
@@ -489,7 +602,15 @@ fn decode_video(
                     break;
                 }
                 Err(e) => {
-                    eprintln!("video: {e}");
+                    if decoder.card().is_some() {
+                        failures += 1;
+                        if failures >= CARD_FAILURES {
+                            fail(&mut decoder, &e, &mut trial);
+                            from = resume(from, shown);
+                        }
+                    } else {
+                        eprintln!("video: {e}");
+                    }
                     break;
                 }
             }
@@ -666,6 +787,17 @@ mod tests {
         p.seek(1.0, now);
         until(&mut p, now, |_, _| sink.queued() > Duration::ZERO);
         assert!(!sink.drained());
+    }
+
+    #[test]
+    fn dopo_la_scheda_il_processore_non_rimostra_niente() {
+        // niente mostrato: da dove si era (o dal salto)
+        assert_eq!(resume(None, None), None);
+        assert_eq!(resume(Some(10.0), None), Some(10.0));
+        // dopo l'ultimo mostrato
+        assert_eq!(resume(None, Some(4.0)), Some(4.001));
+        // un salto in avanti ancora in corso vince
+        assert_eq!(resume(Some(30.0), Some(4.0)), Some(30.0));
     }
 
     #[test]

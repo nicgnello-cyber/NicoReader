@@ -8,6 +8,7 @@ use std::path::Path;
 use std::ptr;
 
 use crate::ffmpeg::{self, AVMediaType, AVRational, AvError, Ffmpeg};
+use crate::hardware::{self, Device};
 
 /// Quanto dura e cosa c'e' dentro.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -145,36 +146,18 @@ impl Input {
         }
     }
 
-    /// Un decodificatore per il flusso, che usa tutti i processori.
-    pub fn decoder(&self, stream: Stream) -> Result<Decoder, String> {
-        let ff = self.ff;
+    /// I parametri del flusso, copiati: bastano per farne il decodificatore,
+    /// anche dopo e lontano dal file.
+    pub fn params(&self, stream: Stream) -> Result<Params, String> {
         let st = self.stream(stream.index).ok_or("flusso che non c'e'")?;
-        // SAFETY: parametri del flusso; il contesto nuovo si libera con Decoder
-        unsafe {
-            let par = (*st).codecpar;
-            let codec = ff.codec.avcodec_find_decoder((*par).codec_id);
-            if codec.is_null() {
-                return Err("formato che questo NicoVideo non sa leggere".into());
-            }
-            let ctx = ff.codec.avcodec_alloc_context3(codec);
-            if ctx.is_null() {
-                return Err("memoria finita".into());
-            }
-            let decoder = Decoder { ff, ctx };
-            let err = ff.codec.avcodec_parameters_to_context(ctx, par);
-            if err < 0 {
-                return Err(ffmpeg::error_text(ff, err));
-            }
-            (*ctx).pkt_timebase = stream.time_base;
-            // 0: tanti thread quanti i processori; a fotogrammi e a fette
-            (*ctx).thread_count = 0;
-            (*ctx).thread_type = ffmpeg::FF_THREAD_FRAME | ffmpeg::FF_THREAD_SLICE;
-            let err = ff.codec.avcodec_open2(ctx, codec, ptr::null_mut());
-            if err < 0 {
-                return Err(ffmpeg::error_text(ff, err));
-            }
-            Ok(decoder)
-        }
+        // SAFETY: i parametri del flusso, finche' il file e' aperto
+        unsafe { Params::copy(self.ff, (*st).codecpar, stream.time_base) }
+    }
+
+    /// Un decodificatore per il flusso, che usa tutti i processori, e la
+    /// scheda video `card` se c'e' e se sa il codec (vedi hardware.rs).
+    pub fn decoder(&self, stream: Stream, card: Option<&Device>) -> Result<Decoder, String> {
+        Decoder::open(&self.params(stream)?, card)
     }
 
     /// Il pacchetto dopo; `Ok(false)` alla fine del file.
@@ -213,9 +196,53 @@ unsafe fn cstr(p: *const std::os::raw::c_char) -> String {
 }
 
 /// Un decodificatore.
+/// I parametri di un flusso (il codec, le misure, i suoi dati d'avvio) e la
+/// sua base dei tempi: quanto serve a farne un decodificatore.
+pub struct Params {
+    ff: &'static Ffmpeg,
+    ptr: *mut ffmpeg::AVCodecParameters,
+    time_base: AVRational,
+}
+
+// SAFETY: la copia e' sua, e si legge da un thread alla volta
+unsafe impl Send for Params {}
+
+impl Params {
+    /// Una copia di `from`.
+    ///
+    /// # Safety
+    /// `from` sono parametri validi di FFmpeg.
+    unsafe fn copy(
+        ff: &'static Ffmpeg, from: *const ffmpeg::AVCodecParameters, time_base: AVRational,
+    ) -> Result<Params, String> {
+        // SAFETY: allocazione, poi copia da parametri validi (per chi chiama)
+        unsafe {
+            let ptr = ff.codec.avcodec_parameters_alloc();
+            if ptr.is_null() {
+                return Err("memoria finita".into());
+            }
+            let params = Params { ff, ptr, time_base };
+            let err = ff.codec.avcodec_parameters_copy(ptr, from);
+            if err < 0 {
+                return Err(ffmpeg::error_text(ff, err));
+            }
+            Ok(params)
+        }
+    }
+}
+
+impl Drop for Params {
+    fn drop(&mut self) {
+        // SAFETY: allocati da avcodec_parameters_alloc, liberati una volta
+        unsafe { self.ff.codec.avcodec_parameters_free(&mut self.ptr) };
+    }
+}
+
 pub struct Decoder {
     ff: &'static Ffmpeg,
     pub(crate) ctx: *mut ffmpeg::AVCodecContext,
+    /// L'API della scheda video che puo' usare ("vulkan"...), se la usa.
+    card: Option<String>,
 }
 
 // SAFETY: si usa da un thread alla volta (quello che decodifica)
@@ -240,6 +267,50 @@ pub enum Got {
 }
 
 impl Decoder {
+    /// Un decodificatore per il flusso di `params`, che usa tutti i
+    /// processori, e la scheda video `card` se c'e' e se sa il codec (vedi
+    /// hardware.rs).
+    pub fn open(params: &Params, card: Option<&Device>) -> Result<Decoder, String> {
+        let ff = params.ff;
+        // SAFETY: parametri validi (loro copia); il contesto nuovo si libera
+        // con Decoder
+        unsafe {
+            let par = params.ptr;
+            let codec = ff.codec.avcodec_find_decoder((*par).codec_id);
+            if codec.is_null() {
+                return Err("formato che questo NicoVideo non sa leggere".into());
+            }
+            let ctx = ff.codec.avcodec_alloc_context3(codec);
+            if ctx.is_null() {
+                return Err("memoria finita".into());
+            }
+            let mut decoder = Decoder { ff, ctx, card: None };
+            let err = ff.codec.avcodec_parameters_to_context(ctx, par);
+            if err < 0 {
+                return Err(ffmpeg::error_text(ff, err));
+            }
+            if let Some(device) = card {
+                decoder.card = hardware::attach(ff, ctx, codec, device).map(|_| device.name());
+            }
+            (*ctx).pkt_timebase = params.time_base;
+            // 0: tanti thread quanti i processori; a fotogrammi e a fette
+            (*ctx).thread_count = 0;
+            (*ctx).thread_type = ffmpeg::FF_THREAD_FRAME | ffmpeg::FF_THREAD_SLICE;
+            let err = ff.codec.avcodec_open2(ctx, codec, ptr::null_mut());
+            if err < 0 {
+                return Err(ffmpeg::error_text(ff, err));
+            }
+            Ok(decoder)
+        }
+    }
+
+    /// L'API della scheda video con cui prova a decodificare (FFmpeg torna
+    /// al processore da solo se la scheda non sa quel profilo: lo dicono i
+    /// fotogrammi, con [`Frame::on_card`]).
+    pub fn card(&self) -> Option<&str> {
+        self.card.as_deref()
+    }
+
     /// Gli si da' un pacchetto (o `None`: non ce ne sono altri, si svuota).
     pub fn send(&mut self, packet: Option<&Packet>) -> Result<(), String> {
         let p = packet.map_or(ptr::null(), |p| p.ptr.cast_const());
@@ -300,6 +371,12 @@ impl Packet {
         // SAFETY: pacchetto allocato
         unsafe { (*self.ptr).stream_index }
     }
+
+    /// Comincia un fotogramma chiave: da qui si decodifica senza quelli prima.
+    pub fn key(&self) -> bool {
+        // SAFETY: pacchetto allocato
+        unsafe { (*self.ptr).flags & ffmpeg::AV_PKT_FLAG_KEY != 0 }
+    }
 }
 
 impl Drop for Packet {
@@ -337,6 +414,53 @@ impl Frame {
     pub fn raw(&self) -> &ffmpeg::AVFrame {
         // SAFETY: fotogramma allocato, vive quanto self
         unsafe { &*self.ptr }
+    }
+
+    /// Decodificato dalla scheda video: i pixel stanno ancora la'.
+    pub fn on_card(&self) -> bool {
+        !self.raw().hw_frames_ctx.is_null()
+    }
+
+    /// Porta in `into` i pixel di un fotogramma che sta sulla scheda video
+    /// (NV12, P010...), con i suoi tempi e i suoi colori.
+    pub fn download(&self, into: &mut Frame) -> Result<(), String> {
+        // SAFETY: fotogrammi allocati; `into` si svuota prima
+        unsafe {
+            self.ff.util.av_frame_unref(into.ptr);
+            let err = self.ff.util.av_hwframe_transfer_data(into.ptr, self.ptr, 0);
+            if err < 0 {
+                return Err(ffmpeg::error_text(self.ff, err));
+            }
+            let err = self.ff.util.av_frame_copy_props(into.ptr, self.ptr);
+            if err < 0 {
+                return Err(ffmpeg::error_text(self.ff, err));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Il primo fotogramma video di `path`, decodificato dal processore, con il
+/// suo tempo in secondi (per le prove e il probe).
+pub fn first_frame(ff: &'static Ffmpeg, path: &Path) -> Result<(Frame, f64), String> {
+    let mut input = Input::open(ff, path).map_err(|e| e.text)?;
+    let stream = input.best(AVMediaType::AVMEDIA_TYPE_VIDEO).ok_or("niente video")?;
+    let mut decoder = input.decoder(stream, None)?;
+    let (mut packet, mut frame) = (Packet::new(ff), Frame::new(ff));
+    loop {
+        let more = input.read(&mut packet)?;
+        if more && packet.stream() != stream.index {
+            continue;
+        }
+        decoder.send(more.then_some(&packet))?;
+        match decoder.receive(&mut frame)? {
+            Got::Frame => {
+                let time = frame.time(stream.time_base).unwrap_or(0.0);
+                return Ok((frame, time));
+            }
+            Got::Done => return Err("nessun fotogramma".into()),
+            Got::Hungry => {}
+        }
     }
 }
 
@@ -396,7 +520,7 @@ pub(crate) mod tests {
         let Some(ff) = crate::ffmpeg::tests::ffmpeg() else { return };
         let mut input = Input::open(ff, &sample("prova.mp4")).unwrap();
         let stream = input.best(AVMediaType::AVMEDIA_TYPE_VIDEO).unwrap();
-        let mut decoder = input.decoder(stream).unwrap();
+        let mut decoder = input.decoder(stream, None).unwrap();
         let (mut packet, mut frame) = (Packet::new(ff), Frame::new(ff));
         let mut times = Vec::new();
         let mut more = true;

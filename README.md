@@ -36,8 +36,10 @@ there apply to every app.
 
 The apps in NicoHub: **NicoReader**, for comics, manga and webtoons (this
 README), and **NicoVideo**, the video player: MKV, MP4, WebM, AVI, MOV and
-nearly everything else, with a trimmed-down FFmpeg (the decoders of VLC) and
-the graphics card that converts and resizes the frames. The controls are the
+nearly everything else, with a trimmed-down FFmpeg (the decoders of VLC). The
+graphics card decodes the video where it can (D3D11VA on Windows, VideoToolbox
+on macOS, Vulkan on Linux; the processor otherwise, and if the card gives up
+halfway), then converts and resizes the frames. The controls are the
 usual ones: a click or Space plays and pauses, the arrows skip 5 seconds and
 change the volume, F or a double click goes full screen, and a video opens
 by dropping it on the window.

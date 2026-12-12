@@ -4,9 +4,11 @@
 //! filtro bilineare. Il fotogramma sta al centro, con le sue proporzioni, su
 //! fondo nero (le bande sopra e sotto, o ai lati).
 //!
-//! Sopra il 8 bit (HDR, HEVC Main 10) i valori stanno in 16 bit: se la scheda
+//! Sopra gli 8 bit (HDR, HEVC Main 10) i valori stanno in 16 bit: se la scheda
 //! ha le texture a 16 bit (quasi tutte) vanno cosi' come sono, se no si
-//! riducono a 8 bit qui.
+//! riducono a 8 bit qui. Con U e V alternati in un piano solo (NV12 e P010,
+//! dalla decodifica sulla scheda) il secondo piano e' una texture a due
+//! canali, e il terzo non serve.
 
 use bytemuck::{Pod, Zeroable};
 use fumetto_render::wgpu;
@@ -23,6 +25,8 @@ struct Params {
     r: vec4<f32>,
     g: vec4<f32>,
     b: vec4<f32>,
+    // x: 1 se U e V stanno alternati nel secondo piano
+    mode: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> p: Params;
@@ -48,12 +52,9 @@ fn vs(@builtin(vertex_index) i: u32) -> Out {
 
 @fragment
 fn fs(i: Out) -> @location(0) vec4<f32> {
-    let yuv = vec4<f32>(
-        textureSample(tex_y, smp, i.uv).r,
-        textureSample(tex_u, smp, i.uv).r,
-        textureSample(tex_v, smp, i.uv).r,
-        1.0,
-    );
+    let uv = textureSample(tex_u, smp, i.uv);
+    let v = select(textureSample(tex_v, smp, i.uv).r, uv.g, p.mode.x > 0.5);
+    let yuv = vec4<f32>(textureSample(tex_y, smp, i.uv).r, uv.r, v, 1.0);
     let rgb = vec3<f32>(dot(p.r, yuv), dot(p.g, yuv), dot(p.b, yuv));
     return vec4<f32>(clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }
@@ -65,16 +66,18 @@ struct Params {
     rect: [f32; 4],
     canvas: [f32; 4],
     rows: [[f32; 4]; 3],
+    mode: [f32; 4],
 }
 
 /// La matrice affine da (Y, U, V, 1) campionati (valori fra 0 e 1, come li
 /// legge la texture) a R, G, B. `sixteen`: i valori stanno in texture a 16
-/// bit (letti come v / 65535). `gray`: un piano solo.
-pub fn yuv_to_rgb(color: Color, sixteen: bool, gray: bool) -> [[f32; 4]; 3] {
+/// bit, spostati in su di `shift` bit (letti come v·2^shift / 65535).
+/// `gray`: un piano solo.
+pub fn yuv_to_rgb(color: Color, sixteen: bool, shift: u8, gray: bool) -> [[f32; 4]; 3] {
     let bits = color.bits as i32;
     let max = ((1i64 << bits) - 1) as f64;
-    // la texture da' v / 65535 (o v / 255): si torna a v / max
-    let scale = if sixteen { 65535.0 / max } else { 1.0 };
+    // la texture da' v·2^shift / 65535 (o v / 255): si torna a v / max
+    let scale = if sixteen { 65535.0 / (max * (1u32 << shift) as f64) } else { 1.0 };
     let unit = (1i64 << (bits - 8)) as f64 / max;
     let (y0, ys, c0, cs) = if color.full {
         (0.0, 1.0, 128.0 * unit, 1.0)
@@ -113,11 +116,15 @@ pub fn fit(aspect: f64, [x, y, w, h]: [f32; 4]) -> [f32; 4] {
     [(x + (w - vw) / 2.0).round(), (y + (h - vh) / 2.0).round(), vw.round(), vh.round()]
 }
 
+/// Misure e formato delle texture: larghezza, altezza, di quanto sono piu'
+/// piccoli i colori, quanti piani, a 16 bit.
+type Key = (u32, u32, (u8, u8), usize, bool);
+
 /// Le tre texture del fotogramma, per misura e formato.
 struct Planes {
     textures: [wgpu::Texture; 3],
     bind: wgpu::BindGroup,
-    key: (u32, u32, u8, u8, bool),
+    key: Key,
 }
 
 pub struct Screen {
@@ -128,9 +135,10 @@ pub struct Screen {
     planes: Option<Planes>,
     /// Le texture a 16 bit ci sono.
     sixteen: bool,
-    /// Le proporzioni e i colori dell'ultimo fotogramma.
+    /// Le proporzioni, i colori e i piani dell'ultimo fotogramma.
     aspect: f64,
     rows: [[f32; 4]; 3],
+    interleaved: bool,
 }
 
 impl Screen {
@@ -215,7 +223,17 @@ impl Screen {
             mapped_at_creation: false,
         });
         let sixteen = device.features().contains(wgpu::Features::TEXTURE_FORMAT_16BIT_NORM);
-        Screen { pipeline, layout, sampler, params, planes: None, sixteen, aspect: 0.0, rows: [[0.0; 4]; 3] }
+        Screen {
+            pipeline,
+            layout,
+            sampler,
+            params,
+            planes: None,
+            sixteen,
+            aspect: 0.0,
+            rows: [[0.0; 4]; 3],
+            interleaved: false,
+        }
     }
 
     /// C'e' un fotogramma da disegnare.
@@ -231,40 +249,41 @@ impl Screen {
     /// Carica il fotogramma sulla scheda video.
     pub fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, pic: &Picture) {
         let wide = pic.bytes == 2 && self.sixteen;
-        let key = (pic.width, pic.height, pic.chroma_shift.0, pic.chroma_shift.1, wide);
-        if self.planes.as_ref().is_none_or(|p| p.key != key || pic.planes == 1) {
+        let key = (pic.width, pic.height, pic.chroma_shift, pic.planes, wide);
+        if self.planes.as_ref().is_none_or(|p| p.key != key) {
             self.planes = Some(self.make_planes(device, pic, wide, key));
         }
         let Some(planes) = &self.planes else { return };
         for (i, texture) in planes.textures.iter().enumerate().take(pic.planes) {
             let plane = pic.plane(i);
             let size = wgpu::Extent3d { width: plane.width, height: plane.height, depth_or_array_layers: 1 };
+            let samples = (plane.width * plane.components as u32) as usize;
             if pic.bytes == 2 && !wide {
                 // senza texture a 16 bit: si scende a 8 bit
-                let shift = pic.color.bits.saturating_sub(8);
-                let mut row8 = Vec::with_capacity((plane.width * plane.height) as usize);
+                let shift = (pic.color.bits + pic.shift).saturating_sub(8);
+                let mut row8 = Vec::with_capacity(samples * plane.height as usize);
                 for row in plane.data.chunks(plane.stride).take(plane.height as usize) {
-                    let (samples, _) = row.as_chunks::<2>();
-                    row8.extend(
-                        samples
-                            .iter()
-                            .take(plane.width as usize)
-                            .map(|v| (u16::from_le_bytes(*v) >> shift).min(255) as u8),
-                    );
+                    let (values, _) = row.as_chunks::<2>();
+                    row8.extend(values.iter().take(samples).map(|v| (u16::from_le_bytes(*v) >> shift).min(255) as u8));
                 }
-                write(queue, texture, &row8, plane.width, size);
+                write(queue, texture, &row8, samples as u32, size);
             } else {
                 write(queue, texture, plane.data, plane.stride as u32, size);
             }
         }
         let color = if pic.bytes == 2 && !wide { Color { bits: 8, ..pic.color } } else { pic.color };
-        self.rows = yuv_to_rgb(color, wide, pic.planes == 1);
+        self.rows = yuv_to_rgb(color, wide, pic.shift, pic.planes == 1);
         self.aspect = pic.aspect;
+        self.interleaved = pic.interleaved();
     }
 
-    fn make_planes(&self, device: &wgpu::Device, pic: &Picture, wide: bool, key: (u32, u32, u8, u8, bool)) -> Planes {
-        let format = if wide { wgpu::TextureFormat::R16Unorm } else { wgpu::TextureFormat::R8Unorm };
-        let make = |w: u32, h: u32| {
+    fn make_planes(&self, device: &wgpu::Device, pic: &Picture, wide: bool, key: Key) -> Planes {
+        let (one, two) = if wide {
+            (wgpu::TextureFormat::R16Unorm, wgpu::TextureFormat::Rg16Unorm)
+        } else {
+            (wgpu::TextureFormat::R8Unorm, wgpu::TextureFormat::Rg8Unorm)
+        };
+        let make = |w: u32, h: u32, format: wgpu::TextureFormat| {
             device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("piano"),
                 size: wgpu::Extent3d { width: w.max(1), height: h.max(1), depth_or_array_layers: 1 },
@@ -277,9 +296,13 @@ impl Screen {
             })
         };
         let (cw, ch) = (pic.width.div_ceil(1 << pic.chroma_shift.0), pic.height.div_ceil(1 << pic.chroma_shift.1));
-        // in bianco e nero U e V non servono: piccole, e la matrice le ignora
-        let (cw, ch) = if pic.planes == 1 { (1, 1) } else { (cw, ch) };
-        let textures = [make(pic.width, pic.height), make(cw, ch), make(cw, ch)];
+        // in bianco e nero U e V non servono: piccole, e la matrice le
+        // ignora; alternati, la terza non serve
+        let textures = match pic.planes {
+            1 => [make(pic.width, pic.height, one), make(1, 1, one), make(1, 1, one)],
+            2 => [make(pic.width, pic.height, one), make(cw, ch, two), make(1, 1, one)],
+            _ => [make(pic.width, pic.height, one), make(cw, ch, one), make(cw, ch, one)],
+        };
         let views: Vec<_> = textures.iter().map(|t| t.create_view(&Default::default())).collect();
         let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("video"),
@@ -301,8 +324,12 @@ impl Screen {
         &self, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, size: (u32, u32),
         area: [f32; 4],
     ) {
-        let params =
-            Params { rect: fit(self.aspect, area), canvas: [size.0 as f32, size.1 as f32, 0.0, 0.0], rows: self.rows };
+        let params = Params {
+            rect: fit(self.aspect, area),
+            canvas: [size.0 as f32, size.1 as f32, 0.0, 0.0],
+            rows: self.rows,
+            mode: [if self.interleaved { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0],
+        };
         queue.write_buffer(&self.params, 0, bytemuck::bytes_of(&params));
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("video"),
@@ -347,17 +374,17 @@ mod tests {
     #[test]
     fn i_colori_della_tv() {
         let tv = Color { matrix: Matrix::Bt709, full: false, bits: 8 };
-        let rows = yuv_to_rgb(tv, false, false);
+        let rows = yuv_to_rgb(tv, false, 0, false);
         // nero e bianco della TV: 16 e 235, colori a 128
         assert!(close(apply(rows, 16.0 / 255.0, 0.5019, 0.5019), [0.0, 0.0, 0.0]));
         assert!(close(apply(rows, 235.0 / 255.0, 0.5019, 0.5019), [1.0, 1.0, 1.0]));
         // il rosso pieno in BT.709: Y 63, Cb 102, Cr 240
         assert!(close(apply(rows, 63.0 / 255.0, 102.0 / 255.0, 240.0 / 255.0), [1.0, 0.0, 0.0]));
         // a valori pieni lo 0 e il 255 sono nero e bianco
-        let full = yuv_to_rgb(Color { full: true, ..tv }, false, false);
+        let full = yuv_to_rgb(Color { full: true, ..tv }, false, 0, false);
         assert!(close(apply(full, 1.0, 128.0 / 255.0, 128.0 / 255.0), [1.0, 1.0, 1.0]));
         // in bianco e nero U e V non contano
-        let gray = yuv_to_rgb(tv, false, true);
+        let gray = yuv_to_rgb(tv, false, 0, true);
         assert!(close(apply(gray, 235.0 / 255.0, 0.0, 1.0), [1.0, 1.0, 1.0]));
     }
 
@@ -365,10 +392,15 @@ mod tests {
     fn a_10_bit_in_16() {
         // 10 bit in una texture a 16: il bianco della TV e' 940, letto come 940/65535
         let ten = Color { matrix: Matrix::Bt2020, full: false, bits: 10 };
-        let rows = yuv_to_rgb(ten, true, false);
+        let rows = yuv_to_rgb(ten, true, 0, false);
         let n = |v: f32| v / 65535.0;
         assert!(close(apply(rows, n(940.0), n(512.0), n(512.0)), [1.0, 1.0, 1.0]));
         assert!(close(apply(rows, n(64.0), n(512.0), n(512.0)), [0.0, 0.0, 0.0]));
+        // P010: gli stessi 10 bit, in cima ai 16 (spostati di 6)
+        let p010 = yuv_to_rgb(ten, true, 6, false);
+        let m = |v: f32| v * 64.0 / 65535.0;
+        assert!(close(apply(p010, m(940.0), m(512.0), m(512.0)), [1.0, 1.0, 1.0]));
+        assert!(close(apply(p010, m(64.0), m(512.0), m(512.0)), [0.0, 0.0, 0.0]));
     }
 
     #[test]
@@ -377,7 +409,7 @@ mod tests {
         naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::empty())
             .validate(&module)
             .expect("WGSL valido");
-        assert_eq!(std::mem::size_of::<Params>(), 80, "come la struttura del programma");
+        assert_eq!(std::mem::size_of::<Params>(), 96, "come la struttura del programma");
     }
 
     #[test]

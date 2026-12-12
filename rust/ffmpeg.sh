@@ -20,7 +20,12 @@
 # Le scelte: licenza LGPL (niente --enable-gpl, niente librerie esterne),
 # nessun programma, nessuna rete; i contenitori, i decodificatori e i
 # parser dei formati che si incontrano davvero, e niente altro: le librerie
-# restano piccole.
+# restano piccole. In piu', per sistema, la decodifica sulla scheda video
+# (vedi crates/nicovideo/src/hardware.rs): D3D11VA su Windows, VideoToolbox
+# su macOS, Vulkan su Linux. FFmpeg carica d3d11.dll e libvulkan.so.1
+# mentre gira, e VideoToolbox c'e' su ogni Mac: nessuna dipendenza in piu'.
+# Per Vulkan servono solo gli header (Vulkan-Headers, a un commit fissato:
+# dalla 1.4.371 manca VK_KHR_portability_subset, che FFmpeg 9.1 usa).
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -32,6 +37,14 @@ demuxer=mov,matroska,avi,mpegts,mpegps,flv,ogg,wav,mp3,aac,ac3,eac3,flac,asf,ivf
 video=h264,hevc,vp8,vp9,mpeg4,msmpeg4v3,mpeg2video,mpeg1video,mjpeg,theora,vc1,wmv3,wmv2,h263,flv,rawvideo
 audio=aac,aac_latm,mp2,mp3,opus,vorbis,flac,ac3,eac3,dca,truehd,alac,pcm_s16le,pcm_s24le,pcm_f32le,pcm_u8,wmav2,wmapro
 parser=h264,hevc,vp8,vp9,mpeg4video,mpegvideo,mpegaudio,aac,aac_latm,ac3,opus,vorbis,flac,dca,mjpeg,vc1,h263
+# per scheda video: i codec che sa fare, con le API di ogni sistema
+# (su Windows le versioni "2", quelle con il dispositivo a parte, stanno negli
+# stessi file delle altre: si compilano solo insieme)
+hw_windows=$(printf '%s_d3d11va,%s_d3d11va2,' h264{,} hevc{,} vp9{,} mpeg2{,} vc1{,} wmv3{,})
+hw_macos=$(printf '%s_videotoolbox,' h264 hevc vp9 mpeg1 mpeg2 mpeg4 h263)
+hw_linux=$(printf '%s_vulkan,' h264 hevc vp9)
+vulkan_headers=v1.4.365
+vulkan_commit=c46850864f4661461b0f6cb9922c058ffea4915e
 scelte=(
     --disable-everything --disable-autodetect --disable-programs --disable-doc --disable-network
     --disable-avdevice --disable-avfilter --disable-debug
@@ -41,7 +54,7 @@ scelte=(
     "--enable-demuxer=$demuxer" "--enable-decoder=$video,$audio" "--enable-parser=$parser"
 )
 # cambiano le scelte (o lo script): si rifa'
-impronta=$( (echo "$versione $commit"; printf '%s\n' "${scelte[@]}"; cat "$(basename "$0")") | sha256sum | cut -c1-16)
+impronta=$( (echo "$versione $commit $vulkan_commit"; printf '%s\n' "${scelte[@]}"; cat "$(basename "$0")") | sha256sum | cut -c1-16)
 
 sistema=${1:-}
 if [[ -z "$sistema" ]]; then
@@ -66,6 +79,17 @@ if [[ "$(git -C "$lavoro/sorgente" rev-parse HEAD)" != "$commit" ]]; then
     exit 1
 fi
 processori=$(getconf _NPROCESSORS_ONLN 2> /dev/null || sysctl -n hw.ncpu)
+
+# gli header di Vulkan (solo header: la libreria la carica FFmpeg, se c'e')
+vulkan() {
+    git clone --quiet --depth 1 --branch "$vulkan_headers" https://github.com/KhronosGroup/Vulkan-Headers.git \
+        "$lavoro/vulkan" 2> /dev/null
+    if [[ "$(git -C "$lavoro/vulkan" rev-parse HEAD)" != "$vulkan_commit" ]]; then
+        echo "il tag $vulkan_headers di Vulkan-Headers non e' il commit atteso $vulkan_commit" >&2
+        exit 1
+    fi
+    echo "$lavoro/vulkan/include"
+}
 
 # Compila e installa in `$1` con le opzioni che seguono.
 compila() {
@@ -101,7 +125,9 @@ llvm_mingw() {
 rm -rf "$uscita"
 case "$sistema" in
     linux-*)
-        compila "$uscita"
+        # a parte: se gli header non arrivano, ci si ferma qui
+        vulkan_include=$(vulkan)
+        compila "$uscita" --enable-vulkan "--enable-hwaccel=${hw_linux%,}" --extra-cflags="-I$vulkan_include"
         # ogni libreria con il nome che cercano le altre (libavutil.so.61),
         # senza collegamenti
         find "$uscita/lib" -name '*.so' -type l -delete
@@ -118,7 +144,8 @@ case "$sistema" in
         PATH="$(llvm_mingw):$PATH"
         compila "$uscita" --target-os=mingw32 --arch="$arch" --enable-cross-compile \
             --cross-prefix="$arch-w64-mingw32-" --cc="$arch-w64-mingw32-clang" \
-            --ar=llvm-ar --ranlib=llvm-ranlib --nm=llvm-nm --strip=llvm-strip
+            --ar=llvm-ar --ranlib=llvm-ranlib --nm=llvm-nm --strip=llvm-strip \
+            --enable-d3d11va "--enable-hwaccel=${hw_windows%,}"
         # NicoVideo le carica mentre gira: le librerie per il collegamento
         # non servono
         rm -rf "$uscita/lib" "$uscita"/bin/*.lib
@@ -131,6 +158,7 @@ case "$sistema" in
         for arch in arm64 x86_64; do
             compila "$lavoro/$arch" --arch="$arch" --enable-cross-compile --target-os=darwin \
                 --cc="clang -arch $arch" --install-name-dir=@rpath \
+                --enable-videotoolbox "--enable-hwaccel=${hw_macos%,}" \
                 --extra-ldflags="-Wl,-rpath,@loader_path -mmacosx-version-min=10.15" \
                 --extra-cflags="-mmacosx-version-min=10.15"
         done
@@ -161,5 +189,6 @@ IMPRONTA=$impronta
 demuxer: $demuxer
 decoder: $video,$audio
 parser: $parser
+scheda video: ${hw_windows%,} (Windows), ${hw_macos%,} (macOS), ${hw_linux%,} (Linux; Vulkan-Headers $vulkan_headers)
 FINE
 echo "FFmpeg $versione per $sistema -> $uscita ($(du -sh "$uscita" | cut -f1))"
