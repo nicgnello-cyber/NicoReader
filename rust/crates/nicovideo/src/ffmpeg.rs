@@ -201,10 +201,13 @@ pub(crate) mod tests {
         assert_eq!(AVERROR_EOF, -0x2046_4f45, "FFERRTAG('E','O','F',' ')");
     }
 
-    /// Se FFmpeg c'e' (rust/ffmpeg.sh, o NICOVIDEO_FFMPEG), si carica.
+    /// Se FFmpeg c'e' (rust/ffmpeg.sh, o NICOVIDEO_FFMPEG), si carica. Nella
+    /// CI (CI=true, come la mette GitHub) deve esserci: ogni job che fa le
+    /// prove lo prepara prima, e una prova saltata in silenzio passerebbe.
     pub(crate) fn ffmpeg() -> Option<&'static Ffmpeg> {
         let first = file_name(LIBRARIES[0].0, LIBRARIES[0].1);
         if !places().iter().any(|d| d.join(&first).is_file()) {
+            assert!(std::env::var_os("CI").is_none(), "nella CI FFmpeg deve esserci: {first} non c'e'");
             eprintln!("FFmpeg non c'e': prova saltata (rust/ffmpeg.sh)");
             return None;
         }
