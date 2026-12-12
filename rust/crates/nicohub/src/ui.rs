@@ -18,7 +18,7 @@ use nico_aspetto::lingua::t;
 use nico_aspetto::{Theme, UI_SIZES};
 use nico_stile::{Icon, button, caps, draw_choice, draw_icon, draw_swatch, fit, pal, panel, radius, size};
 
-use crate::stato::{Action, CatalogState, Hub, Job, Row, RowState, megabytes};
+use crate::stato::{Action, CatalogState, Hub, HubWay, Job, Row, RowState, megabytes};
 
 /// La finestra: la sua misura in pixel, e quanti pixel per punto.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -152,7 +152,8 @@ impl<'h> Page<'h> {
     }
 
     /// La versione nuova di NicoHub, se c'e': un riquadro con il tasto per
-    /// aggiornarlo (o per scaricarlo dalla sua pagina), poi l'avanzamento.
+    /// aggiornarlo (o per scaricarne il pacchetto, dove non si sostituisce
+    /// da se'), poi l'avanzamento.
     fn hub_update(&mut self, m: &mut dyn Measure) {
         let hub = self.hub;
         let Some(update) = &hub.hub_update else { return };
@@ -165,11 +166,20 @@ impl<'h> Page<'h> {
         let mut right = x + w - 13.0 * s;
         let small = |text: String, color| Text::new(text, Face::Sans, size::SMALL * s, color).tabular();
         let version = &update.version;
+        let saves = matches!(update.way, HubWay::Save { .. });
         let text = match &update.job {
+            None if update.saved => {
+                right = self.button(m, t("Apri", "Open"), right, top, Action::UpdateHub);
+                format!("NicoHub {version} {}", t("è nella cartella Download", "is in the Downloads folder"))
+            }
             None => {
-                let label = if update.size.is_some() { t("Aggiorna", "Update") } else { t("Scarica", "Download") };
+                let (label, size) = match update.way {
+                    HubWay::Replace { size } => (t("Aggiorna", "Update"), Some(size)),
+                    HubWay::Save { size } => (t("Scarica", "Download"), Some(size)),
+                    HubWay::Page => (t("Apri la pagina", "Open the page"), None),
+                };
                 right = self.button(m, label, right, top, Action::UpdateHub);
-                if let Some(bytes) = update.size {
+                if let Some(bytes) = size {
                     right = self.note(m, small(megabytes(bytes), p.muted), right, mid);
                 }
                 format!("NicoHub {version} {}", t("è disponibile", "is available"))
@@ -177,11 +187,19 @@ impl<'h> Page<'h> {
             Some(Job::Failed(why)) => {
                 right = self.button(m, t("Riprova", "Try again"), right, top, Action::UpdateHub);
                 right = self.note(m, small(why.clone(), p.accent_text), right, mid);
-                format!("{} {version}", t("NicoHub non si è aggiornato alla", "NicoHub didn’t update to"))
+                if saves {
+                    format!("{} {version}", t("Non sono riuscito a scaricare NicoHub", "Couldn’t download NicoHub"))
+                } else {
+                    format!("{} {version}", t("NicoHub non si è aggiornato alla", "NicoHub didn’t update to"))
+                }
             }
             Some(job) => {
                 right = self.progress(job, right - 7.0 * s, mid);
-                format!("{} {version}…", t("Aggiorno NicoHub alla", "Updating NicoHub to"))
+                if saves {
+                    format!("{} {version}…", t("Scarico NicoHub", "Downloading NicoHub"))
+                } else {
+                    format!("{} {version}…", t("Aggiorno NicoHub alla", "Updating NicoHub to"))
+                }
             }
         };
         let text = Text::new(text, Face::Sans, size::LEAD * s, p.ink).weight(500);
@@ -498,10 +516,11 @@ mod tests {
         let mut h = hub(Vec::new());
         let d = draw(&h, VIEW, &mut Estimate, Instant::now());
         assert!(!d.spots.iter().any(|(_, a)| *a == Action::UpdateHub), "gia' l'ultima");
-        h.hub_release("0.8.0", "0.7.1", Some(4_000_000));
+        h.hub_release("0.8.0", "0.7.1", HubWay::Replace { size: 4_000_000 });
         let d = draw(&h, VIEW, &mut Estimate, Instant::now());
         let (x, y) = center(&d, &Action::UpdateHub);
         assert_eq!(d.hit(x, y), Some(Action::UpdateHub), "un clic aggiorna");
+        assert!(texts(&d).iter().any(|t| t == "Aggiorna" || t == "Update"));
         assert!(texts(&d).iter().any(|t| t.contains("0.8.0")));
         assert!(h.start_hub_update(Instant::now()));
         let d = draw(&h, VIEW, &mut Estimate, Instant::now());
@@ -510,6 +529,16 @@ mod tests {
         let d = draw(&h, VIEW, &mut Estimate, Instant::now());
         assert!(d.spots.iter().any(|(_, a)| *a == Action::UpdateHub), "si riprova");
         assert!(texts(&d).iter().any(|t| t.contains("niente rete")));
+        // dove non si sostituisce: Scarica, poi Apri il pacchetto scaricato
+        let mut h = hub(Vec::new());
+        h.hub_release("0.8.0", "0.7.1", HubWay::Save { size: 4_500_000 });
+        let d = draw(&h, VIEW, &mut Estimate, Instant::now());
+        assert!(texts(&d).iter().any(|t| t == "Scarica" || t == "Download"));
+        assert!(h.start_hub_update(Instant::now()));
+        h.hub_saved(Instant::now());
+        let d = draw(&h, VIEW, &mut Estimate, Instant::now());
+        assert!(texts(&d).iter().any(|t| t == "Apri" || t == "Open"));
+        assert!(d.spots.iter().any(|(_, a)| *a == Action::UpdateHub), "si riapre");
     }
 
     #[test]

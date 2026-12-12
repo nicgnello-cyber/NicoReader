@@ -28,7 +28,10 @@ apps in one place. NicoHub comes with no apps: from its list you install
 NicoReader (and the apps still to come) with one click, and it appears among
 your apps as an icon that opens it. Each app has its own version: when one is
 out, NicoHub shows it and updates that app alone with one click, and it
-updates itself the same way. The theme and the interface size you choose
+updates itself the same way: it downloads the new version, installs it and
+reopens. Where it can't replace itself (run from the Windows zip, or from a
+folder it can't write to) the button downloads the installer into the
+Downloads folder and opens it. The theme and the interface size you choose
 there apply to every app.
 
 | System | NicoHub |
@@ -274,7 +277,7 @@ Each app is published on its own, with its own tag:
 
 | App | Version in | Tag |
 |---|---|---|
-| NicoHub | `rust/crates/nicohub/Cargo.toml` | `v0.7.2` |
+| NicoHub | `rust/crates/nicohub/Cargo.toml` | `v0.7.3` |
 | NicoReader | `rust/Cargo.toml` (the workspace's) | `nicoreader-v0.7.1` |
 
 Raise the app's `version`, merge, then create its tag, either from the GitHub

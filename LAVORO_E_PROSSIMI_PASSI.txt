@@ -1,5 +1,5 @@
 NICOREADER (prima: Fumetto) - lettore di fumetti, manga e webtoon
-Stato del progetto all'11 dicembre 2026 (NicoReader 0.7.1, NicoHub 0.7.2)
+Stato del progetto al 12 dicembre 2026 (NicoReader 0.7.1, NicoHub 0.7.3)
 =====================================================================
 
 Dal 27 settembre il programma si chiama NicoReader e il progetto e'
@@ -1282,9 +1282,14 @@ Il capitolo 7 ne tiene la memoria e i numeri.
           l'ultima Release, la sua: se e' piu' nuova la propone e si
           aggiorna da se' (nico-rilasci::aggiorna, che prima era di
           NicoReader: l'installer di Windows con /RIAPRI=si, il .app su
-          macOS, la cartella del tar.gz o l'AppImage su Linux; altrove
-          apre la pagina). Mentre si aggiorna niente installazioni, e
-          mentre si installa un'app aspetta;
+          macOS, la cartella del tar.gz o l'AppImage su Linux). Dove non si
+          sostituisce da se' (lo zip di Windows, una cartella in sola
+          lettura) scarica il pacchetto (l'installer, il dmg, l'AppImage)
+          nella cartella Download e lo apre, con "Apri" per riaprirlo: la
+          pagina solo se la Release non ha il file per questo sistema
+          (dalla 0.7.3, come chiesto: "Scarica" scarica). Mentre si
+          sostituisce niente installazioni di app, e mentre se ne installa
+          una aspetta;
         - NicoReader non si aggiorna piu' da solo (tolti i dialoghi,
           l'impostazione "Avvisa delle versioni nuove" e il download):
           dice solo, al primo avvio, che e' stato aggiornato. I suoi

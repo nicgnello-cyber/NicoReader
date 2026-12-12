@@ -28,8 +28,11 @@ un posto solo. NicoHub arriva senza app: dal suo elenco si installa
 NicoReader (e le app che verranno) con un clic, e compare fra le tue app come
 un'icona che lo apre. Ogni app ha la sua versione: quando ne esce una, NicoHub
 la mostra e aggiorna con un clic solo quell'app, e allo stesso modo aggiorna
-se stesso. Il tema e la grandezza dell'interfaccia scelti lì valgono per
-tutte le app.
+se stesso: scarica la versione nuova, la installa e si riapre. Dove non può
+sostituirsi da solo (avviato dallo zip di Windows, o da una cartella in cui
+non può scrivere) il tasto scarica l'installer nella cartella Download e lo
+apre. Il tema e la grandezza dell'interfaccia scelti lì valgono per tutte le
+app.
 
 | Sistema | NicoHub |
 |---|---|
@@ -281,7 +284,7 @@ Ogni app si pubblica da sola, con il suo tag:
 
 | App | Versione in | Tag |
 |---|---|---|
-| NicoHub | `rust/crates/nicohub/Cargo.toml` | `v0.7.2` |
+| NicoHub | `rust/crates/nicohub/Cargo.toml` | `v0.7.3` |
 | NicoReader | `rust/Cargo.toml` (quella del workspace) | `nicoreader-v0.7.1` |
 
 Si alza la `version` dell'app, e dopo il merge si crea il suo tag, dal sito di

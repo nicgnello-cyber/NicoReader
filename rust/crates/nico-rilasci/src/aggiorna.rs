@@ -13,8 +13,11 @@
 //! - Linux, l'AppImage: si sostituisce il file .AppImage (il programma gira
 //!   da una cartella montata in sola lettura, che non si tocca).
 //!
-//! Altrimenti (lo zip di Windows, un'app in una cartella in sola lettura) si
-//! apre la pagina della Release.
+//! Altrimenti (lo zip di Windows, un'app in una cartella in sola lettura) il
+//! pacchetto per questo sistema si scarica nella cartella Download e si
+//! apre: l'installer di Windows, il dmg di macOS, la cartella con l'AppImage
+//! su Linux. La pagina della Release resta solo per una Release senza il
+//! file per questo sistema.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -42,6 +45,9 @@ pub enum Plan {
     Folder { asset: Asset, dir: PathBuf },
     /// L'AppImage nuovo al posto di `file`.
     AppImage { asset: Asset, file: PathBuf },
+    /// Qui non si sostituisce da se': il pacchetto si mette in `dir` (la
+    /// cartella Download) e si apre.
+    Save { asset: Asset, dir: PathBuf },
 }
 
 impl Plan {
@@ -50,9 +56,26 @@ impl Plan {
             Plan::Windows { asset }
             | Plan::Mac { asset, .. }
             | Plan::Folder { asset, .. }
-            | Plan::AppImage { asset, .. } => asset,
+            | Plan::AppImage { asset, .. }
+            | Plan::Save { asset, .. } => asset,
         }
     }
+
+    /// Installata, prende il posto di questa versione: l'app si chiude e si
+    /// riapre aggiornata. Se no il pacchetto si scarica e si apre, e l'app
+    /// resta aperta.
+    pub fn replaces(&self) -> bool {
+        !matches!(self, Plan::Save { .. })
+    }
+}
+
+/// Com'e' andata l'installazione.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Done {
+    /// Al posto di questa versione: l'app deve chiudersi subito.
+    Replaced,
+    /// Il pacchetto e' in questo file, ed e' aperto.
+    Saved(PathBuf),
 }
 
 /// Perche' la versione nuova non si e' installata.
@@ -88,9 +111,29 @@ impl App {
         }
     }
 
-    /// Come installare `release` al posto di questa versione; `None` se qui
-    /// non si puo' (allora si apre la pagina della Release).
-    pub fn plan(&self, release: &Release) -> Option<Plan> {
+    /// Il pacchetto da scaricare e aprire per questo sistema, quando non si
+    /// sostituisce da se'.
+    fn package(&self) -> String {
+        let (name, arch) = (self.name, arch());
+        if cfg!(windows) {
+            format!("{name}-windows-{arch}-setup.exe")
+        } else if cfg!(target_os = "macos") {
+            format!("{name}-macos.dmg")
+        } else {
+            format!("{name}-linux-{arch}.AppImage")
+        }
+    }
+
+    /// Come installare `release`: al posto di questa versione se si puo',
+    /// se no scaricando il pacchetto in `saved_in` (la cartella Download).
+    /// `None` se la Release non ha il file per questo sistema (o non c'e' una
+    /// cartella Download): allora si apre la sua pagina.
+    pub fn plan(&self, release: &Release, saved_in: Option<&Path>) -> Option<Plan> {
+        self.plan_here(release).or_else(|| save_plan(release, &self.package(), saved_in?))
+    }
+
+    /// Al posto di questa versione, se si puo'.
+    fn plan_here(&self, release: &Release) -> Option<Plan> {
         // dentro un AppImage: il suo file lo dice lui, in APPIMAGE
         if cfg!(target_os = "linux")
             && let Some(file) = std::env::var_os("APPIMAGE")
@@ -141,11 +184,12 @@ impl App {
         crate::download(asset, &self.downloads(), agent, progress)
     }
 
-    /// Installa il file scaricato. Se torna Ok, l'app deve chiudersi subito
-    /// (dopo aver salvato): l'installer di Windows aspetta di poter
-    /// sostituire l'eseguibile, e su macOS e Linux un piccolo comando aspetta
-    /// che si chiuda per riaprirla, gia' aggiornata.
-    pub fn install(&self, plan: &Plan, file: &Path) -> Result<(), Failure> {
+    /// Installa il file scaricato. Se torna `Done::Replaced`, l'app deve
+    /// chiudersi subito (dopo aver salvato): l'installer di Windows aspetta
+    /// di poter sostituire l'eseguibile, e su macOS e Linux un piccolo comando
+    /// aspetta che si chiuda per riaprirla, gia' aggiornata. Con
+    /// `Done::Saved` il pacchetto e' nella cartella Download, aperto.
+    pub fn install(&self, plan: &Plan, file: &Path) -> Result<Done, Failure> {
         match plan {
             Plan::Windows { .. } => {
                 // senza domande ma con la sua finestra di avanzamento;
@@ -153,21 +197,26 @@ impl App {
                 Command::new(file)
                     .args(["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/NOCANCEL", "/RIAPRI=si"])
                     .spawn()?;
-                Ok(())
             }
             Plan::Mac { bundle, .. } => {
                 self.install_mac(file, bundle)?;
-                relaunch_after_exit(&["open", "-n", &bundle.to_string_lossy()])
+                relaunch_after_exit(&["open", "-n", &bundle.to_string_lossy()])?;
             }
             Plan::Folder { dir, .. } => {
                 self.install_folder(file, dir)?;
-                relaunch_after_exit(&[&dir.join(self.exe).to_string_lossy()])
+                relaunch_after_exit(&[&dir.join(self.exe).to_string_lossy()])?;
             }
             Plan::AppImage { file: target, .. } => {
                 install_appimage(file, target)?;
-                relaunch_after_exit(&[&target.to_string_lossy()])
+                relaunch_after_exit(&[&target.to_string_lossy()])?;
+            }
+            Plan::Save { asset, dir } => {
+                let saved = save(file, dir, &asset.name)?;
+                open(&saved)?;
+                return Ok(Done::Saved(saved));
             }
         }
+        Ok(Done::Replaced)
     }
 
     fn install_mac(&self, dmg: &Path, bundle: &Path) -> Result<(), Failure> {
@@ -206,6 +255,50 @@ impl App {
         let _ = std::fs::remove_dir_all(&work);
         result
     }
+}
+
+/// Il pacchetto `wanted` della Release, da mettere in `dir` e aprire.
+fn save_plan(release: &Release, wanted: &str, dir: &Path) -> Option<Plan> {
+    let asset = release.asset(wanted)?.clone();
+    Some(Plan::Save { asset, dir: dir.to_owned() })
+}
+
+/// Il file scaricato in `dir` con il nome `name` (prima accanto, poi al suo
+/// posto in un colpo solo: un pacchetto uguale di prima si sostituisce);
+/// l'AppImage, eseguibile.
+fn save(file: &Path, dir: &Path, name: &str) -> Result<PathBuf, Failure> {
+    std::fs::create_dir_all(dir)?;
+    let target = dir.join(name);
+    let next = beside(&target, "parziale");
+    let placed = std::fs::copy(file, &next).and_then(|_| {
+        if name.ends_with(".AppImage") {
+            make_executable(&next)?;
+        }
+        std::fs::rename(&next, &target)
+    });
+    if placed.is_err() {
+        let _ = std::fs::remove_file(&next);
+    }
+    placed?;
+    Ok(target)
+}
+
+/// Apre il pacchetto scaricato: l'installer di Windows parte, il dmg si
+/// monta e si vede nel Finder, l'AppImage si mostra nella sua cartella.
+pub fn open(file: &Path) -> Result<(), Failure> {
+    let mut cmd = if cfg!(windows) {
+        Command::new(file)
+    } else if cfg!(target_os = "macos") {
+        let mut open = Command::new("open");
+        open.arg(file);
+        open
+    } else {
+        let mut open = Command::new("xdg-open");
+        open.arg(file.parent().unwrap_or(file));
+        open
+    };
+    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
+    Ok(())
 }
 
 /// L'AppImage si sostituisce se si puo' scrivere accanto a lui.

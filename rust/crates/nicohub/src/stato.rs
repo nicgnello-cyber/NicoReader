@@ -33,8 +33,10 @@ pub enum Action {
     Cancel,
     /// Richiede il catalogo, che non era arrivato.
     RetryCatalog,
-    /// Installa la versione nuova di NicoHub (o, se qui non si puo', apre
-    /// nel browser la sua pagina).
+    /// La versione nuova di NicoHub: la installa al posto di questa, o ne
+    /// scarica il pacchetto nella cartella Download e lo apre (gia'
+    /// scaricato, lo riapre); senza il file per questo sistema apre la sua
+    /// pagina.
     UpdateHub,
     Theme(Theme),
     /// La grandezza dell'interfaccia, in percento.
@@ -76,16 +78,34 @@ impl Job {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HubUpdate {
     pub version: String,
-    /// Quanto e' grande da scaricare, se qui NicoHub si aggiorna da se'
-    /// (se no si apre la pagina della versione nuova).
-    pub size: Option<u64>,
-    /// L'aggiornamento in corso, o finito male.
+    pub way: HubWay,
+    /// Lo scaricamento in corso, o finito male.
     pub job: Option<Job>,
+    /// Il pacchetto e' gia' nella cartella Download (con `HubWay::Save`).
+    pub saved: bool,
+}
+
+/// Come arriva qui la versione nuova di NicoHub.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HubWay {
+    /// Al posto di questa: NicoHub si chiude e si riapre aggiornato.
+    Replace { size: u64 },
+    /// Qui non si sostituisce da se': il pacchetto (l'installer, il dmg,
+    /// l'AppImage) si scarica nella cartella Download e si apre.
+    Save { size: u64 },
+    /// La Release non ha il file per questo sistema: si apre la sua pagina.
+    Page,
 }
 
 impl HubUpdate {
     pub fn running(&self) -> bool {
         self.job.as_ref().is_some_and(Job::running)
+    }
+
+    /// Si sta installando al posto di questa versione: alla fine NicoHub si
+    /// chiude, quindi niente installazioni di app.
+    fn replacing(&self) -> bool {
+        self.running() && matches!(self.way, HubWay::Replace { .. })
     }
 }
 
@@ -216,7 +236,7 @@ impl Hub {
     /// sta gia' installando (ne' aggiornando NicoHub, che alla fine si
     /// chiude).
     pub fn start(&mut self, id: &str) -> Option<Offer> {
-        if self.jobs.get(id).is_some_and(Job::running) || self.hub_update.as_ref().is_some_and(HubUpdate::running) {
+        if self.jobs.get(id).is_some_and(Job::running) || self.hub_update.as_ref().is_some_and(HubUpdate::replacing) {
             return None;
         }
         let offer = self.offer(id)?.clone();
@@ -232,22 +252,25 @@ impl Hub {
         }
     }
 
-    /// E' arrivata l'ultima versione di NicoHub, che qui e' alla `current`;
-    /// `size`: quanto e' grande da scaricare, se qui si aggiorna da se'.
-    pub fn hub_release(&mut self, version: &str, current: &str, size: Option<u64>) {
+    /// E' arrivata l'ultima versione di NicoHub, che qui e' alla `current`,
+    /// e arriverebbe in questo modo.
+    pub fn hub_release(&mut self, version: &str, current: &str, way: HubWay) {
         if nico_rilasci::newer(version, current) {
-            self.hub_update = Some(HubUpdate { version: version.to_owned(), size, job: None });
+            self.hub_update = Some(HubUpdate { version: version.to_owned(), way, job: None, saved: false });
         }
     }
 
-    /// Comincia ad aggiornare NicoHub: se qui si puo', se non lo si sta gia'
-    /// facendo e se nessuna app si sta installando (alla fine NicoHub si
-    /// chiude e si riapre).
+    /// Comincia a scaricare NicoHub: se c'e' il file per questo sistema, se
+    /// non lo si sta gia' facendo o non e' gia' scaricato, e (se poi NicoHub
+    /// si chiude) se nessuna app si sta installando.
     pub fn start_hub_update(&mut self, now: Instant) -> bool {
-        let Some(size) = self.hub_update.as_ref().filter(|u| !u.running()).and_then(|u| u.size) else {
-            return false;
+        let Some(update) = self.hub_update.as_ref().filter(|u| !u.running() && !u.saved) else { return false };
+        let (size, closes) = match update.way {
+            HubWay::Replace { size } => (size, true),
+            HubWay::Save { size } => (size, false),
+            HubWay::Page => return false,
         };
-        if self.jobs.values().any(Job::running) {
+        if closes && self.jobs.values().any(Job::running) {
             let wait = t(
                 "Aspetta che finiscano le installazioni, poi aggiorna NicoHub",
                 "Wait for the installs to finish, then update NicoHub",
@@ -273,6 +296,16 @@ impl Hub {
         if let Some(update) = &mut self.hub_update {
             update.job = Some(Job::Failed(why));
         }
+    }
+
+    /// Il pacchetto di NicoHub e' nella cartella Download, aperto.
+    pub fn hub_saved(&mut self, now: Instant) {
+        let Some(update) = &mut self.hub_update else { return };
+        update.job = None;
+        update.saved = true;
+        let text =
+            format!("NicoHub {} {}", update.version, t("è nella cartella Download", "is in the Downloads folder"));
+        self.say(text, now);
     }
 
     /// L'installazione di `id` e' finita.
@@ -433,11 +466,12 @@ mod tests {
     #[test]
     fn nicohub_si_aggiorna_da_se() {
         let now = Instant::now();
+        let replace = HubWay::Replace { size: 4_000_000 };
         let mut h = hub(Vec::new());
-        h.hub_release("0.7.1", "0.7.1", Some(4_000_000));
+        h.hub_release("0.7.1", "0.7.1", replace);
         assert_eq!(h.hub_update, None, "gia' l'ultima");
-        h.hub_release("0.8.0", "0.7.1", Some(4_000_000));
-        // mentre un'app si installa, si aspetta
+        h.hub_release("0.8.0", "0.7.1", replace);
+        // mentre un'app si installa, si aspetta: alla fine NicoHub si chiude
         h.start("nicoreader");
         assert!(!h.start_hub_update(now));
         assert!(h.notice.is_some(), "si dice perche'");
@@ -453,11 +487,29 @@ mod tests {
         h.hub_failed("disco pieno".into());
         assert_eq!(job(&h), Some(Job::Failed("disco pieno".into())));
         assert!(h.start_hub_update(now), "si riprova");
-        // dove non si aggiorna da se', si apre la pagina
+        // senza il file per questo sistema: la pagina
         let mut page = hub(Vec::new());
-        page.hub_release("0.8.0", "0.7.1", None);
+        page.hub_release("0.8.0", "0.7.1", HubWay::Page);
         assert!(!page.start_hub_update(now));
         assert_eq!(page.hub_update.map(|u| u.version), Some("0.8.0".into()));
+    }
+
+    #[test]
+    fn dove_non_si_sostituisce_si_scarica_il_pacchetto() {
+        let now = Instant::now();
+        let mut h = hub(Vec::new());
+        h.hub_release("0.8.0", "0.7.1", HubWay::Save { size: 4_500_000 });
+        // NicoHub resta aperto: le app si installano lo stesso
+        h.start("nicoreader");
+        assert!(h.start_hub_update(now), "non aspetta le app");
+        assert!(h.start("nicoreader").is_none(), "gia' in corso");
+        h.finished("nicoreader", Ok(reader("0.8.0")), now);
+        assert!(h.start("nicoreader").is_some(), "mentre NicoHub si scarica, le app si installano");
+        h.hub_saved(now);
+        let update = h.hub_update.clone().unwrap();
+        assert!(update.saved && update.job.is_none());
+        assert!(h.notice.as_ref().is_some_and(|n| n.text.contains("0.8.0")));
+        assert!(!h.start_hub_update(now), "gia' scaricato: si riapre, non si riscarica");
     }
 
     #[test]

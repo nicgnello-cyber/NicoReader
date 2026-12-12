@@ -125,3 +125,34 @@ fn la_cartella_del_tar_gz() {
     assert_eq!(std::fs::read(dir.join("nicohub")).unwrap(), b"0.7.2", "la vecchia resta");
     let _ = std::fs::remove_dir_all(root);
 }
+
+/// Dove non si sostituisce da se': il pacchetto si scarica nella cartella
+/// Download (al posto di uno uguale di prima) e l'app resta aperta.
+#[test]
+fn il_pacchetto_nella_cartella_download() {
+    let release = Release { assets: vec![asset("NicoHub-linux-x64.AppImage", b"a")], ..Release::default() };
+    let root = temp("download");
+    let dir = root.join("Download");
+    let Some(plan) = save_plan(&release, "NicoHub-linux-x64.AppImage", &dir) else { panic!("c'e' il file") };
+    assert!(!plan.replaces(), "l'app resta aperta");
+    assert!(Plan::Windows { asset: release.assets[0].clone() }.replaces());
+    assert_eq!(save_plan(&release, "NicoHub-macos.dmg", &dir), None, "file che manca: la pagina");
+    // scaricato nella cartella temporanea, poi nella cartella Download
+    let file = root.join("scaricato");
+    std::fs::write(&file, b"0.7.3").unwrap();
+    let saved = save(&file, &dir, "NicoHub-linux-x64.AppImage").unwrap();
+    assert_eq!(saved, dir.join("NicoHub-linux-x64.AppImage"));
+    assert_eq!(std::fs::read(&saved).unwrap(), b"0.7.3");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(&saved).unwrap().permissions().mode() & 0o777, 0o755, "eseguibile");
+    }
+    // di nuovo: sostituisce quello di prima, senza lasciare niente a meta'
+    std::fs::write(&file, b"0.7.4").unwrap();
+    save(&file, &dir, "NicoHub-linux-x64.AppImage").unwrap();
+    assert_eq!(std::fs::read(&saved).unwrap(), b"0.7.4");
+    assert!(!dir.join(".NicoHub-linux-x64.AppImage.parziale").exists());
+    assert!(save(&root.join("manca"), &dir, "x.dmg").is_err());
+    let _ = std::fs::remove_dir_all(root);
+}

@@ -12,11 +12,11 @@ use fumetto_render::{Gpu, Overlay, wgpu};
 use nico_aspetto::Aspetto;
 use nico_aspetto::lingua::t;
 use nico_rilasci::Release;
-use nico_rilasci::aggiorna::{self, Plan};
+use nico_rilasci::aggiorna::{self, Done, Plan};
 use nicohub::catalogo::{self, Catalog};
 use nicohub::installa::{self, Failure, Step};
 use nicohub::installate::{self, Installed};
-use nicohub::stato::{Action, CatalogState, Hub};
+use nicohub::stato::{Action, CatalogState, Hub, HubWay};
 use nicohub::ui::{self, Drawn, View};
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
@@ -43,8 +43,8 @@ pub enum Event {
     HubRelease(Release),
     HubStep(Step),
     /// NicoHub aggiornato (si chiude: lo riapre l'installer o chi aspetta),
-    /// o perche' no.
-    HubDone(Result<(), String>),
+    /// o il suo pacchetto scaricato e aperto; o perche' no.
+    HubDone(Result<Done, String>),
 }
 
 /// La finestra e cio' che serve per disegnarci.
@@ -69,6 +69,8 @@ pub struct HubApp {
     cursor: (f32, f32),
     /// La versione nuova di NicoHub, e come si installa qui (se si puo').
     hub_release: Option<(Release, Option<Plan>)>,
+    /// Il suo pacchetto, gia' nella cartella Download.
+    hub_saved: Option<PathBuf>,
 }
 
 impl HubApp {
@@ -82,7 +84,17 @@ impl HubApp {
         nico_stile::set_theme(chosen.theme);
         let root = installate::root();
         let hub = Hub::new(installate::scan(&root), chosen);
-        HubApp { proxy, gfx: None, hub, root, look, drawn: None, cursor: (0.0, 0.0), hub_release: None }
+        HubApp {
+            proxy,
+            gfx: None,
+            hub,
+            root,
+            look,
+            drawn: None,
+            cursor: (0.0, 0.0),
+            hub_release: None,
+            hub_saved: None,
+        }
     }
 
     /// Pixel per punto: quelli dello schermo per la grandezza scelta.
@@ -126,15 +138,29 @@ impl HubApp {
         if release.tag != format!("v{}", release.version) || !nico_rilasci::newer(&release.version, current) {
             return;
         }
-        let plan = SELF.plan(&release);
-        self.hub.hub_release(&release.version, current, plan.as_ref().map(|p| p.asset().size));
+        let plan = SELF.plan(&release, dirs::download_dir().as_deref());
+        let way = match &plan {
+            Some(p) if p.replaces() => HubWay::Replace { size: p.asset().size },
+            Some(p) => HubWay::Save { size: p.asset().size },
+            None => HubWay::Page,
+        };
+        self.hub.hub_release(&release.version, current, way);
         self.hub_release = Some((release, plan));
     }
 
-    /// Aggiorna NicoHub, in un thread a parte: scarica, controlla, installa.
-    /// Dove non si puo', apre la pagina della versione nuova.
+    /// Aggiorna NicoHub, in un thread a parte: scarica, controlla, installa
+    /// al posto di questa versione, o mette il pacchetto nella cartella
+    /// Download e lo apre (gia' scaricato, lo riapre). Senza il file per
+    /// questo sistema apre la pagina della versione nuova.
     fn update_hub(&mut self) {
         let now = Instant::now();
+        if let Some(file) = &self.hub_saved {
+            if let Err(e) = aggiorna::open(file) {
+                let text = format!("{} {}: {}", t("Non riesco ad aprire", "Can’t open"), file.display(), failure(e));
+                self.hub.say(text, now);
+            }
+            return;
+        }
         let Some((release, plan)) = &self.hub_release else { return };
         let Some(plan) = plan.clone() else {
             if let Err(e) = open_url(&release.url) {
@@ -155,12 +181,7 @@ impl HubApp {
                 .map_err(|e| installa::explain(&e))
                 .and_then(|file| {
                     step(Step::Unpack);
-                    SELF.install(&plan, &file).map_err(|e| match e {
-                        aggiorna::Failure::Missing => {
-                            t("nel file scaricato manca NicoHub", "NicoHub is missing from the download").to_owned()
-                        }
-                        aggiorna::Failure::System(e) => e,
-                    })
+                    SELF.install(&plan, &file).map_err(failure)
                 });
             let _ = proxy.send_event(Event::HubDone(result));
         });
@@ -357,6 +378,16 @@ fn gfx(window: Arc<Window>) -> Result<Gfx, String> {
     Ok(Gfx { window, surface, config, gpu, overlay })
 }
 
+/// Perche' NicoHub non si e' installato, da dire.
+fn failure(e: aggiorna::Failure) -> String {
+    match e {
+        aggiorna::Failure::Missing => {
+            t("nel file scaricato manca NicoHub", "NicoHub is missing from the download").to_owned()
+        }
+        aggiorna::Failure::System(e) => e,
+    }
+}
+
 /// Apre un indirizzo nel browser di sistema.
 fn open_url(url: &str) -> Result<(), String> {
     #[cfg(windows)]
@@ -407,7 +438,11 @@ impl ApplicationHandler<Event> for HubApp {
             Event::Done(id, result) => self.hub.finished(&id, result, Instant::now()),
             Event::HubRelease(release) => self.hub_arrived(release),
             Event::HubStep(step) => self.hub.hub_step(step),
-            Event::HubDone(Ok(())) => event_loop.exit(),
+            Event::HubDone(Ok(Done::Replaced)) => event_loop.exit(),
+            Event::HubDone(Ok(Done::Saved(file))) => {
+                self.hub_saved = Some(file);
+                self.hub.hub_saved(Instant::now());
+            }
             Event::HubDone(Err(why)) => self.hub.hub_failed(why),
         }
         self.request_redraw();

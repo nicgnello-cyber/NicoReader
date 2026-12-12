@@ -11,7 +11,7 @@ use nico_rilasci::catalogo::{Packed, publish};
 use nicohub::catalogo::{self, Catalog};
 use nicohub::installa::Step;
 use nicohub::installate::Installed;
-use nicohub::stato::{Action, CatalogState, Hub};
+use nicohub::stato::{Action, CatalogState, Hub, HubWay};
 use nicohub::ui::{self, View};
 
 /// Il modello di NicoReader per il catalogo.
@@ -100,15 +100,23 @@ pub fn hub(out: &Path, size: (u32, u32), scale: f32, power: wgpu::PowerPreferenc
     studio.shot("hub-installata", &h)?;
     // una versione nuova di NicoReader e di NicoHub
     let mut h = ready(vec![reader("0.6.0")]);
-    h.hub_release("0.8.0", "0.7.1", Some(4_412_000));
+    h.hub_release("0.8.0", "0.7.1", HubWay::Replace { size: 4_412_000 });
     h.hover = Some(Action::Update(id()));
     studio.shot("hub-aggiorna", &h)?;
     // NicoHub che si aggiorna da se'
     let mut h = ready(vec![reader(version)]);
-    h.hub_release("0.8.0", "0.7.1", Some(4_412_000));
+    h.hub_release("0.8.0", "0.7.1", HubWay::Replace { size: 4_412_000 });
     h.start_hub_update(studio.now);
     h.hub_step(Step::Download(1_765_000));
     studio.shot("hub-si-aggiorna", &h)?;
+    // dove non si sostituisce da se' (lo zip di Windows): il pacchetto
+    // scaricato nella cartella Download, da riaprire
+    let mut h = ready(vec![reader(version)]);
+    h.hub_release("0.8.0", "0.7.1", HubWay::Save { size: 4_768_290 });
+    h.start_hub_update(studio.now);
+    h.hub_saved(studio.now);
+    h.hover = Some(Action::UpdateHub);
+    studio.shot("hub-scaricato", &h)?;
     let mut h = Hub::new(vec![reader(version)], look);
     h.catalog = CatalogState::Failed("Could not resolve host: api.github.com".into());
     studio.shot("hub-errore", &h)?;
