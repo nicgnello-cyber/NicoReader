@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use fumetto_render::{Gpu, Overlay, wgpu};
 use nico_aspetto::Aspetto;
 use nico_aspetto::lingua::t;
-use nicovideo::motore::{Player, Sound};
+use nicovideo::motore::{OpenError, Player, Sound, Trouble};
 use nicovideo::schermo::Screen;
 use nicovideo::stato::{Action, Drag, Ui, VOLUME_STEP};
 use nicovideo::ui::{self, Drawn, Status, View, fraction};
@@ -54,7 +54,7 @@ pub struct VideoApp {
     ui: Ui,
     player: Option<Player>,
     /// Cosa non va: un video che non si apre, FFmpeg che manca.
-    problem: Option<String>,
+    problem: Option<OpenError>,
     /// Da aprire appena c'e' la finestra (dalla riga di comando).
     first: Option<PathBuf>,
     /// Il file dell'aspetto comune alle app Nico.
@@ -112,7 +112,10 @@ impl VideoApp {
                 self.problem = None;
                 self.player = Some(player);
             }
-            Err(e) => self.problem = Some(e),
+            Err(e) => {
+                eprintln!("NicoVideo: {}: {e}", path.display());
+                self.problem = Some(e);
+            }
         }
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         if let Some(g) = &self.gfx {
@@ -320,7 +323,7 @@ impl VideoApp {
             duration: self.player.as_ref().and_then(|p| p.info.duration),
             playing: self.player.as_ref().is_some_and(Player::playing),
             audio_only: self.player.as_ref().is_some_and(|p| p.info.video.is_none()),
-            problem: self.problem.as_deref(),
+            problem: self.problem.as_ref(),
         };
         let over = self.drawn.as_ref().is_some_and(|d| d.over_controls(self.cursor.0, self.cursor.1));
         let controls = self.ui.controls(status.playing, over, now);
@@ -413,8 +416,8 @@ impl ApplicationHandler for VideoApp {
             }
         }
         if let Err(e) = nicovideo::ffmpeg::get() {
-            self.problem =
-                Some(format!("{} ({e})", t("Mancano le librerie di FFmpeg", "FFmpeg’s libraries are missing")));
+            eprintln!("NicoVideo: {e}");
+            self.problem = Some(OpenError::new(Trouble::NoFfmpeg, e));
         } else if let Some(path) = self.first.take() {
             self.open(&path);
         }

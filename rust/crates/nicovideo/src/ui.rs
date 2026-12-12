@@ -14,6 +14,7 @@ use fumetto_render::{Align, Face, Layer, Measure, Rect, Scene, Text};
 use nico_aspetto::lingua::t;
 use nico_stile::{Icon, button, draw_icon, fit, pal, panel, radius, size};
 
+use crate::motore::{OpenError, Trouble};
 use crate::stato::{Action, Drag, Ui, clock_text};
 
 /// La finestra: la sua misura in pixel, e quanti pixel per punto.
@@ -34,7 +35,7 @@ pub struct Status<'a> {
     /// Solo audio: niente da vedere.
     pub audio_only: bool,
     /// Cosa non va (un video che non si apre, FFmpeg che manca).
-    pub problem: Option<&'a str>,
+    pub problem: Option<&'a OpenError>,
 }
 
 /// Cio' che si e' disegnato, e dove.
@@ -81,7 +82,7 @@ pub fn draw(ui: &Ui, status: Status, view: View, controls: bool, m: &mut dyn Mea
     let mut d = Drawn { scene: Scene::default(), spots: Vec::new(), seek: None, volume: None, controls: None };
     let mut l = Layer::default();
     if let Some(problem) = status.problem {
-        trouble(&mut l, &mut d, problem, status.title.is_some(), view, ui, m);
+        trouble(&mut l, &mut d, problem, view, ui, m);
     } else if status.title.is_none() {
         welcome(&mut l, &mut d, view, ui, m);
     } else {
@@ -239,27 +240,53 @@ fn welcome(l: &mut Layer, d: &mut Drawn, view: View, ui: &Ui, m: &mut dyn Measur
     d.spots.push((rect, Action::Open));
 }
 
-/// Qualcosa non va: perche', al centro, e il tasto per aprire un altro video.
-fn trouble(l: &mut Layer, d: &mut Drawn, problem: &str, named: bool, view: View, ui: &Ui, m: &mut dyn Measure) {
+/// Qualcosa non va: perche', al centro, e il tasto per aprire un altro video
+/// (se serve).
+fn trouble(l: &mut Layer, d: &mut Drawn, problem: &OpenError, view: View, ui: &Ui, m: &mut dyn Measure) {
     let s = view.scale;
     let p = pal();
+    let (head, why) = words(problem);
+    // senza FFmpeg un altro video non si apre meglio: niente tasto
+    let other = problem.trouble != Trouble::NoFfmpeg;
     let w = (view.size.0 - 48.0 * s).min(560.0 * s).round();
-    let h = (172.0 * s).round();
+    let h = (if other { 172.0 } else { 108.0 } * s).round();
     let (x, y) = (((view.size.0 - w) / 2.0).round(), ((view.size.1 - h) / 2.0).round());
     panel(l, [x, y, w, h], radius::LARGE * s, s);
-    let head = if named {
-        t("Questo video non si apre", "This video won’t open")
-    } else {
-        t("NicoVideo non è pronto", "NicoVideo isn’t ready")
-    };
     let head = Text::new(head, Face::Serif, size::TITLE * s, p.ink);
     l.texts.push(fit(m, head, w - 48.0 * s).boxed(w, Align::Center).on_baseline(x, y + 48.0 * s));
-    let why = Text::new(problem, Face::Sans, size::SMALL * s, p.muted);
+    let why = Text::new(why, Face::Sans, size::SMALL * s, p.muted);
     l.texts.push(fit(m, why, w - 48.0 * s).boxed(w, Align::Center).on_baseline(x, y + 76.0 * s));
+    if !other {
+        return;
+    }
     let (bw, bh) = ((nico_stile::BUTTON.0 * s).round(), (nico_stile::BUTTON.1 * s).round());
     let rect = [x + ((w - bw) / 2.0).round(), y + h - bh - 24.0 * s, bw, bh];
     button(l, m, t("Apri un altro video", "Open another video"), rect, ui.hover == Some(Action::Open), s);
     d.spots.push((rect, Action::Open));
+}
+
+/// Il titolo e il perche' di un problema, nella lingua dell'interfaccia (il
+/// dettaglio tecnico solo quando non si sa dire altro).
+pub fn words(problem: &OpenError) -> (&'static str, String) {
+    let head = t("Questo video non si apre", "This video won’t open");
+    let why = |it, en| t(it, en).to_owned();
+    match problem.trouble {
+        Trouble::NoFfmpeg => (
+            t("NicoVideo non è pronto", "NicoVideo isn’t ready"),
+            why(
+                "Mancano le librerie di FFmpeg: reinstalla NicoVideo da NicoHub.",
+                "FFmpeg’s libraries are missing: reinstall NicoVideo from NicoHub.",
+            ),
+        ),
+        Trouble::Missing => (head, why("Non trovo il file.", "Can’t find the file.")),
+        Trouble::Denied => (head, why("Non ho il permesso di leggere il file.", "No permission to read the file.")),
+        Trouble::Unreadable => (
+            head,
+            why("Non sembra un video, o il file è rovinato.", "It doesn’t look like a video, or the file is damaged."),
+        ),
+        Trouble::Unsupported => (head, why("È in un formato che non so leggere.", "Its format isn’t supported.")),
+        Trouble::Other => (head, format!("{} ({})", t("Non riesco a leggerlo", "Can’t read it"), problem.detail)),
+    }
 }
 
 #[cfg(test)]
@@ -329,11 +356,27 @@ mod tests {
     #[test]
     fn un_problema_si_dice() {
         let ui = Ui::new(Aspetto::default(), Instant::now());
-        let status = Status { problem: Some("Invalid data found when processing input"), ..playing() };
-        let d = draw(&ui, status, VIEW, true, &mut Estimate);
-        assert!(texts(&d).iter().any(|t| t.contains("Invalid data")));
+        let broken = OpenError::new(Trouble::Unreadable, "Invalid data found when processing input");
+        let d = draw(&ui, Status { problem: Some(&broken), ..playing() }, VIEW, true, &mut Estimate);
+        let (head, why) = words(&broken);
+        let shown = texts(&d);
+        assert!(shown.iter().any(|t| t == head) && shown.contains(&why), "{shown:?}");
+        assert!(!shown.iter().any(|t| t.contains("Invalid data")), "il dettaglio di FFmpeg non serve");
         assert!(d.spots.iter().any(|(_, a)| *a == Action::Open), "si apre un altro video");
         assert!(d.controls.is_none());
+        // quando non si sa dire altro, il dettaglio
+        let odd = OpenError::new(Trouble::Other, "Cannot allocate memory");
+        assert!(words(&odd).1.contains("Cannot allocate memory"));
+    }
+
+    #[test]
+    fn senza_ffmpeg_non_si_offre_un_altro_video() {
+        let ui = Ui::new(Aspetto::default(), Instant::now());
+        let missing = OpenError::new(Trouble::NoFfmpeg, "libavutil.so.61 non c'e'");
+        let d = draw(&ui, Status { problem: Some(&missing), ..Status::default() }, VIEW, true, &mut Estimate);
+        assert!(texts(&d).iter().any(|t| t == words(&missing).0));
+        assert!(!texts(&d).iter().any(|t| t.contains("libavutil")));
+        assert!(d.spots.is_empty(), "niente da cliccare: {:?}", d.spots);
     }
 
     #[test]

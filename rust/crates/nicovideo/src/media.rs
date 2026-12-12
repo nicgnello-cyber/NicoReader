@@ -7,7 +7,7 @@ use std::ffi::{CStr, CString};
 use std::path::Path;
 use std::ptr;
 
-use crate::ffmpeg::{self, AVMediaType, AVRational, Ffmpeg};
+use crate::ffmpeg::{self, AVMediaType, AVRational, AvError, Ffmpeg};
 
 /// Quanto dura e cosa c'e' dentro.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -66,21 +66,29 @@ pub struct Stream {
 
 impl Input {
     /// Apre `path` e ne legge l'inizio per capire cosa contiene.
-    pub fn open(ff: &'static Ffmpeg, path: &Path) -> Result<Input, String> {
-        let name = CString::new(path.to_string_lossy().as_bytes()).map_err(|_| "nome con uno zero".to_owned())?;
+    pub fn open(ff: &'static Ffmpeg, path: &Path) -> Result<Input, AvError> {
+        // uno zero nel nome: un file cosi' non puo' esserci
+        let name = CString::new(path.to_string_lossy().as_bytes())
+            .map_err(|_| AvError { code: ffmpeg::AVERROR_ENOENT, text: "nome con uno zero".into() })?;
         let mut ctx = ptr::null_mut();
         // SAFETY: ctx nullo, il nome e' una stringa C valida
         let err = unsafe { ff.format.avformat_open_input(&mut ctx, name.as_ptr(), ptr::null(), ptr::null_mut()) };
         if err < 0 {
-            return Err(ffmpeg::error_text(ff, err));
+            return Err(AvError::new(ff, err));
         }
         let input = Input { ff, ctx };
         // SAFETY: contesto appena aperto
         let err = unsafe { ff.format.avformat_find_stream_info(input.ctx, ptr::null_mut()) };
         if err < 0 {
-            return Err(ffmpeg::error_text(ff, err));
+            return Err(AvError::new(ff, err));
         }
         Ok(input)
+    }
+
+    /// C'e' un flusso di questo tipo, che si sappia decodificare o no.
+    pub fn has(&self, kind: AVMediaType::Type) -> bool {
+        // SAFETY: contesto aperto; nessun decodificatore richiesto
+        unsafe { self.ff.format.av_find_best_stream(self.ctx, kind, -1, -1, ptr::null_mut(), 0) >= 0 }
     }
 
     /// Il flusso migliore di questo tipo (FFmpeg sceglie: il piu' grande, o
@@ -376,8 +384,11 @@ pub(crate) mod tests {
 
         let hevc = Input::open(ff, &sample("prova-10bit.mkv")).unwrap();
         assert!(hevc.best(AVMediaType::AVMEDIA_TYPE_AUDIO).is_none(), "senza audio");
-        assert!(Input::open(ff, &sample("non-c-e.mp4")).is_err());
-        assert!(Input::open(ff, Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml").as_path()).is_err());
+        assert!(hevc.has(AVMediaType::AVMEDIA_TYPE_VIDEO) && !hevc.has(AVMediaType::AVMEDIA_TYPE_AUDIO));
+        // perche' non si apre: il codice di FFmpeg
+        let code = |path: &Path| Input::open(ff, path).err().map(|e| e.code);
+        assert_eq!(code(&sample("non-c-e.mp4")), Some(ffmpeg::AVERROR_ENOENT));
+        assert_eq!(code(&Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml")), Some(ffmpeg::AVERROR_INVALIDDATA));
     }
 
     #[test]

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use fumetto_render::{OFFSCREEN_FORMAT, Overlay, Pass, Renderer, wgpu};
 use nico_aspetto::Aspetto;
-use nicovideo::motore::{Player, Sound};
+use nicovideo::motore::{OpenError, Player, Sound, Trouble};
 use nicovideo::schermo::Screen;
 use nicovideo::stato::{Action, Ui};
 use nicovideo::ui::{self, Status, View};
@@ -39,7 +39,7 @@ impl Studio<'_> {
     /// durata del video.
     fn frame(&mut self, name: &str, at: f64) -> Result<Option<f64>, String> {
         let now = Instant::now();
-        let mut player = Player::open(&sample(name), Sound::Off)?;
+        let mut player = Player::open(&sample(name), Sound::Off).map_err(|e| format!("{name}: {e}"))?;
         player.seek(at, now);
         let start = Instant::now();
         loop {
@@ -88,8 +88,8 @@ pub fn video(out: &Path, size: (u32, u32), scale: f32, power: wgpu::PowerPrefere
     let mut u = ui(now);
     u.hover = Some(Action::Open);
     studio.shot("video-vuoto", &u, Status::default(), true)?;
-    let missing = "FFmpeg’s libraries are missing (libavutil.so.61 non c'e')";
-    studio.shot("video-senza-ffmpeg", &ui(now), Status { problem: Some(missing), ..Status::default() }, true)?;
+    let missing = OpenError::new(Trouble::NoFfmpeg, "libavutil.so.61 non c'e'");
+    studio.shot("video-senza-ffmpeg", &ui(now), Status { problem: Some(&missing), ..Status::default() }, true)?;
     if let Err(e) = nicovideo::ffmpeg::get() {
         println!("FFmpeg non c'e' ({e}): niente scatti con il video (rust/ffmpeg.sh)");
         return Ok(());
@@ -123,7 +123,8 @@ pub fn video(out: &Path, size: (u32, u32), scale: f32, power: wgpu::PowerPrefere
     studio.shot("video-10bit", &ui(now), ten, true)?;
     // un video che non si apre
     studio.screen.clear();
-    let broken = Status { problem: Some("Invalid data found when processing input"), ..paused };
+    let broken = OpenError::new(Trouble::Unreadable, "Invalid data found when processing input");
+    let broken = Status { problem: Some(&broken), ..paused };
     let mut u = ui(now);
     u.hover = Some(Action::Open);
     studio.shot("video-errore", &u, broken, true)?;

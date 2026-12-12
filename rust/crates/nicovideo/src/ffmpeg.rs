@@ -140,6 +140,27 @@ pub fn get() -> Result<&'static Ffmpeg, &'static str> {
     FFMPEG.get_or_init(Ffmpeg::load).as_ref().map_err(String::as_str)
 }
 
+/// Un errore di FFmpeg: il codice, e il testo che gli da' lui.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AvError {
+    pub code: i32,
+    pub text: String,
+}
+
+impl AvError {
+    pub fn new(ff: &Ffmpeg, code: i32) -> AvError {
+        AvError { code, text: error_text(ff, code) }
+    }
+}
+
+impl std::fmt::Display for AvError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
+impl std::error::Error for AvError {}
+
 /// Il codice d'errore di FFmpeg, come lo dice lui.
 pub fn error_text(ff: &Ffmpeg, code: i32) -> String {
     let mut buf = [0 as std::os::raw::c_char; 128];
@@ -152,6 +173,15 @@ pub fn error_text(ff: &Ffmpeg, code: i32) -> String {
 
 /// La fine del file (AVERROR_EOF, una macro: non sta nei tipi).
 pub const AVERROR_EOF: i32 = -(i32::from_le_bytes(*b"EOF "));
+
+/// Il file non c'e' (AVERROR(ENOENT): 2 su Linux, macOS e Windows).
+pub const AVERROR_ENOENT: i32 = -2;
+
+/// Niente permesso di leggerlo (AVERROR(EACCES): 13 su tutti e tre).
+pub const AVERROR_EACCES: i32 = -13;
+
+/// Dati senza senso: un formato che non si conosce, o un file rovinato.
+pub const AVERROR_INVALIDDATA: i32 = -(i32::from_le_bytes(*b"INDA"));
 
 /// "Riprova dopo": il decodificatore vuole altri pacchetti (AVERROR(EAGAIN);
 /// EAGAIN vale 11 dappertutto tranne che su macOS, dove vale 35).

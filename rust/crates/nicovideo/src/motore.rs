@@ -23,7 +23,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender, TryR
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use crate::ffmpeg::{self, AVMediaType, AVRational, Ffmpeg};
+use crate::ffmpeg::{self, AVMediaType, AVRational, AvError, Ffmpeg};
 use crate::fotogramma::{Picture, Scaler};
 use crate::media::{Decoder, Frame, Got, Info, Input, Packet, Stream};
 use crate::orologio::Clock;
@@ -36,6 +36,56 @@ const PACKETS: usize = 64;
 const PICTURES: usize = 3;
 /// L'audio decodificato in anticipo.
 const AUDIO_AHEAD: Duration = Duration::from_millis(500);
+
+/// Perche' un file non si apre (le parole per dirlo le sceglie l'interfaccia).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trouble {
+    /// Le librerie di FFmpeg mancano, o non sono quelle giuste.
+    NoFfmpeg,
+    /// Il file non c'e'.
+    Missing,
+    /// Niente permesso di leggerlo.
+    Denied,
+    /// Non sembra un video (un formato che non si conosce), o e' rovinato.
+    Unreadable,
+    /// Video o audio ci sono, ma in formati che non si sanno decodificare.
+    Unsupported,
+    /// Altro: lo dice il dettaglio.
+    Other,
+}
+
+/// Un file che non si apre: perche', e il dettaglio per chi cerca il guasto.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpenError {
+    pub trouble: Trouble,
+    pub detail: String,
+}
+
+impl OpenError {
+    pub fn new(trouble: Trouble, detail: impl Into<String>) -> OpenError {
+        OpenError { trouble, detail: detail.into() }
+    }
+}
+
+impl From<AvError> for OpenError {
+    fn from(e: AvError) -> OpenError {
+        let trouble = match e.code {
+            ffmpeg::AVERROR_ENOENT => Trouble::Missing,
+            ffmpeg::AVERROR_EACCES => Trouble::Denied,
+            ffmpeg::AVERROR_INVALIDDATA => Trouble::Unreadable,
+            _ => Trouble::Other,
+        };
+        OpenError::new(trouble, e.text)
+    }
+}
+
+impl std::fmt::Display for OpenError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.detail)
+    }
+}
+
+impl std::error::Error for OpenError {}
 
 /// Cosa chiede la finestra a chi legge.
 enum Command {
@@ -103,15 +153,17 @@ pub struct Player {
 
 impl Player {
     /// Apre `path`, fermo all'inizio (il primo fotogramma arriva subito).
-    pub fn open(path: &Path, sound: Sound) -> Result<Player, String> {
-        let ff = ffmpeg::get()?;
+    pub fn open(path: &Path, sound: Sound) -> Result<Player, OpenError> {
+        let ff = ffmpeg::get().map_err(|e| OpenError::new(Trouble::NoFfmpeg, e))?;
         let input = Input::open(ff, path)?;
-        let video = input.best(AVMediaType::AVMEDIA_TYPE_VIDEO);
-        let audio = input.best(AVMediaType::AVMEDIA_TYPE_AUDIO);
+        let (v, a) = (AVMediaType::AVMEDIA_TYPE_VIDEO, AVMediaType::AVMEDIA_TYPE_AUDIO);
+        let (video, audio) = (input.best(v), input.best(a));
         let info = input.info(video, audio);
         if video.is_none() && audio.is_none() {
-            return Err("nessun video ne' audio che si sappia leggere".into());
+            let trouble = if input.has(v) || input.has(a) { Trouble::Unsupported } else { Trouble::Unreadable };
+            return Err(OpenError::new(trouble, "nessun video ne' audio che si sappia leggere"));
         }
+        let other = |e: String| OpenError::new(Trouble::Other, e);
         // senza uscita audio si guarda lo stesso, in silenzio
         let (output, sink) = match (audio.is_some(), sound) {
             (false, _) | (true, Sound::Off) => (None, None),
@@ -134,25 +186,28 @@ impl Player {
         let (pictures_tx, pictures) = mpsc::sync_channel(PICTURES);
         let video_route = match video {
             Some(stream) => {
-                let decoder = input.decoder(stream)?;
+                let decoder = input.decoder(stream).map_err(other)?;
                 let (tx, rx) = mpsc::sync_channel(PACKETS);
-                threads.push(spawn("video", move || decode_video(ff, decoder, stream.time_base, rx, pictures_tx))?);
+                let work = move || decode_video(ff, decoder, stream.time_base, rx, pictures_tx);
+                threads.push(spawn("video", work).map_err(other)?);
                 Some((stream.index, tx))
             }
             None => None,
         };
         let audio_route = match (audio, &sink) {
             (Some(stream), Some(sink)) => {
-                let decoder = input.decoder(stream)?;
+                let decoder = input.decoder(stream).map_err(other)?;
                 let (tx, rx) = mpsc::sync_channel(PACKETS);
                 let (sink, quit) = (sink.clone(), quit.clone());
-                threads.push(spawn("audio", move || decode_audio(ff, decoder, stream, rx, sink, quit))?);
+                let work = move || decode_audio(ff, decoder, stream, rx, sink, quit);
+                threads.push(spawn("audio", work).map_err(other)?);
                 Some((stream.index, tx))
             }
             _ => None,
         };
         let reader_quit = quit.clone();
-        threads.push(spawn("lettura", move || read(ff, input, video_route, audio_route, command_rx, reader_quit))?);
+        let work = move || read(ff, input, video_route, audio_route, command_rx, reader_quit);
+        threads.push(spawn("lettura", work).map_err(other)?);
         Ok(Player {
             info,
             path: path.to_owned(),
@@ -614,9 +669,11 @@ mod tests {
     }
 
     #[test]
-    fn un_file_che_non_e_un_video() {
+    fn perche_un_file_non_si_apre() {
         let Some(_) = crate::ffmpeg::tests::ffmpeg() else { return };
+        let trouble = |path: &Path| Player::open(path, Sound::Off).err().map(|e| e.trouble);
         let not = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
-        assert!(Player::open(&not, Sound::Off).is_err());
+        assert_eq!(trouble(&not), Some(Trouble::Unreadable));
+        assert_eq!(trouble(&sample("non-c-e.mp4")), Some(Trouble::Missing));
     }
 }

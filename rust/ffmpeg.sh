@@ -41,7 +41,7 @@ scelte=(
     "--enable-demuxer=$demuxer" "--enable-decoder=$video,$audio" "--enable-parser=$parser"
 )
 # cambiano le scelte (o lo script): si rifa'
-impronta=$( (echo "$versione $commit"; printf '%s\n' "${scelte[@]}"; cat "$0") | sha256sum | cut -c1-16)
+impronta=$( (echo "$versione $commit"; printf '%s\n' "${scelte[@]}"; cat "$(basename "$0")") | sha256sum | cut -c1-16)
 
 sistema=${1:-}
 if [[ -z "$sistema" ]]; then
