@@ -298,14 +298,13 @@ impl Hub {
         }
     }
 
-    /// Il pacchetto di NicoHub e' nella cartella Download, aperto.
-    pub fn hub_saved(&mut self, now: Instant) {
-        let Some(update) = &mut self.hub_update else { return };
-        update.job = None;
-        update.saved = true;
-        let text =
-            format!("NicoHub {} {}", update.version, t("è nella cartella Download", "is in the Downloads folder"));
-        self.say(text, now);
+    /// Il pacchetto di NicoHub e' nella cartella Download, aperto (lo dice
+    /// il suo riquadro, dove si e' cliccato).
+    pub fn hub_saved(&mut self) {
+        if let Some(update) = &mut self.hub_update {
+            update.job = None;
+            update.saved = true;
+        }
     }
 
     /// L'installazione di `id` e' finita.
@@ -505,10 +504,9 @@ mod tests {
         assert!(h.start("nicoreader").is_none(), "gia' in corso");
         h.finished("nicoreader", Ok(reader("0.8.0")), now);
         assert!(h.start("nicoreader").is_some(), "mentre NicoHub si scarica, le app si installano");
-        h.hub_saved(now);
+        h.hub_saved();
         let update = h.hub_update.clone().unwrap();
         assert!(update.saved && update.job.is_none());
-        assert!(h.notice.as_ref().is_some_and(|n| n.text.contains("0.8.0")));
         assert!(!h.start_hub_update(now), "gia' scaricato: si riapre, non si riscarica");
     }
 

@@ -535,7 +535,7 @@ mod tests {
         let d = draw(&h, VIEW, &mut Estimate, Instant::now());
         assert!(texts(&d).iter().any(|t| t == "Scarica" || t == "Download"));
         assert!(h.start_hub_update(Instant::now()));
-        h.hub_saved(Instant::now());
+        h.hub_saved();
         let d = draw(&h, VIEW, &mut Estimate, Instant::now());
         assert!(texts(&d).iter().any(|t| t == "Apri" || t == "Open"));
         assert!(d.spots.iter().any(|(_, a)| *a == Action::UpdateHub), "si riapre");

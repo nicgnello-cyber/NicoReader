@@ -441,7 +441,7 @@ impl ApplicationHandler<Event> for HubApp {
             Event::HubDone(Ok(Done::Replaced)) => event_loop.exit(),
             Event::HubDone(Ok(Done::Saved(file))) => {
                 self.hub_saved = Some(file);
-                self.hub.hub_saved(Instant::now());
+                self.hub.hub_saved();
             }
             Event::HubDone(Err(why)) => self.hub.hub_failed(why),
         }

@@ -114,7 +114,7 @@ pub fn hub(out: &Path, size: (u32, u32), scale: f32, power: wgpu::PowerPreferenc
     let mut h = ready(vec![reader(version)]);
     h.hub_release("0.8.0", "0.7.1", HubWay::Save { size: 4_768_290 });
     h.start_hub_update(studio.now);
-    h.hub_saved(studio.now);
+    h.hub_saved();
     h.hover = Some(Action::UpdateHub);
     studio.shot("hub-scaricato", &h)?;
     let mut h = Hub::new(vec![reader(version)], look);
