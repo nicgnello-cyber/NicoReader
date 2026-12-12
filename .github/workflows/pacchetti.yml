@@ -1,21 +1,24 @@
-# I pacchetti di NicoHub e di NicoReader per Windows x64, Windows ARM64,
-# Linux x64 e macOS, fatti dagli stessi script che si usano a mano
+# I pacchetti di NicoHub, NicoReader e NicoVideo per Windows x64, Windows
+# ARM64, Linux x64 e macOS, fatti dagli stessi script che si usano a mano
 # (rust/pacchetto.ps1, rust/pacchetto.sh, rust/pacchetto-mac.sh). Finiscono
-# negli "Artifacts" dell'esecuzione, da scaricare.
+# negli "Artifacts" dell'esecuzione, da scaricare. FFmpeg per NicoVideo lo fa
+# rust/ffmpeg.sh (quello per Windows da Linux, nel job ffmpeg-windows), e si
+# rifa' solo se cambia lo script.
 #
 # Ogni app si pubblica da sola, con il suo tag e la sua versione (vedi il
 # README, "Pubblicare una versione"):
 # - "v0.7.2" e' NicoHub: una Release normale, l'ultima, con gli installer. I
 #   link del README (releases/latest/download/...) portano sempre a lei: da
 #   GitHub si scarica solo NicoHub.
-# - "nicoreader-v0.7.2" e' NicoReader: una pre-release (non diventa mai
-#   l'ultima) con i file che installa NicoHub. Poi la sua voce nel catalogo
-#   delle app, app.json nella pre-release "catalogo", che NicoHub legge a ogni
-#   avvio: e' cosi' che vede la versione nuova e la installa.
+# - "nicoreader-v0.7.2" e' NicoReader, "nicovideo-v0.1.0" NicoVideo: una
+#   pre-release (non diventa mai l'ultima) con i file che installa NicoHub.
+#   Poi la sua voce nel catalogo delle app, app.json nella pre-release
+#   "catalogo", che NicoHub legge a ogni avvio: e' cosi' che vede la versione
+#   nuova e la installa.
 #
 # Quando: a mano (Actions -> Pacchetti -> Run workflow, scegliendo i
 # sistemi e l'app), per i tag e per le pull request che toccano il codice
-# (con un tag solo l'app del tag, altrimenti tutte e due). Il repository e' pubblico,
+# (con un tag solo l'app del tag, altrimenti tutte). Il repository e' pubblico,
 # quindi i minuti di Actions non costano, macOS compreso.
 name: Pacchetti
 
@@ -30,14 +33,14 @@ on:
       app:
         description: "Quale app (come farebbe il suo tag, ma senza pubblicare)"
         type: choice
-        options: [tutte, nicohub, nicoreader]
+        options: [tutte, nicohub, nicoreader, nicovideo]
         default: tutte
       note:
         description: "Solo le note della Release dell'ultima versione di NicoHub (niente pacchetti)"
         type: boolean
         default: false
   push:
-    tags: ["v*", "nicoreader-v*"]
+    tags: ["v*", "nicoreader-v*", "nicovideo-v*"]
   pull_request:
     paths:
       - "rust/**"
@@ -45,15 +48,15 @@ on:
 
 env:
   # l'app del tag, o quella scelta a mano; vuoto (pull request, "tutte"):
-  # tutte e due
-  APP: ${{ startsWith(github.ref, 'refs/tags/nicoreader-v') && 'nicoreader' || (startsWith(github.ref, 'refs/tags/v') && 'nicohub' || (inputs.app != 'tutte' && inputs.app || '')) }}
+  # tutte
+  APP: ${{ startsWith(github.ref, 'refs/tags/nicoreader-v') && 'nicoreader' || (startsWith(github.ref, 'refs/tags/nicovideo-v') && 'nicovideo' || (startsWith(github.ref, 'refs/tags/v') && 'nicohub' || (inputs.app != 'tutte' && inputs.app || ''))) }}
 
 jobs:
   # Un'app pubblicata dal sito come Release normale diventerebbe l'ultima, al
   # posto di NicoHub: subito pre-release, prima dei pacchetti.
   pre-release:
     name: Pre-release
-    if: startsWith(github.ref, 'refs/tags/nicoreader-v')
+    if: startsWith(github.ref, 'refs/tags/nicoreader-v') || startsWith(github.ref, 'refs/tags/nicovideo-v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -65,8 +68,35 @@ jobs:
             gh release edit "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --prerelease --latest=false
           fi
 
+  # FFmpeg per Windows, fatto da Linux con llvm-mingw (rust/ffmpeg.sh)
+  ffmpeg-windows:
+    name: FFmpeg per Windows ${{ matrix.arch }}
+    if: (github.event_name != 'workflow_dispatch' || inputs.sistemi == 'tutti' || inputs.sistemi == 'windows') && !inputs.note
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        arch: [x64, arm64]
+    steps:
+      - uses: actions/checkout@v5
+
+      - run: sudo apt-get update && sudo apt-get install -y nasm
+
+      - uses: actions/cache@v4
+        with:
+          path: rust/vendor/ffmpeg/windows-${{ matrix.arch }}
+          key: ffmpeg-windows-${{ matrix.arch }}-${{ hashFiles('rust/ffmpeg.sh') }}
+
+      - run: ./rust/ffmpeg.sh windows-${{ matrix.arch }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-windows-${{ matrix.arch }}
+          path: rust/vendor/ffmpeg/windows-${{ matrix.arch }}
+          if-no-files-found: error
+
   windows:
     name: Windows ${{ matrix.arch }}
+    needs: ffmpeg-windows
     if: (github.event_name != 'workflow_dispatch' || inputs.sistemi == 'tutti' || inputs.sistemi == 'windows') && !inputs.note
     runs-on: windows-latest
     strategy:
@@ -84,9 +114,14 @@ jobs:
       - if: matrix.arch == 'arm64'
         run: rustup target add aarch64-pc-windows-msvc
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: ffmpeg-windows-${{ matrix.arch }}
+          path: rust/vendor/ffmpeg/windows-${{ matrix.arch }}
+
       # Inno Setup per l'installer di NicoHub: qui non deve mancare (a mano,
       # pacchetto.ps1 senza si ferma allo zip)
-      - if: env.APP != 'nicoreader'
+      - if: env.APP == '' || env.APP == 'nicohub'
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
@@ -135,6 +170,12 @@ jobs:
         with:
           workspaces: rust
 
+      # FFmpeg per NicoVideo (e per le sue prove)
+      - uses: actions/cache@v4
+        with:
+          path: rust/vendor/ffmpeg/linux-x64
+          key: ffmpeg-linux-x64-ubuntu-22.04-${{ hashFiles('rust/ffmpeg.sh') }}
+
       - run: ./rust/pacchetto.sh $APP
 
       - uses: actions/upload-artifact@v4
@@ -170,10 +211,16 @@ jobs:
         with:
           workspaces: rust
 
+      # FFmpeg per NicoVideo (e per le sue prove)
+      - uses: actions/cache@v4
+        with:
+          path: rust/vendor/ffmpeg/macos
+          key: ffmpeg-macos-${{ hashFiles('rust/ffmpeg.sh') }}
+
       - run: ./rust/pacchetto-mac.sh $APP
 
       # i volumi aperti dal Finder (application:openURLs:) arrivano davvero
-      - if: env.APP != 'nicohub'
+      - if: env.APP == '' || env.APP == 'nicoreader'
         run: ./rust/prova-finder.sh
 
       - uses: actions/upload-artifact@v4
@@ -198,6 +245,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: pacchetti
+          pattern: pacchetti-*
           merge-multiple: true
 
       # il tag deve dire la versione di NicoHub (v0.7.2 per version = "0.7.2"
@@ -237,12 +285,12 @@ jobs:
             gh release create "$GITHUB_REF_NAME" uscita/* --title "NicoHub ${GITHUB_REF_NAME#v}" --notes-file .github/note-release.md
           fi
 
-  # NicoReader: la pre-release con i file che installa NicoHub, e la sua voce
-  # nel catalogo.
-  nicoreader:
-    name: Release di NicoReader e catalogo
+  # Un'app di NicoHub (NicoReader, NicoVideo): la pre-release con i file che
+  # installa NicoHub, e la sua voce nel catalogo.
+  app:
+    name: Release dell'app e catalogo
     needs: [pre-release, windows, linux, macos]
-    if: startsWith(github.ref, 'refs/tags/nicoreader-v')
+    if: startsWith(github.ref, 'refs/tags/nicoreader-v') || startsWith(github.ref, 'refs/tags/nicovideo-v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -259,25 +307,34 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: pacchetti
+          pattern: pacchetti-*
           merge-multiple: true
 
-      # il tag deve dire la versione di NicoReader (nicoreader-v0.7.2 per
-      # version = "0.7.2" in rust/Cargo.toml)
-      - name: Nomi senza versione
+      # l'app del tag, e il tag deve dire la sua versione (nicoreader-v0.7.2
+      # per version = "0.7.2" in rust/Cargo.toml, nicovideo-v0.1.0 in
+      # rust/crates/nicovideo/Cargo.toml)
+      - name: Quale app
         run: |
-          versione=$(sed -n 's/^version = "\(.*\)"/\1/p' rust/Cargo.toml | head -n 1)
-          if [ "$GITHUB_REF_NAME" != "nicoreader-v$versione" ]; then
-            echo "il tag $GITHUB_REF_NAME non e' la versione di NicoReader ($versione)" >&2
+          case "$GITHUB_REF_NAME" in
+            nicoreader-v*) nome=NicoReader; toml=rust/Cargo.toml; modello=crates/fumetto/catalogo.json ;;
+            nicovideo-v*) nome=NicoVideo; toml=rust/crates/nicovideo/Cargo.toml; modello=crates/nicovideo/catalogo.json ;;
+          esac
+          versione=$(sed -n 's/^version = "\(.*\)"/\1/p' "$toml" | head -n 1)
+          if [ "$GITHUB_REF_NAME" != "${GITHUB_REF_NAME%%-v*}-v$versione" ]; then
+            echo "il tag $GITHUB_REF_NAME non e' la versione di $nome ($versione)" >&2
             exit 1
           fi
-          echo "VERSIONE=$versione" >> "$GITHUB_ENV"
+          { echo "NOME=$nome"; echo "VERSIONE=$versione"; echo "MODELLO=$modello"; } >> "$GITHUB_ENV"
+
+      - name: Nomi senza versione
+        run: |
           mkdir uscita
           cd pacchetti
           for arch in x64 arm64; do
-            mv "NicoReader-$versione-windows-$arch.zip" "../uscita/NicoReader-windows-$arch.zip"
+            mv "$NOME-$VERSIONE-windows-$arch.zip" "../uscita/$NOME-windows-$arch.zip"
           done
-          mv "NicoReader-$versione-linux-x64.tar.gz" ../uscita/NicoReader-linux-x64.tar.gz
-          mv "NicoReader-$versione-macos.dmg" ../uscita/NicoReader-macos.dmg
+          mv "$NOME-$VERSIONE-linux-x64.tar.gz" "../uscita/$NOME-linux-x64.tar.gz"
+          mv "$NOME-$VERSIONE-macos.dmg" "../uscita/$NOME-macos.dmg"
           ls -l ../uscita
 
       # pre-release, mai l'ultima; le note (se dal sito non se ne sono
@@ -285,7 +342,7 @@ jobs:
       - name: Pubblica
         run: |
           note=$(mktemp)
-          sed -e "s/@APP@/NicoReader/g" -e "s/@VERSIONE@/$VERSIONE/g" .github/note-app.md > "$note"
+          sed -e "s/@APP@/$NOME/g" -e "s/@VERSIONE@/$VERSIONE/g" .github/note-app.md > "$note"
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" uscita/* --clobber
             gh release edit "$GITHUB_REF_NAME" --prerelease --latest=false
@@ -294,15 +351,15 @@ jobs:
             fi
           else
             gh release create "$GITHUB_REF_NAME" uscita/* --prerelease --latest=false \
-              --title "NicoReader $VERSIONE" --notes-file "$note"
+              --title "$NOME $VERSIONE" --notes-file "$note"
           fi
 
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust
 
-      # la voce di NicoReader nel catalogo di prima (le altre app restano
-      # come sono), con misura e impronta dei file appena pubblicati
+      # la voce dell'app nel catalogo di prima (le altre app restano come
+      # sono), con misura e impronta dei file appena pubblicati
       - name: Catalogo
         run: |
           mkdir catalogo
@@ -313,7 +370,7 @@ jobs:
           if gh release view catalogo --json assets -q '.assets[].name' | grep -qx app.json; then
             gh release download catalogo --pattern app.json --dir catalogo
           fi
-          (cd rust && cargo run -q -p fumetto-strumenti -- catalogo crates/fumetto/catalogo.json \
+          (cd rust && cargo run -q -p fumetto-strumenti -- catalogo "$MODELLO" \
             "$VERSIONE" "$GITHUB_REF_NAME" ../uscita ../catalogo/app.json)
           cat catalogo/app.json
           gh release upload catalogo catalogo/app.json --clobber

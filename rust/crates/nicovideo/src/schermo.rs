@@ -236,9 +236,8 @@ impl Screen {
             self.planes = Some(self.make_planes(device, pic, wide, key));
         }
         let Some(planes) = &self.planes else { return };
-        for i in 0..pic.planes {
+        for (i, texture) in planes.textures.iter().enumerate().take(pic.planes) {
             let plane = pic.plane(i);
-            let texture = &planes.textures[i];
             let size = wgpu::Extent3d { width: plane.width, height: plane.height, depth_or_array_layers: 1 };
             if pic.bytes == 2 && !wide {
                 // senza texture a 16 bit: si scende a 8 bit

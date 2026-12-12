@@ -1905,6 +1905,7 @@ dependencies = [
  "pollster 1.0.1",
  "rfd",
  "winit",
+ "winresource",
 ]
 
 [[package]]

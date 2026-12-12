@@ -137,9 +137,11 @@ case "$sistema" in
         mkdir -p "$uscita/lib"
         cp -R "$lavoro/arm64/include" "$uscita/"
         for lib in "$lavoro"/arm64/lib/*.dylib; do
-            nome=$(basename "$lib")
             [[ -L "$lib" ]] && continue
-            lipo -create -output "$uscita/lib/$nome" "$lib" "$lavoro/x86_64/lib/$nome"
+            # il nome che cercano le altre: quello dell'install name
+            # (@rpath/libavutil.61.dylib), non quello lungo del file
+            nome=$(basename "$(otool -D "$lib" | tail -n 1)")
+            lipo -create -output "$uscita/lib/$nome" "$lib" "$lavoro/x86_64/lib/$(basename "$lib")"
             strip -x "$uscita/lib/$nome"
             codesign --force --sign - "$uscita/lib/$nome"
         done
@@ -153,6 +155,8 @@ rm -rf "$uscita/share"
 cp "$lavoro/sorgente/COPYING.LGPLv2.1" "$uscita/LICENSE.txt"
 cat > "$uscita/VERSION" << FINE
 FFmpeg $versione ($commit), LGPL 2.1 o successiva
+Il sorgente: https://github.com/FFmpeg/FFmpeg/tree/$commit
+Compilato da rust/ffmpeg.sh di https://github.com/nicgnello-cyber/NicoReader, con queste scelte.
 IMPRONTA=$impronta
 demuxer: $demuxer
 decoder: $video,$audio

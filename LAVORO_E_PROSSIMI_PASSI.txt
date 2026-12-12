@@ -1,5 +1,5 @@
 NICOREADER (prima: Fumetto) - lettore di fumetti, manga e webtoon
-Stato del progetto al 12 dicembre 2026 (NicoReader 0.7.1, NicoHub 0.7.3)
+Stato del progetto al 12 dicembre 2026 (NicoReader 0.7.1, NicoHub 0.7.3, NicoVideo 0.1.0)
 =====================================================================
 
 Dal 27 settembre il programma si chiama NicoReader e il progetto e'
@@ -1308,7 +1308,47 @@ Il capitolo 7 ne tiene la memoria e i numeri.
         registrava l'installer, che non c'e' piu': si fa "Apri con"; il
         README lo spiega). NicoHub potrebbe registrarli lui, per utente
         (HKCU\Software\Classes), installando NicoReader.
-     5. [ ] Il lettore video.
+     5. [~] NicoVideo, il lettore video (dal 12 dicembre; il motore scelto
+        per andare piu' forte e pesare meno). Passo 1 fatto, nella 0.1.0:
+        - FFmpeg 9.1 snello (rust/ffmpeg.sh): LGPL, librerie condivise, solo
+          contenitori (MKV, MP4/MOV, AVI, TS, FLV, OGG, ASF, ...),
+          decodificatori (H.264, HEVC, VP8, VP9, MPEG-1/2/4, VC-1, WMV,
+          Theora, MJPEG; AAC, MP3, Opus, Vorbis, FLAC, AC-3, E-AC-3, DTS,
+          TrueHD, ALAC, WMA, PCM) e parser che servono: 12 MB invece di 80
+          (4,6 MB compressi). Per Linux; per Windows x64 e ARM64 da Linux
+          con llvm-mingw (dipende solo dalla UCRT di Windows 10 e 11); per
+          macOS universale, sul Mac. Il commit del tag e' controllato.
+        - Rust: FFmpeg si carica mentre gira (libloading), dalle librerie
+          accanto all'eseguibile; tipi e funzioni li genera bindgen
+          (crates/nicovideo/genera-tipi.sh) e stanno nel repository: le prove
+          delle misure delle strutture girano a ogni compilazione, su ogni
+          sistema, e una libreria di un'altra versione principale non si usa.
+          Senza FFmpeg l'app si apre e dice cosa manca.
+        - Il motore (motore.rs): chi legge il file, chi decodifica il video e
+          chi l'audio, in thread a parte con code corte; i salti al punto
+          esatto (dal fotogramma chiave, poi via cio' che viene prima), con i
+          turni per buttare cio' che era in viaggio; l'audio con cpal
+          (WASAPI, CoreAudio, ALSA) e swresample, mezzo secondo avanti al
+          piu'; il video segue l'audio (orologio.rs), da solo se l'audio
+          non c'e' o finisce prima.
+        - La scheda video (schermo.rs, WGSL): i piani YUV in texture (a 16 bit
+          sopra gli 8, se la scheda le ha), in RGB con BT.601, 709 o 2020,
+          valori da TV o pieni; bilineare. I formati rari li converte swscale.
+        - I controlli (ui.rs): la barra in basso (avanti/pausa, il tempo, la
+          barra del tempo con il punto sotto il mouse, il volume, lo schermo
+          intero), il titolo in alto; spariscono guardando col mouse fermo,
+          con il puntatore. Tasti come negli altri lettori, il trascinare un
+          file, la rotella per il volume. Temi e grandezza comuni.
+        - Pacchetti: zip, tar.gz e dmg con FFmpeg dentro, che installa
+          NicoHub (catalogo: crates/nicovideo/catalogo.json, icona "video");
+          si pubblica col tag "nicovideo-v0.1.0". Scatti: fumetto-probe video.
+        Da fare piu' avanti: la decodifica con la scheda video (D3D11VA,
+        VideoToolbox, VA-API: per il 4K HEVC sui portatili), i sottotitoli,
+        la scelta delle tracce audio e dei sottotitoli, AV1 (con dav1d, o
+        rav1d come NicoReader), l'HDR (oggi si vede come SDR), le playlist,
+        aprire i video dal Finder (application:openURLs:, come NicoReader)
+        e su Windows con il doppio clic (i tipi di file), ricordare il
+        volume e dove si era arrivati.
   5. Distribuzione (capitolo 5).
 
   Da decidere tu, quando vuoi:

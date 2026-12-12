@@ -21,6 +21,7 @@ pub struct App {
 
 pub const NICOREADER: App = App { pacchetto: "fumetto", nome: "NicoReader" };
 pub const NICOHUB: App = App { pacchetto: "nicohub", nome: "NicoHub" };
+pub const NICOVIDEO: App = App { pacchetto: "nicovideo", nome: "NicoVideo" };
 /// I nomi dei file di licenza (all'inizio del nome: LICENSE-MIT, COPYING.txt...).
 const NOMI: [&str; 6] = ["LICENSE", "LICENCE", "COPYING", "NOTICE", "UNLICENSE", "license"];
 /// Quante cartelle sotto quella del pacchetto si cercano.

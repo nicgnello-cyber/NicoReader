@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# I pacchetti da distribuire di NicoHub e di NicoReader, per macOS.
+# I pacchetti da distribuire di NicoHub, NicoReader e NicoVideo, per macOS.
 #
 # Uso (nella cartella rust, su un Mac):
-#   ./pacchetto-mac.sh [nicohub|nicoreader] [--senza-prove]
+#   ./pacchetto-mac.sh [nicohub|nicoreader|nicovideo] [--senza-prove]
 #
-# Senza nome, tutte e due. Ognuna ha la sua versione: NicoHub quella di
-# crates/nicohub/Cargo.toml, NicoReader quella del workspace (Cargo.toml).
+# Senza nome, tutte. Ognuna ha la sua versione: NicoHub e NicoVideo quella
+# del loro Cargo.toml (crates/nicohub, crates/nicovideo), NicoReader quella
+# del workspace (Cargo.toml).
 #
 # Serve: Rust (rustup) con i due sistemi,
 #   rustup target add aarch64-apple-darwin x86_64-apple-darwin
@@ -27,6 +28,10 @@
 #      Contents/Frameworks, l'icona e le licenze in Contents/Resources/licenze,
 #      firmato "ad hoc") e dist/NicoReader-<versione>-macos.dmg, che installa
 #      NicoHub
+#   6. NicoVideo: FFmpeg in vendor/ffmpeg/macos se manca (ffmpeg.sh, Intel e
+#      Apple Silicon insieme); dist/NicoVideo.app (le librerie di FFmpeg in
+#      Contents/Frameworks, firmato "ad hoc") e
+#      dist/NicoVideo-<versione>-macos.dmg, che installa NicoHub
 #
 # L'ingranditore AI sta gia' dentro l'eseguibile (i pesi, circa 1,2 MB): non serve
 # scaricare niente.
@@ -34,16 +39,19 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 prove=1
-hub=1
-reader=1
+app=""
 for arg in "$@"; do
     case "$arg" in
         --senza-prove) prove=0 ;;
-        nicohub) reader=0 ;;
-        nicoreader) hub=0 ;;
-        *) echo "uso: ./pacchetto-mac.sh [nicohub|nicoreader] [--senza-prove]" >&2; exit 2 ;;
+        nicohub | nicoreader | nicovideo) app=$arg ;;
+        *) echo "uso: ./pacchetto-mac.sh [nicohub|nicoreader|nicovideo] [--senza-prove]" >&2; exit 2 ;;
     esac
 done
+
+# Si fa l'app `$1`: quella chiesta, o tutte.
+vuole() {
+    [[ -z "$app" || "$app" == "$1" ]]
+}
 
 # il Mac piu' vecchio che si accetta (Apple Silicon parte comunque da 11)
 export MACOSX_DEPLOYMENT_TARGET=10.15
@@ -151,15 +159,52 @@ pacchetto_reader() {
     dmg "$app" "dist/NicoReader-$versione-macos.dmg"
 }
 
-if (( prove || reader )); then
+# NicoVideo: l'app universale con le librerie di FFmpeg, e il suo dmg (lo
+# installa NicoHub).
+pacchetto_video() {
+    local versione app=dist/NicoVideo.app ffmpeg=vendor/ffmpeg/macos
+    versione=$(versione_di crates/nicovideo/Cargo.toml)
+    rm -rf "$app"
+    mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks" "$app/Contents/Resources/licenze/ffmpeg"
+    universale nicovideo "$app/Contents/MacOS/nicovideo"
+    cp "$ffmpeg"/lib/*.dylib "$app/Contents/Frameworks/"
+    sed "s/@VERSIONE@/$versione/g" crates/nicovideo/risorse/macos/Info.plist > "$app/Contents/Info.plist"
+    cp crates/nicovideo/risorse/macos/nicovideo.icns "$app/Contents/Resources/"
+    cp "$ffmpeg/LICENSE.txt" "$app/Contents/Resources/licenze/ffmpeg/LICENSE.txt"
+    cp "$ffmpeg/VERSION" "$app/Contents/Resources/licenze/ffmpeg/VERSION.txt"
+    cp crates/fumetto-render/caratteri/OFL-*.txt "$app/Contents/Resources/licenze/"
+    cp ../LICENSE-MIT "$app/Contents/Resources/licenze/NicoVideo-LICENSE-MIT.txt"
+    cp ../LICENSE-APACHE "$app/Contents/Resources/licenze/NicoVideo-LICENSE-APACHE.txt"
+    local librerie
+    librerie=$(cargo run -q -p fumetto-strumenti -- licenze-video "$versione" "$app/Contents/Resources/licenze/terze-parti.txt" "${sistemi[@]}")
+    plutil -lint "$app/Contents/Info.plist" > /dev/null
+    # Firma "ad hoc": prima le librerie, poi il pacchetto che le contiene.
+    for lib in "$app"/Contents/Frameworks/*.dylib; do
+        codesign --force --sign - "$lib"
+    done
+    codesign --force --sign - "$app"
+    codesign --verify --strict "$app"
+    echo
+    echo "Fatto -> $app  (~$(du -sm "$app" | cut -f1) MB, $librerie librerie nelle licenze)"
+    dmg "$app" "dist/NicoVideo-$versione-macos.dmg"
+}
+
+if (( prove )) || vuole nicoreader; then
     prepara_pdfium
+fi
+# FFmpeg per NicoVideo (e per le sue prove): la prima volta qualche minuto
+if (( prove )) || vuole nicovideo; then
+    ./ffmpeg.sh macos
 fi
 if (( prove )); then
     cargo test --workspace --quiet
 fi
-if (( hub )); then
+if vuole nicohub; then
     pacchetto_hub
 fi
-if (( reader )); then
+if vuole nicoreader; then
     pacchetto_reader
+fi
+if vuole nicovideo; then
+    pacchetto_video
 fi

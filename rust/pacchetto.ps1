@@ -1,10 +1,11 @@
-# I pacchetti da distribuire di NicoHub e di NicoReader, per Windows.
+# I pacchetti da distribuire di NicoHub, NicoReader e NicoVideo, per Windows.
 #
 # Uso (nella cartella rust):
-#   powershell -ExecutionPolicy Bypass -File pacchetto.ps1 [-App nicohub|nicoreader] [-SenzaProve] [-Arch x64|arm64]
+#   powershell -ExecutionPolicy Bypass -File pacchetto.ps1 [-App nicohub|nicoreader|nicovideo] [-SenzaProve] [-Arch x64|arm64]
 #
-# Senza -App, tutte e due. Ognuna ha la sua versione: NicoHub quella di
-# crates\nicohub\Cargo.toml, NicoReader quella del workspace (Cargo.toml).
+# Senza -App, tutte. Ognuna ha la sua versione: NicoHub e NicoVideo quella del
+# loro Cargo.toml (crates\nicohub, crates\nicovideo), NicoReader quella del
+# workspace (Cargo.toml).
 #
 # Senza -Arch, per l'architettura del PC su cui gira. -Arch arm64 fa la
 # versione per Windows su ARM (Snapdragon X, Surface Pro e simili): da un PC
@@ -24,11 +25,15 @@
 #      controllato con SHA-256; quella x64 sta gia' nel repository);
 #      dist\NicoReader\ (NicoReader.exe, pdfium.dll per i PDF e licenze\) e
 #      dist\NicoReader-<versione>-windows-<arch>.zip, che installa NicoHub
+#   4. NicoVideo: dist\NicoVideo\ (NicoVideo.exe, le librerie di FFmpeg e
+#      licenze\) e dist\NicoVideo-<versione>-windows-<arch>.zip, che installa
+#      NicoHub. FFmpeg per Windows si fa da Linux (./ffmpeg.sh windows-x64, o
+#      windows-arm64: con WSL, o lo fa la CI) in vendor\ffmpeg\windows-<arch>
 #
 # L'ingranditore AI sta gia' dentro l'eseguibile (i pesi, circa 1,2 MB): non serve
 # scaricare niente.
 param(
-    [ValidateSet("", "nicohub", "nicoreader")][string]$App = "",
+    [ValidateSet("", "nicohub", "nicoreader", "nicovideo")][string]$App = "",
     [switch]$SenzaProve,
     [ValidateSet("", "x64", "arm64")][string]$Arch = ""
 )
@@ -143,10 +148,41 @@ function PacchettoReader {
     Write-Host "Pacchetto -> $zip  ($z MB da scaricare)" -ForegroundColor Green
 }
 
+# NicoVideo: le librerie di FFmpeg accanto all'eseguibile, con la loro
+# licenza (LGPL) e da dove viene il sorgente.
+function PacchettoVideo {
+    $ffmpeg = "vendor\ffmpeg\windows-$Arch"
+    if (-not (Test-Path "$ffmpeg\bin\avcodec-*.dll")) {
+        throw "manca FFmpeg in $ffmpeg (da Linux: ./ffmpeg.sh windows-$Arch)"
+    }
+    cargo build --release -p nicovideo @build
+    if ($LASTEXITCODE -ne 0) { throw "compilazione di NicoVideo fallita (exit $LASTEXITCODE)" }
+    $versione = Versione "crates\nicovideo\Cargo.toml"
+    $dist = "dist\NicoVideo"
+    Remove-Item $dist -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force "$dist\licenze\ffmpeg" | Out-Null
+    Copy-Item "$release\nicovideo.exe" "$dist\NicoVideo.exe"
+    Copy-Item "$ffmpeg\bin\*.dll" $dist
+    Copy-Item "$ffmpeg\LICENSE.txt" "$dist\licenze\ffmpeg\LICENSE.txt"
+    Copy-Item "$ffmpeg\VERSION" "$dist\licenze\ffmpeg\VERSION.txt"
+    Copy-Item "crates\fumetto-render\caratteri\OFL-*.txt" "$dist\licenze\"
+    Copy-Item "..\LICENSE-MIT" "$dist\licenze\NicoVideo-LICENSE-MIT.txt"
+    Copy-Item "..\LICENSE-APACHE" "$dist\licenze\NicoVideo-LICENSE-APACHE.txt"
+    $librerie = cargo run -q -p fumetto-strumenti -- licenze-video $versione "$dist\licenze\terze-parti.txt" $triple
+    if ($LASTEXITCODE -ne 0) { throw "licenze di NicoVideo non scritte (exit $LASTEXITCODE)" }
+    $mb = [math]::Round(((Get-ChildItem $dist -Recurse -File | Measure-Object Length -Sum).Sum / 1MB), 1)
+    Write-Host ""
+    Write-Host "Fatto -> $dist\NicoVideo.exe  ($mb MB, $librerie librerie nelle licenze)" -ForegroundColor Green
+    $zip = "dist\NicoVideo-$versione-windows-$Arch.zip"
+    $z = Zip $dist $zip
+    Write-Host "Pacchetto -> $zip  ($z MB da scaricare)" -ForegroundColor Green
+}
+
 # le prove si possono fare solo su un PC della stessa architettura
 if (-not $SenzaProve -and $qui -eq $Arch) {
     cargo test --workspace --quiet
     if ($LASTEXITCODE -ne 0) { throw "le prove non passano" }
 }
-if ($App -ne "nicoreader") { PacchettoHub }
-if ($App -ne "nicohub") { PacchettoReader }
+if ($App -in "", "nicohub") { PacchettoHub }
+if ($App -in "", "nicoreader") { PacchettoReader }
+if ($App -in "", "nicovideo") { PacchettoVideo }

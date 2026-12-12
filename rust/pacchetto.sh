@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# I pacchetti da distribuire di NicoHub e di NicoReader, per Linux.
+# I pacchetti da distribuire di NicoHub, NicoReader e NicoVideo, per Linux.
 #
 # Uso (nella cartella rust):
-#   ./pacchetto.sh [nicohub|nicoreader] [--senza-prove]
+#   ./pacchetto.sh [nicohub|nicoreader|nicovideo] [--senza-prove]
 #
-# Senza nome, tutte e due. Ognuna ha la sua versione: NicoHub quella di
-# crates/nicohub/Cargo.toml, NicoReader quella del workspace (Cargo.toml).
+# Senza nome, tutte. Ognuna ha la sua versione: NicoHub e NicoVideo quella
+# del loro Cargo.toml (crates/nicohub, crates/nicovideo), NicoReader quella
+# del workspace (Cargo.toml).
 #
 # Serve: Rust (rustup), nasm (su x86_64), curl e tar.
 #
@@ -24,6 +25,10 @@
 #      icona.png, nicoreader.desktop e installa.sh per il menu delle
 #      applicazioni, e licenze/) e
 #      dist/NicoReader-<versione>-linux-<arch>.tar.gz, che installa NicoHub
+#   5. NicoVideo: FFmpeg in vendor/ffmpeg/linux-<arch> se manca (ffmpeg.sh);
+#      dist/NicoVideo/ (nicovideo, le librerie di FFmpeg, icona.png,
+#      nicovideo.desktop e installa.sh, licenze/) e
+#      dist/NicoVideo-<versione>-linux-<arch>.tar.gz, che installa NicoHub
 #
 # L'ingranditore AI sta gia' dentro l'eseguibile (i pesi, circa 1,2 MB): non serve
 # scaricare niente.
@@ -31,16 +36,19 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 prove=1
-hub=1
-reader=1
+app=""
 for arg in "$@"; do
     case "$arg" in
         --senza-prove) prove=0 ;;
-        nicohub) reader=0 ;;
-        nicoreader) hub=0 ;;
-        *) echo "uso: ./pacchetto.sh [nicohub|nicoreader] [--senza-prove]" >&2; exit 2 ;;
+        nicohub | nicoreader | nicovideo) app=$arg ;;
+        *) echo "uso: ./pacchetto.sh [nicohub|nicoreader|nicovideo] [--senza-prove]" >&2; exit 2 ;;
     esac
 done
+
+# Si fa l'app `$1`: quella chiesta, o tutte.
+vuole() {
+    [[ -z "$app" || "$app" == "$1" ]]
+}
 
 case "$(uname -m)" in
     x86_64) arch=x64; triple=x86_64-unknown-linux-gnu
@@ -170,15 +178,53 @@ pacchetto_reader() {
     echo "Pacchetto -> $pacchetto  ($(du -h "$pacchetto" | cut -f1) da scaricare)"
 }
 
-if (( prove || reader )); then
+# NicoVideo: le librerie di FFmpeg accanto all'eseguibile, con la loro
+# licenza (LGPL) e da dove viene il sorgente.
+pacchetto_video() {
+    cargo build --release -p nicovideo
+    local versione dist=dist/NicoVideo ffmpeg="vendor/ffmpeg/linux-$arch"
+    versione=$(versione_di crates/nicovideo/Cargo.toml)
+    rm -rf "$dist"
+    mkdir -p "$dist/licenze/ffmpeg"
+    cp target/release/nicovideo "$dist/nicovideo"
+    cp "$ffmpeg"/lib/*.so.* "$dist/"
+    cp crates/nicovideo/risorse/icona.png "$dist/"
+    # il menu delle applicazioni e i video da aprire con NicoVideo:
+    # ./installa.sh nella cartella dove l'ha messo NicoHub
+    cp crates/nicovideo/risorse/linux/nicovideo.desktop "$dist/"
+    install -m 755 crates/nicovideo/risorse/linux/installa.sh "$dist/"
+    cp "$ffmpeg/LICENSE.txt" "$dist/licenze/ffmpeg/LICENSE.txt"
+    cp "$ffmpeg/VERSION" "$dist/licenze/ffmpeg/VERSION.txt"
+    cp crates/fumetto-render/caratteri/OFL-*.txt "$dist/licenze/"
+    cp ../LICENSE-MIT "$dist/licenze/NicoVideo-LICENSE-MIT.txt"
+    cp ../LICENSE-APACHE "$dist/licenze/NicoVideo-LICENSE-APACHE.txt"
+    local librerie
+    librerie=$(cargo run -q -p fumetto-strumenti -- licenze-video "$versione" "$dist/licenze/terze-parti.txt" "$triple")
+    echo
+    echo "Fatto -> $dist/nicovideo  (~$(du -sm "$dist" | cut -f1) MB, $librerie librerie nelle licenze)"
+
+    local pacchetto="dist/NicoVideo-$versione-linux-$arch.tar.gz"
+    rm -f "$pacchetto"
+    tar -czf "$pacchetto" -C dist NicoVideo
+    echo "Pacchetto -> $pacchetto  ($(du -h "$pacchetto" | cut -f1) da scaricare)"
+}
+
+if (( prove )) || vuole nicoreader; then
     prepara_pdfium
+fi
+# FFmpeg per NicoVideo (e per le sue prove): la prima volta un paio di minuti
+if (( prove )) || vuole nicovideo; then
+    ./ffmpeg.sh "linux-$arch"
 fi
 if (( prove )); then
     cargo test --workspace --quiet
 fi
-if (( hub )); then
+if vuole nicohub; then
     pacchetto_hub
 fi
-if (( reader )); then
+if vuole nicoreader; then
     pacchetto_reader
+fi
+if vuole nicovideo; then
+    pacchetto_video
 fi

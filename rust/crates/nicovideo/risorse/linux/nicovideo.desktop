@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=NicoVideo
+GenericName=Video Player
+GenericName[it]=Lettore video
+Comment=Watch videos and listen to music
+Comment[it]=Guarda video e ascolta musica
+Keywords=video;movie;film;player;mkv;mp4;
+Keywords[it]=video;film;filmato;lettore;mkv;mp4;
+# Exec lo riscrive installa.sh con il percorso dell'eseguibile
+Exec=nicovideo %f
+Icon=nicovideo
+Terminal=false
+Categories=AudioVideo;Video;Player;
+MimeType=video/mp4;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;video/x-ms-wmv;video/x-flv;video/mp2t;video/mpeg;video/ogg;video/3gpp;audio/mpeg;audio/mp4;audio/aac;audio/flac;audio/ogg;audio/opus;audio/x-wav;audio/x-ms-wma;
+# il nome che la finestra dichiara (finestra.rs, with_name)
+StartupWMClass=nicovideo

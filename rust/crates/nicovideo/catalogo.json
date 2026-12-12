@@ -1,0 +1,15 @@
+{
+  "id": "nicovideo",
+  "name": "NicoVideo",
+  "icon": "video",
+  "description": {
+    "it": "Video e musica: MKV, MP4, WebM, AVI e quasi tutto il resto, con la scheda video",
+    "en": "Videos and music: MKV, MP4, WebM, AVI and nearly everything else, on the graphics card"
+  },
+  "files": {
+    "windows-x64": { "asset": "NicoVideo-windows-x64.zip", "run": "NicoVideo.exe" },
+    "windows-arm64": { "asset": "NicoVideo-windows-arm64.zip", "run": "NicoVideo.exe" },
+    "macos": { "asset": "NicoVideo-macos.dmg", "run": "NicoVideo.app" },
+    "linux-x64": { "asset": "NicoVideo-linux-x64.tar.gz", "run": "NicoVideo/nicovideo" }
+  }
+}

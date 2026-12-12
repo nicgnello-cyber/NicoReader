@@ -34,6 +34,14 @@ folder it can't write to) the button downloads the installer into the
 Downloads folder and opens it. The theme and the interface size you choose
 there apply to every app.
 
+The apps in NicoHub: **NicoReader**, for comics, manga and webtoons (this
+README), and **NicoVideo**, the video player: MKV, MP4, WebM, AVI, MOV and
+nearly everything else, with a trimmed-down FFmpeg (the decoders of VLC) and
+the graphics card that converts and resizes the frames. The controls are the
+usual ones: a click or Space plays and pauses, the arrows skip 5 seconds and
+change the volume, F or a double click goes full screen, and a video opens
+by dropping it on the window.
+
 | System | NicoHub |
 |---|---|
 | **Windows** (most PCs) | [NicoHub-windows-x64-setup.exe](https://github.com/nicgnello-cyber/NicoReader/releases/latest/download/NicoHub-windows-x64-setup.exe) |
@@ -252,18 +260,25 @@ checks both.
 
 On Linux and macOS the PDF tests need pdfium in `vendor/pdfium/`:
 `pacchetto.sh` and `pacchetto-mac.sh` download it the first time they run.
+On Linux NicoVideo's sound needs the ALSA headers (`libasound2-dev`).
+NicoVideo uses its own trimmed-down FFmpeg 9.1 (LGPL, shared libraries, 12 MB
+instead of 80), loaded while it runs: `./ffmpeg.sh` builds it in
+`vendor/ffmpeg/` for this system (`./ffmpeg.sh windows-x64` or
+`windows-arm64` builds the Windows one from Linux), and NicoVideo's tests
+that need it are skipped without it.
 
 The packages to distribute, each app with its own version (NicoHub: the zip
 and the installer for Windows, the AppImage and the tar.gz for Linux, the dmg
-for macOS; NicoReader: the zip, the tar.gz and the dmg that NicoHub installs):
+for macOS; NicoReader and NicoVideo: the zip, the tar.gz and the dmg that
+NicoHub installs):
 
     powershell -ExecutionPolicy Bypass -File pacchetto.ps1               (Windows x64)
     powershell -ExecutionPolicy Bypass -File pacchetto.ps1 -Arch arm64   (Windows ARM64)
     ./pacchetto.sh                                                       (Linux)
     ./pacchetto-mac.sh                                                   (macOS)
 
-Add `-App nicohub` or `-App nicoreader` (`nicohub` or `nicoreader` with the
-two `.sh` scripts) for one app only. NicoHub's Windows installer needs Inno
+Add `-App nicohub`, `-App nicoreader` or `-App nicovideo` (`nicohub`,
+`nicoreader` or `nicovideo` with the two `.sh` scripts) for one app only. NicoHub's Windows installer needs Inno
 Setup 6 (`winget install JRSoftware.InnoSetup`); without it, `pacchetto.ps1`
 says so and builds only the zip.
 
@@ -279,6 +294,7 @@ Each app is published on its own, with its own tag:
 |---|---|---|
 | NicoHub | `rust/crates/nicohub/Cargo.toml` | `v0.7.3` |
 | NicoReader | `rust/Cargo.toml` (the workspace's) | `nicoreader-v0.7.1` |
+| NicoVideo | `rust/crates/nicovideo/Cargo.toml` | `nicovideo-v0.1.0` |
 
 Raise the app's `version`, merge, then create its tag, either from the GitHub
 website (Releases → Draft a new release → tag, create on publish → Publish
@@ -295,10 +311,11 @@ doesn't match the version).
   `.github/note-release.md` if the Release has none. It becomes the latest
   Release, and NicoHub already installed offers to update itself. To rewrite
   only the notes of the current version: Run workflow with "note" checked.
-- **NicoReader** (`nicoreader-v*`): its Release is turned into a pre-release
-  (it never becomes the latest one: from GitHub you download only NicoHub),
-  with the notes from `.github/note-app.md` if it has none. Then Actions
-  writes NicoReader's entry (version, files, sizes and SHA-256) into the
+- **NicoReader** (`nicoreader-v*`) and **NicoVideo** (`nicovideo-v*`): the
+  app's Release is turned into a pre-release (it never becomes the latest
+  one: from GitHub you download only NicoHub), with the notes from
+  `.github/note-app.md` if it has none. Then Actions writes the app's entry
+  (version, files, sizes and SHA-256) into the
   catalog, `app.json` in the `catalogo` pre-release, created the first time;
   the other apps' entries stay as they are. NicoHub reads it at each launch
   and offers the update.

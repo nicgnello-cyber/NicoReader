@@ -19,6 +19,9 @@ pollster = "1.0.1"
 rfd = "0.17.2"
 winit = "0.30"
 
+[build-dependencies]
+winresource = { version = "0.1.31", default-features = false }
+
 [dev-dependencies]
 # per controllare il programma della scheda video senza scheda video
 naga = { version = "30.0.1", features = ["wgsl-in"] }

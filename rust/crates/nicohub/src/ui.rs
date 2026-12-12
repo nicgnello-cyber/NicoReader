@@ -55,6 +55,7 @@ fn inside([x, y, w, h]: [f32; 4], px: f32, py: f32) -> bool {
 pub fn app_icon(name: &str) -> Icon {
     match name {
         "libreria" => Icon::Shelf,
+        "video" => Icon::Film,
         _ => Icon::Grid,
     }
 }
@@ -544,6 +545,7 @@ mod tests {
     #[test]
     fn l_icona_di_un_app() {
         assert_eq!(app_icon("libreria"), Icon::Shelf);
+        assert_eq!(app_icon("video"), Icon::Film);
         assert_eq!(app_icon("sconosciuta"), Icon::Grid);
     }
 }

@@ -266,6 +266,26 @@ pub(crate) mod tests {
         }
     }
 
+    /// Il modello di NicoVideo (crates/nicovideo/catalogo.json), pubblicato
+    /// nel catalogo dove c'e' gia' NicoReader: ci sono tutte e due.
+    #[test]
+    fn il_modello_di_nicovideo_accanto_a_nicoreader() {
+        let packed = &mut |_: &str| Ok(nico_rilasci::catalogo::Packed { size: 9_000_000, sha256: [3; 32] });
+        let reader = include_bytes!("../../fumetto/catalogo.json");
+        let video = include_bytes!("../../nicovideo/catalogo.json");
+        let json = nico_rilasci::catalogo::publish(None, reader, "0.7.1", "nicoreader-v0.7.1", packed).unwrap();
+        let json = nico_rilasci::catalogo::publish(Some(&json), video, "0.1.0", "nicovideo-v0.1.0", packed).unwrap();
+        let c = Catalog::parse(&json).expect("si legge");
+        let ids: Vec<&str> = c.apps.iter().map(|a| a.id.as_str()).collect();
+        assert_eq!(ids, ["nicoreader", "nicovideo"]);
+        for system in ["linux-x64", "macos", "windows-arm64", "windows-x64"] {
+            let offers = c.offers(system);
+            assert_eq!(offers.len(), 2, "{system}");
+            assert!(offers[1].asset.url.contains("/nicovideo-v0.1.0/NicoVideo-"));
+        }
+        assert_eq!(c.apps[1].icon, "video");
+    }
+
     #[test]
     fn nomi_e_percorsi_sicuri() {
         assert!(safe_id("nicoreader") && safe_id("lettore-video-2"));
