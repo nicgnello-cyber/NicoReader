@@ -21,9 +21,9 @@ use rav1d::src::lib::{
 use crate::ffmpeg;
 use crate::media::{Got, Packet, Params};
 
-/// dav1d risponde "riprova" con -EAGAIN (11 anche su macOS e Windows: e'
-/// il suo, non quello del sistema).
-const EAGAIN: i32 = 11;
+/// rav1d risponde "riprova" con -EAGAIN, quello del sistema: 11, ma 35 su
+/// macOS (come FFmpeg).
+const EAGAIN: i32 = -ffmpeg::AVERROR_EAGAIN;
 
 /// Un fotogramma di rav1d: i suoi piani, finche' non lo si lascia (in una
 /// scatola: la struttura di dav1d e' grande, e viaggia fra i thread).

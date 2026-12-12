@@ -24,8 +24,9 @@ use rav1d::src::lib::{
 
 use crate::decode::{DecodeError, Page};
 
-/// dav1d risponde "riprova" con -EAGAIN.
-const EAGAIN: i32 = 11;
+/// dav1d risponde "riprova" con -EAGAIN, quello del sistema: 11, ma 35 su
+/// macOS (rav1d usa libc::EAGAIN).
+const EAGAIN: i32 = if cfg!(target_os = "macos") { 35 } else { 11 };
 
 pub fn is_avif(data: &[u8]) -> bool {
     data.len() >= 12 && &data[4..8] == b"ftyp" && matches!(&data[8..12], b"avif" | b"avis")
