@@ -14,4 +14,5 @@ nico-aspetto = { path = "../nico-aspetto" }
 nico-rilasci = { path = "../nico-rilasci" }
 nico-stile = { path = "../nico-stile" }
 nicohub = { path = "../nicohub" }
+nicovideo = { path = "../nicovideo" }
 pollster = "1.0.1"

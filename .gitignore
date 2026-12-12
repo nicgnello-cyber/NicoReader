@@ -12,6 +12,9 @@ rust/vendor/pdfium/linux-arm64/
 rust/vendor/pdfium/mac-univ/
 # appimagetool, per l'AppImage: lo scarica pacchetto.sh
 rust/vendor/appimagetool/
+# FFmpeg per NicoVideo, e llvm-mingw per farlo per Windows: li fa ffmpeg.sh
+rust/vendor/ffmpeg/
+rust/vendor/llvm-mingw/
 
 # pagine di prova: fumetti veri, protetti da diritto d'autore, e pesanti
 scan per prove/

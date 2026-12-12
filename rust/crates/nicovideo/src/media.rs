@@ -1,0 +1,416 @@
+//! Un video aperto con FFmpeg: il file, i suoi flussi (il video e l'audio
+//! migliori), i decodificatori, i pacchetti e i fotogrammi. Ogni oggetto di
+//! FFmpeg sta in una struttura che lo libera quando non serve piu': fuori da
+//! qui niente puntatori.
+
+use std::ffi::{CStr, CString};
+use std::path::Path;
+use std::ptr;
+
+use crate::ffmpeg::{self, AVMediaType, AVRational, Ffmpeg};
+
+/// Quanto dura e cosa c'e' dentro.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Info {
+    /// In secondi, se il contenitore lo dice.
+    pub duration: Option<f64>,
+    pub video: Option<VideoInfo>,
+    pub audio: Option<AudioInfo>,
+    /// Il titolo scritto nel file, se c'e'.
+    pub title: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct VideoInfo {
+    pub width: u32,
+    pub height: u32,
+    /// Larghezza / altezza come si vede (con i pixel non quadrati).
+    pub aspect: f64,
+    pub codec: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct AudioInfo {
+    pub rate: u32,
+    pub channels: u32,
+    pub codec: String,
+}
+
+/// Un tempo di FFmpeg in secondi; `None` se manca.
+pub fn seconds(ts: i64, base: AVRational) -> Option<f64> {
+    (ts != ffmpeg::AV_NOPTS_VALUE && base.den != 0).then(|| ts as f64 * base.num as f64 / base.den as f64)
+}
+
+/// Il file aperto.
+pub struct Input {
+    ff: &'static Ffmpeg,
+    ctx: *mut ffmpeg::AVFormatContext,
+}
+
+// SAFETY: il contesto si usa da un thread alla volta (quello che legge)
+unsafe impl Send for Input {}
+
+impl Drop for Input {
+    fn drop(&mut self) {
+        // SAFETY: aperto da avformat_open_input, chiuso una volta sola
+        unsafe { self.ff.format.avformat_close_input(&mut self.ctx) };
+    }
+}
+
+/// Un flusso del file: il suo numero e la sua base dei tempi.
+#[derive(Clone, Copy, Debug)]
+pub struct Stream {
+    pub index: i32,
+    pub time_base: AVRational,
+}
+
+impl Input {
+    /// Apre `path` e ne legge l'inizio per capire cosa contiene.
+    pub fn open(ff: &'static Ffmpeg, path: &Path) -> Result<Input, String> {
+        let name = CString::new(path.to_string_lossy().as_bytes()).map_err(|_| "nome con uno zero".to_owned())?;
+        let mut ctx = ptr::null_mut();
+        // SAFETY: ctx nullo, il nome e' una stringa C valida
+        let err = unsafe { ff.format.avformat_open_input(&mut ctx, name.as_ptr(), ptr::null(), ptr::null_mut()) };
+        if err < 0 {
+            return Err(ffmpeg::error_text(ff, err));
+        }
+        let input = Input { ff, ctx };
+        // SAFETY: contesto appena aperto
+        let err = unsafe { ff.format.avformat_find_stream_info(input.ctx, ptr::null_mut()) };
+        if err < 0 {
+            return Err(ffmpeg::error_text(ff, err));
+        }
+        Ok(input)
+    }
+
+    /// Il flusso migliore di questo tipo (FFmpeg sceglie: il piu' grande, o
+    /// quello segnato come principale), se c'e' e si sa decodificare.
+    pub fn best(&self, kind: AVMediaType::Type) -> Option<Stream> {
+        // SAFETY: contesto aperto; nessun decodificatore richiesto
+        let index = unsafe { self.ff.format.av_find_best_stream(self.ctx, kind, -1, -1, ptr::null_mut(), 0) };
+        let stream = self.stream(index)?;
+        // SAFETY: flusso del contesto, con i suoi parametri
+        let found = unsafe { !self.ff.codec.avcodec_find_decoder((*(*stream).codecpar).codec_id).is_null() };
+        // SAFETY: come sopra
+        found.then(|| Stream { index, time_base: unsafe { (*stream).time_base } })
+    }
+
+    fn stream(&self, index: i32) -> Option<*mut ffmpeg::AVStream> {
+        // SAFETY: si legge solo dentro nb_streams
+        unsafe {
+            let n = (*self.ctx).nb_streams as i32;
+            (0..n).contains(&index).then(|| *(*self.ctx).streams.add(index as usize))
+        }
+    }
+
+    /// Cosa c'e' dentro, con i flussi scelti.
+    pub fn info(&self, video: Option<Stream>, audio: Option<Stream>) -> Info {
+        let ff = self.ff;
+        // SAFETY: contesto aperto, flussi suoi, parametri letti senza cambiarli
+        unsafe {
+            let duration =
+                seconds((*self.ctx).duration, AVRational { num: 1, den: ffmpeg::AV_TIME_BASE }).filter(|d| *d > 0.0);
+            let codec_name = |id| {
+                let codec = ff.codec.avcodec_find_decoder(id);
+                if codec.is_null() { String::new() } else { cstr((*codec).name) }
+            };
+            let video = video.and_then(|s| self.stream(s.index)).map(|st| {
+                let par = &*(*st).codecpar;
+                let sar = if par.sample_aspect_ratio.num > 0 && par.sample_aspect_ratio.den > 0 {
+                    par.sample_aspect_ratio.num as f64 / par.sample_aspect_ratio.den as f64
+                } else {
+                    1.0
+                };
+                let (w, h) = (par.width.max(1) as u32, par.height.max(1) as u32);
+                VideoInfo { width: w, height: h, aspect: w as f64 * sar / h as f64, codec: codec_name(par.codec_id) }
+            });
+            let audio = audio.and_then(|s| self.stream(s.index)).map(|st| {
+                let par = &*(*st).codecpar;
+                AudioInfo {
+                    rate: par.sample_rate.max(0) as u32,
+                    channels: par.ch_layout.nb_channels.max(0) as u32,
+                    codec: codec_name(par.codec_id),
+                }
+            });
+            let title = dict(ff, (*self.ctx).metadata, c"title").filter(|t| !t.trim().is_empty());
+            Info { duration, video, audio, title }
+        }
+    }
+
+    /// Un decodificatore per il flusso, che usa tutti i processori.
+    pub fn decoder(&self, stream: Stream) -> Result<Decoder, String> {
+        let ff = self.ff;
+        let st = self.stream(stream.index).ok_or("flusso che non c'e'")?;
+        // SAFETY: parametri del flusso; il contesto nuovo si libera con Decoder
+        unsafe {
+            let par = (*st).codecpar;
+            let codec = ff.codec.avcodec_find_decoder((*par).codec_id);
+            if codec.is_null() {
+                return Err("formato che questo NicoVideo non sa leggere".into());
+            }
+            let ctx = ff.codec.avcodec_alloc_context3(codec);
+            if ctx.is_null() {
+                return Err("memoria finita".into());
+            }
+            let decoder = Decoder { ff, ctx };
+            let err = ff.codec.avcodec_parameters_to_context(ctx, par);
+            if err < 0 {
+                return Err(ffmpeg::error_text(ff, err));
+            }
+            (*ctx).pkt_timebase = stream.time_base;
+            // 0: tanti thread quanti i processori; a fotogrammi e a fette
+            (*ctx).thread_count = 0;
+            (*ctx).thread_type = ffmpeg::FF_THREAD_FRAME | ffmpeg::FF_THREAD_SLICE;
+            let err = ff.codec.avcodec_open2(ctx, codec, ptr::null_mut());
+            if err < 0 {
+                return Err(ffmpeg::error_text(ff, err));
+            }
+            Ok(decoder)
+        }
+    }
+
+    /// Il pacchetto dopo; `Ok(false)` alla fine del file.
+    pub fn read(&mut self, packet: &mut Packet) -> Result<bool, String> {
+        // SAFETY: contesto aperto, pacchetto vuoto (lo si svuota dopo l'uso)
+        let err = unsafe { self.ff.format.av_read_frame(self.ctx, packet.ptr) };
+        match err {
+            0 => Ok(true),
+            ffmpeg::AVERROR_EOF => Ok(false),
+            e => Err(ffmpeg::error_text(self.ff, e)),
+        }
+    }
+
+    /// Va al fotogramma chiave prima di `at` secondi (poi si decodifica fino
+    /// al punto esatto).
+    pub fn seek(&mut self, at: f64) -> Result<(), String> {
+        let ts = (at.max(0.0) * ffmpeg::AV_TIME_BASE as f64) as i64;
+        // SAFETY: contesto aperto; -1: tempi in AV_TIME_BASE
+        let err = unsafe { self.ff.format.avformat_seek_file(self.ctx, -1, i64::MIN, ts, ts, 0) };
+        if err < 0 { Err(ffmpeg::error_text(self.ff, err)) } else { Ok(()) }
+    }
+}
+
+/// Una voce del dizionario di FFmpeg.
+unsafe fn dict(ff: &Ffmpeg, dict: *const ffmpeg::AVDictionary, key: &CStr) -> Option<String> {
+    // SAFETY: dizionario di FFmpeg (anche nullo), chiave C valida
+    let entry = unsafe { ff.util.av_dict_get(dict, key.as_ptr(), ptr::null(), 0) };
+    // SAFETY: voce del dizionario, con valore C valido
+    (!entry.is_null()).then(|| unsafe { cstr((*entry).value) })
+}
+
+/// Una stringa C di FFmpeg (anche nulla).
+unsafe fn cstr(p: *const std::os::raw::c_char) -> String {
+    // SAFETY: stringa C valida, o nulla
+    if p.is_null() { String::new() } else { unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned() }
+}
+
+/// Un decodificatore.
+pub struct Decoder {
+    ff: &'static Ffmpeg,
+    pub(crate) ctx: *mut ffmpeg::AVCodecContext,
+}
+
+// SAFETY: si usa da un thread alla volta (quello che decodifica)
+unsafe impl Send for Decoder {}
+
+impl Drop for Decoder {
+    fn drop(&mut self) {
+        // SAFETY: allocato da avcodec_alloc_context3, liberato una volta
+        unsafe { self.ff.codec.avcodec_free_context(&mut self.ctx) };
+    }
+}
+
+/// Com'e' andato un passo del decodificatore.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Got {
+    /// Un fotogramma (o un pezzo di audio) pronto.
+    Frame,
+    /// Vuole altri pacchetti.
+    Hungry,
+    /// Ha dato tutto (dopo la fine del file).
+    Done,
+}
+
+impl Decoder {
+    /// Gli si da' un pacchetto (o `None`: non ce ne sono altri, si svuota).
+    pub fn send(&mut self, packet: Option<&Packet>) -> Result<(), String> {
+        let p = packet.map_or(ptr::null(), |p| p.ptr.cast_const());
+        // SAFETY: decodificatore aperto, pacchetto valido o nullo
+        let err = unsafe { self.ff.codec.avcodec_send_packet(self.ctx, p) };
+        // EAGAIN: ha fotogrammi da dare prima; EOF: gia' svuotato
+        if err < 0 && err != ffmpeg::AVERROR_EAGAIN && err != ffmpeg::AVERROR_EOF {
+            return Err(ffmpeg::error_text(self.ff, err));
+        }
+        Ok(())
+    }
+
+    /// Il fotogramma dopo, in `frame`.
+    pub fn receive(&mut self, frame: &mut Frame) -> Result<Got, String> {
+        // SAFETY: decodificatore aperto, fotogramma allocato
+        let err = unsafe { self.ff.codec.avcodec_receive_frame(self.ctx, frame.ptr) };
+        match err {
+            0 => Ok(Got::Frame),
+            ffmpeg::AVERROR_EAGAIN => Ok(Got::Hungry),
+            ffmpeg::AVERROR_EOF => Ok(Got::Done),
+            e => Err(ffmpeg::error_text(self.ff, e)),
+        }
+    }
+
+    /// Dimentica cio' che stava decodificando (dopo un salto).
+    pub fn flush(&mut self) {
+        // SAFETY: decodificatore aperto
+        unsafe { self.ff.codec.avcodec_flush_buffers(self.ctx) };
+    }
+}
+
+/// Un pacchetto letto dal file.
+pub struct Packet {
+    ff: &'static Ffmpeg,
+    ptr: *mut ffmpeg::AVPacket,
+}
+
+// SAFETY: il pacchetto e' suo (lo si passa da un thread all'altro, mai
+// insieme)
+unsafe impl Send for Packet {}
+
+impl Packet {
+    pub fn new(ff: &'static Ffmpeg) -> Packet {
+        // SAFETY: allocazione; nullo solo senza memoria
+        let ptr = unsafe { ff.codec.av_packet_alloc() };
+        assert!(!ptr.is_null(), "memoria finita");
+        Packet { ff, ptr }
+    }
+
+    /// Lo svuota, per rileggerci dentro.
+    pub fn clear(&mut self) {
+        // SAFETY: pacchetto allocato
+        unsafe { self.ff.codec.av_packet_unref(self.ptr) };
+    }
+
+    /// Il flusso a cui appartiene.
+    pub fn stream(&self) -> i32 {
+        // SAFETY: pacchetto allocato
+        unsafe { (*self.ptr).stream_index }
+    }
+}
+
+impl Drop for Packet {
+    fn drop(&mut self) {
+        // SAFETY: allocato da av_packet_alloc, liberato una volta
+        unsafe { self.ff.codec.av_packet_free(&mut self.ptr) };
+    }
+}
+
+/// Un fotogramma decodificato (o un pezzo di audio).
+pub struct Frame {
+    ff: &'static Ffmpeg,
+    pub(crate) ptr: *mut ffmpeg::AVFrame,
+}
+
+// SAFETY: il fotogramma e' suo, con i suoi dati (contati da FFmpeg): passa
+// da un thread all'altro, mai usato insieme
+unsafe impl Send for Frame {}
+
+impl Frame {
+    pub fn new(ff: &'static Ffmpeg) -> Frame {
+        // SAFETY: allocazione; nullo solo senza memoria
+        let ptr = unsafe { ff.util.av_frame_alloc() };
+        assert!(!ptr.is_null(), "memoria finita");
+        Frame { ff, ptr }
+    }
+
+    /// Il suo tempo in secondi, nella base `base`.
+    pub fn time(&self, base: AVRational) -> Option<f64> {
+        // SAFETY: fotogramma allocato
+        let ts = unsafe { (*self.ptr).best_effort_timestamp };
+        seconds(ts, base)
+    }
+
+    pub fn raw(&self) -> &ffmpeg::AVFrame {
+        // SAFETY: fotogramma allocato, vive quanto self
+        unsafe { &*self.ptr }
+    }
+}
+
+impl Drop for Frame {
+    fn drop(&mut self) {
+        // SAFETY: allocato da av_frame_alloc, liberato una volta
+        unsafe { self.ff.util.av_frame_free(&mut self.ptr) };
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    /// Un video di prova (crates/nicovideo/prove).
+    pub(crate) fn sample(name: &str) -> std::path::PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("prove").join(name)
+    }
+
+    #[test]
+    fn i_tempi() {
+        assert_eq!(seconds(90_000, AVRational { num: 1, den: 90_000 }), Some(1.0));
+        assert_eq!(seconds(ffmpeg::AV_NOPTS_VALUE, AVRational { num: 1, den: 1000 }), None);
+        assert_eq!(seconds(5, AVRational { num: 1, den: 0 }), None);
+    }
+
+    #[test]
+    fn cosa_c_e_dentro() {
+        let Some(ff) = crate::ffmpeg::tests::ffmpeg() else { return };
+        let input = Input::open(ff, &sample("prova.mp4")).unwrap();
+        let (v, a) = (input.best(AVMediaType::AVMEDIA_TYPE_VIDEO), input.best(AVMediaType::AVMEDIA_TYPE_AUDIO));
+        let info = input.info(v, a);
+        assert!((info.duration.unwrap() - 2.0).abs() < 0.05, "{info:?}");
+        let video = info.video.unwrap();
+        assert_eq!((video.width, video.height, video.codec.as_str()), (320, 180, "h264"));
+        assert!((video.aspect - 16.0 / 9.0).abs() < 1e-6);
+        let audio = info.audio.unwrap();
+        assert_eq!((audio.rate, audio.channels, audio.codec.as_str()), (48_000, 2, "aac"));
+
+        let mkv = Input::open(ff, &sample("prova.mkv")).unwrap();
+        let info = mkv.info(mkv.best(AVMediaType::AVMEDIA_TYPE_VIDEO), mkv.best(AVMediaType::AVMEDIA_TYPE_AUDIO));
+        assert_eq!(info.video.unwrap().codec, "vp9");
+        let audio = info.audio.unwrap();
+        assert_eq!((audio.codec.as_str(), audio.channels), ("opus", 1));
+
+        let hevc = Input::open(ff, &sample("prova-10bit.mkv")).unwrap();
+        assert!(hevc.best(AVMediaType::AVMEDIA_TYPE_AUDIO).is_none(), "senza audio");
+        assert!(Input::open(ff, &sample("non-c-e.mp4")).is_err());
+        assert!(Input::open(ff, Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml").as_path()).is_err());
+    }
+
+    #[test]
+    fn si_decodificano_tutti_i_fotogrammi() {
+        let Some(ff) = crate::ffmpeg::tests::ffmpeg() else { return };
+        let mut input = Input::open(ff, &sample("prova.mp4")).unwrap();
+        let stream = input.best(AVMediaType::AVMEDIA_TYPE_VIDEO).unwrap();
+        let mut decoder = input.decoder(stream).unwrap();
+        let (mut packet, mut frame) = (Packet::new(ff), Frame::new(ff));
+        let mut times = Vec::new();
+        let mut more = true;
+        loop {
+            if more {
+                more = input.read(&mut packet).unwrap();
+                if more && packet.stream() != stream.index {
+                    packet.clear();
+                    continue;
+                }
+                decoder.send(more.then_some(&packet)).unwrap();
+                packet.clear();
+            }
+            loop {
+                match decoder.receive(&mut frame).unwrap() {
+                    Got::Frame => times.push(frame.time(stream.time_base).unwrap()),
+                    Got::Hungry => break,
+                    Got::Done => {
+                        assert_eq!(times.len(), 50, "due secondi a 25 al secondo");
+                        assert!(times.windows(2).all(|w| w[1] > w[0]), "in ordine");
+                        assert!(times[0].abs() < 1e-6 && (times[49] - 1.96).abs() < 1e-6);
+                        return;
+                    }
+                }
+            }
+        }
+    }
+}

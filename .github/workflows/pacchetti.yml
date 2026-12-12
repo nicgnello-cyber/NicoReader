@@ -128,7 +128,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - run: sudo apt-get update && sudo apt-get install -y nasm
+      # libasound2-dev: il suono di NicoVideo (cpal) si compila con ALSA
+      - run: sudo apt-get update && sudo apt-get install -y nasm libasound2-dev
 
       - uses: Swatinem/rust-cache@v2
         with:

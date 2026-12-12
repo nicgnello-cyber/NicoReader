@@ -1,0 +1,24 @@
+[package]
+name = "nicovideo"
+description = "NicoVideo: il lettore video delle app Nico. Apre quasi tutto (FFmpeg), disegna con la scheda video, si installa da NicoHub."
+edition.workspace = true
+# la sua: si pubblica con i tag "nicovideo-v0.1.0"
+version = "0.1.0"
+license.workspace = true
+
+[dependencies]
+bytemuck = { version = "1.25.2", features = ["derive"] }
+# il suono: WASAPI su Windows, CoreAudio su macOS, ALSA su Linux
+cpal = "0.18.2"
+fumetto-render = { path = "../fumetto-render" }
+# FFmpeg si carica mentre gira, dalle sue librerie accanto all'eseguibile
+libloading = "0.8.9"
+nico-aspetto = { path = "../nico-aspetto" }
+nico-stile = { path = "../nico-stile" }
+pollster = "1.0.1"
+rfd = "0.17.2"
+winit = "0.30"
+
+[dev-dependencies]
+# per controllare il programma della scheda video senza scheda video
+naga = { version = "30.0.1", features = ["wgsl-in"] }

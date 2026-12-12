@@ -19,9 +19,11 @@ use fumetto_render::{Adjust, GpuImage, OFFSCREEN_FORMAT, Overlay, Pass, Placemen
 
 mod hub;
 mod libreria;
+mod video;
 
 pub use hub::hub;
 pub use libreria::libreria;
+pub use video::video;
 
 /// Le impostazioni di serie, per gli scatti che non ne vogliono altre (con il
 /// tema degli scatti, scelto prima).

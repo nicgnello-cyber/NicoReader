@@ -22,7 +22,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - run: sudo apt-get update && sudo apt-get install -y nasm mesa-vulkan-drivers
+      # libasound2-dev: il suono di NicoVideo (cpal) si compila con ALSA
+      - run: sudo apt-get update && sudo apt-get install -y nasm mesa-vulkan-drivers libasound2-dev
+
+      # FFmpeg per NicoVideo (rust/ffmpeg.sh): rifatto solo se cambia lo script
+      - uses: actions/cache@v4
+        with:
+          path: rust/vendor/ffmpeg
+          key: ffmpeg-${{ runner.os }}-${{ hashFiles('rust/ffmpeg.sh') }}
 
       - uses: Swatinem/rust-cache@v2
         with:

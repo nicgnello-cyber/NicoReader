@@ -12,6 +12,8 @@
 //!                                        la libreria vera di una cartella, in PNG
 //!   fumetto-probe hub [uscita] [larghezza altezza scala]
 //!                                        NicoHub in ogni stato, in PNG
+//!   fumetto-probe video [uscita] [larghezza altezza scala]
+//!                                        NicoVideo in ogni stato, sui video di prova, in PNG
 //!   fumetto-probe migliora <volume> [pagina] [larghezza altezza]
 //!                                        l'ingranditore AI su una pagina: prima e dopo, in PNG
 //!   fumetto-probe webtoon <volume>       le misure lette dalle intestazioni, e se e' un webtoon
@@ -72,6 +74,11 @@ fn main() {
             let out = rest.first().map_or("scatti".into(), PathBuf::from);
             let num = |i: usize, d: f32| rest.get(i).and_then(|v| v.parse().ok()).unwrap_or(d);
             scatto::hub(&out, (num(1, 1920.0) as u32, num(2, 1080.0) as u32), num(3, 1.0), power)
+        }
+        ["video", rest @ ..] => {
+            let out = rest.first().map_or("scatti".into(), PathBuf::from);
+            let num = |i: usize, d: f32| rest.get(i).and_then(|v| v.parse().ok()).unwrap_or(d);
+            scatto::video(&out, (num(1, 1920.0) as u32, num(2, 1080.0) as u32), num(3, 1.0), power)
         }
         ["prepara", volume, n @ ..] => prepara(Path::new(volume), n.first().and_then(|n| n.parse().ok()).unwrap_or(8)),
         ["migliora", volume, rest @ ..] => {
@@ -161,7 +168,9 @@ fn gpu(power: wgpu::PowerPreference) -> Result<(Gpu, Renderer), String> {
         desc.backends = wgpu::Backends::DX12;
     }
     let instance = wgpu::Instance::new(desc.with_env());
-    let gpu = pollster::block_on(Gpu::new(&instance, None, power))?;
+    // le texture a 16 bit, per i video a 10 bit di NicoVideo (se ci sono)
+    let wanted = wgpu::Features::TEXTURE_FORMAT_16BIT_NORM;
+    let gpu = pollster::block_on(Gpu::with_features(&instance, None, power, wanted))?;
     println!("scheda video: {}", gpu.describe());
     let renderer = Renderer::new(&gpu);
     Ok((gpu, renderer))

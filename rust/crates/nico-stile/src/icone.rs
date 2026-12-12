@@ -36,6 +36,16 @@ pub enum Icon {
     Sort,
     /// Una punta in giu': il tasto apre un menu.
     Down,
+    /// Un triangolo che punta avanti: parte.
+    Play,
+    /// Due aste: in pausa.
+    Pause,
+    /// Un altoparlante con le onde: il volume.
+    Sound,
+    /// L'altoparlante zittito.
+    Mute,
+    /// Una pellicola: i video.
+    Film,
 }
 
 /// Un'icona di tratti sottili, centrata in (cx, cy), in un quadrato di 16
@@ -121,6 +131,32 @@ pub fn draw_icon(l: &mut Layer, icon: Icon, cx: f32, cy: f32, s: f32, color: [f3
         Icon::Search => {
             ring = Some((-7.0, -7.0, 11.0));
             line(&[(2.5, 2.5), (7.0, 7.0)]);
+        }
+        // il triangolo un po' piu' a destra: a occhio sta al centro
+        Icon::Play => line(&[(-4.0, -7.0), (6.5, 0.0), (-4.0, 7.0), (-4.0, -7.0)]),
+        Icon::Pause => {
+            line(&[(-3.5, -6.5), (-3.5, 6.5)]);
+            line(&[(3.5, -6.5), (3.5, 6.5)]);
+        }
+        Icon::Sound | Icon::Mute => {
+            line(&[(-8.0, -2.5), (-5.0, -2.5), (-0.5, -6.5), (-0.5, 6.5), (-5.0, 2.5), (-8.0, 2.5), (-8.0, -2.5)]);
+            if icon == Icon::Sound {
+                line(&[(2.5, -2.5), (3.75, 0.0), (2.5, 2.5)]);
+                line(&[(5.0, -5.5), (7.5, 0.0), (5.0, 5.5)]);
+            } else {
+                line(&[(2.5, -3.0), (8.0, 3.0)]);
+                line(&[(8.0, -3.0), (2.5, 3.0)]);
+            }
+        }
+        // la pellicola: il fotogramma e i fori ai lati
+        Icon::Film => {
+            boxes.push((-8.0, -7.0, 16.0, 14.0));
+            line(&[(-4.5, -7.0), (-4.5, 7.0)]);
+            line(&[(4.5, -7.0), (4.5, 7.0)]);
+            for y in [-3.5, 0.0, 3.5] {
+                line(&[(-8.0, y), (-4.5, y)]);
+                line(&[(4.5, y), (8.0, y)]);
+            }
         }
     }
     if let Some((x, y, d)) = ring {

@@ -41,6 +41,16 @@ impl Gpu {
     pub async fn new(
         instance: &wgpu::Instance, surface: Option<&wgpu::Surface<'_>>, power: wgpu::PowerPreference,
     ) -> Result<Gpu, String> {
+        Gpu::with_features(instance, surface, power, wgpu::Features::empty()).await
+    }
+
+    /// Come [`Gpu::new`], chiedendo anche le funzioni `wanted` che la scheda
+    /// offre (quelle che non offre semplicemente mancano: si guarda
+    /// `device.features()`).
+    pub async fn with_features(
+        instance: &wgpu::Instance, surface: Option<&wgpu::Surface<'_>>, power: wgpu::PowerPreference,
+        wanted: wgpu::Features,
+    ) -> Result<Gpu, String> {
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: power,
@@ -58,6 +68,7 @@ impl Gpu {
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 label: Some("fumetto"),
+                required_features: wanted & adapter.features(),
                 required_limits: limits,
                 ..Default::default()
             })
