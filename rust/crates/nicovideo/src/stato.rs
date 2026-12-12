@@ -26,6 +26,12 @@ pub enum Action {
     /// La barra del volume.
     Volume,
     Fullscreen,
+    /// Apre (o chiude) il menu delle tracce: audio e sottotitoli.
+    Tracks,
+    /// La traccia audio n.
+    Audio(usize),
+    /// I sottotitoli n, o nessuno.
+    Subtitles(Option<usize>),
 }
 
 /// Cosa si sta trascinando.
@@ -45,13 +51,25 @@ pub struct Ui {
     pub mouse: Option<(f32, f32)>,
     pub drag: Option<Drag>,
     pub fullscreen: bool,
+    /// Il menu delle tracce e' aperto.
+    pub menu: bool,
     /// L'ultima volta che il mouse si e' mosso.
     moved: Instant,
 }
 
 impl Ui {
     pub fn new(look: Aspetto, now: Instant) -> Ui {
-        Ui { look, volume: 1.0, muted: false, hover: None, mouse: None, drag: None, fullscreen: false, moved: now }
+        Ui {
+            look,
+            volume: 1.0,
+            muted: false,
+            hover: None,
+            mouse: None,
+            drag: None,
+            fullscreen: false,
+            menu: false,
+            moved: now,
+        }
     }
 
     /// Il volume che si sente: zero se zittito.
@@ -75,7 +93,7 @@ impl Ui {
     /// I controlli si vedono: sempre da fermi, e guardando finche' il mouse
     /// si muove, sta sopra di loro o trascina.
     pub fn controls(&self, playing: bool, over: bool, now: Instant) -> bool {
-        !playing || over || self.drag.is_some() || now < self.moved + HIDE
+        !playing || over || self.menu || self.drag.is_some() || now < self.moved + HIDE
     }
 
     /// Quando, guardando, i controlli spariranno.

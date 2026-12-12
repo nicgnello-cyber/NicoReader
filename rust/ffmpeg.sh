@@ -38,7 +38,10 @@ demuxer=mov,matroska,avi,mpegts,mpegps,flv,ogg,wav,mp3,aac,ac3,eac3,flac,asf,ivf
 # l'AV1 lo decodifica NicoVideo con rav1d
 video=h264,hevc,vp8,vp9,av1,mpeg4,msmpeg4v3,mpeg2video,mpeg1video,mjpeg,theora,vc1,wmv3,wmv2,h263,flv,rawvideo
 audio=aac,aac_latm,mp2,mp3,opus,vorbis,flac,ac3,eac3,dca,truehd,alac,pcm_s16le,pcm_s24le,pcm_f32le,pcm_u8,wmav2,wmapro
-parser=h264,hevc,vp8,vp9,av1,mpeg4video,mpegvideo,mpegaudio,aac,aac_latm,ac3,opus,vorbis,flac,dca,mjpeg,vc1,h263
+# i sottotitoli dentro i file: a testo (MKV, MP4, WebM) e a immagini (Blu-ray,
+# DVD, TV); quelli in file a parte (.srt, .ass, .vtt) li legge NicoVideo
+sottotitoli=subrip,srt,ass,ssa,mov_text,webvtt,text,pgssub,dvdsub,dvbsub
+parser=h264,hevc,vp8,vp9,av1,mpeg4video,mpegvideo,mpegaudio,aac,aac_latm,ac3,opus,vorbis,flac,dca,mjpeg,vc1,h263,dvdsub,dvbsub
 # per scheda video: i codec che sa fare, con le API di ogni sistema
 # (su Windows le versioni "2", quelle con il dispositivo a parte, stanno negli
 # stessi file delle altre: si compilano solo insieme)
@@ -53,7 +56,7 @@ scelte=(
     --enable-shared --disable-static --enable-pic
     --enable-avcodec --enable-avformat --enable-swresample --enable-swscale
     --enable-protocol=file
-    "--enable-demuxer=$demuxer" "--enable-decoder=$video,$audio" "--enable-parser=$parser"
+    "--enable-demuxer=$demuxer" "--enable-decoder=$video,$audio,$sottotitoli" "--enable-parser=$parser"
 )
 # cambiano le scelte (o lo script): si rifa'
 impronta=$( (echo "$versione $commit $vulkan_commit"; printf '%s\n' "${scelte[@]}"; cat "$(basename "$0")") | sha256sum | cut -c1-16)
@@ -189,7 +192,7 @@ Il sorgente: https://github.com/FFmpeg/FFmpeg/tree/$commit
 Compilato da rust/ffmpeg.sh di https://github.com/nicgnello-cyber/NicoReader, con queste scelte.
 IMPRONTA=$impronta
 demuxer: $demuxer
-decoder: $video,$audio
+decoder: $video,$audio,$sottotitoli
 parser: $parser
 scheda video: ${hw_windows%,} (Windows), ${hw_macos%,} (macOS), ${hw_linux%,} (Linux; Vulkan-Headers $vulkan_headers)
 FINE

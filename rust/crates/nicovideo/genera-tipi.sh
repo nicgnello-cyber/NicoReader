@@ -25,7 +25,7 @@ declare -A funzioni=(
                avcodec_send_packet avcodec_receive_frame avcodec_flush_buffers avcodec_decode_subtitle2
                avsubtitle_free av_packet_alloc av_packet_free av_packet_unref"
     [Avformat]="avformat_version avformat_open_input avformat_find_stream_info av_find_best_stream
-                av_read_frame avformat_seek_file avformat_close_input"
+                av_read_frame avformat_seek_file avformat_close_input avformat_index_get_entries_count"
     [Swresample]="swresample_version swr_alloc_set_opts2 swr_init swr_convert swr_free"
     [Swscale]="swscale_version sws_getCachedContext sws_scale sws_freeContext"
 )
@@ -43,7 +43,7 @@ comuni=(--rust-edition 2024 --rust-target 1.85 --no-doc-comments --no-prepend-en
     echo
     bindgen /tmp/nicovideo-ffmpeg.h "${comuni[@]}" --ignore-functions \
         --allowlist-type "$tipi|$opachi" \
-        --allowlist-var 'AVSEEK_FLAG_.*|AV_TIME_BASE|AV_PIX_FMT_FLAG_.*|AV_LOG_.*|FF_THREAD_.*|SWS_BILINEAR|AV_NUM_DATA_POINTERS|AV_FRAME_FLAG_.*|AV_PKT_FLAG_.*' \
+        --allowlist-var 'AVSEEK_FLAG_.*|AV_TIME_BASE|AV_PIX_FMT_FLAG_.*|AV_LOG_.*|FF_THREAD_.*|SWS_BILINEAR|AV_NUM_DATA_POINTERS|AV_FRAME_FLAG_.*|AV_PKT_FLAG_.*|AV_DISPOSITION_.*' \
         --opaque-type "$opachi" --default-macro-constant-type signed \
         -- -I"$include"
     for lib in Avutil Avcodec Avformat Swresample Swscale; do

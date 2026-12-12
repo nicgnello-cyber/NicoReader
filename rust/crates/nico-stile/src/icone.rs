@@ -46,6 +46,10 @@ pub enum Icon {
     Mute,
     /// Una pellicola: i video.
     Film,
+    /// Uno schermo con due righe di testo in basso: i sottotitoli.
+    Subtitles,
+    /// Il segno di spunta: la voce scelta in un menu.
+    Check,
 }
 
 /// Un'icona di tratti sottili, centrata in (cx, cy), in un quadrato di 16
@@ -158,6 +162,14 @@ pub fn draw_icon(l: &mut Layer, icon: Icon, cx: f32, cy: f32, s: f32, color: [f3
                 line(&[(4.5, y), (8.0, y)]);
             }
         }
+        // lo schermo, e le righe di testo in basso
+        Icon::Subtitles => {
+            boxes.push((-8.0, -6.5, 16.0, 13.0));
+            line(&[(-4.5, 0.5), (0.5, 0.5)]);
+            line(&[(2.5, 0.5), (4.5, 0.5)]);
+            line(&[(-4.5, 3.5), (4.5, 3.5)]);
+        }
+        Icon::Check => line(&[(-6.0, 0.0), (-2.0, 4.0), (6.0, -4.0)]),
     }
     if let Some((x, y, d)) = ring {
         l.rects.push(Rect::new(cx + x * s, cy + y * s, d * s, d * s, color).radius(d * s / 2.0).stroke(w));

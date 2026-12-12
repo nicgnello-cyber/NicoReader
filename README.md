@@ -42,7 +42,10 @@ on macOS, Vulkan on Linux; the processor otherwise, and if the card gives up
 halfway), then converts and resizes the frames. The controls are the
 usual ones: a click or Space plays and pauses, the arrows skip 5 seconds and
 change the volume, F or a double click goes full screen, and a video opens
-by dropping it on the window.
+by dropping it on the window. Subtitles: those inside the file (text, and the
+images of Blu-rays and DVDs) and the .srt, .ass and .vtt files next to the
+video, or dropped on the window; V cycles through them and B through the
+audio tracks, or pick them from the menu next to the volume.
 
 | System | NicoHub |
 |---|---|

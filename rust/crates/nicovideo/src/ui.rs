@@ -7,12 +7,14 @@
 //!   la quale il mouse dice a che punto salterebbe), il volume, lo schermo
 //!   intero. Guardando sparisce col mouse fermo.
 //! - In alto, il titolo, con la barra.
+//! - I sottotitoli a testo, in basso al centro (sopra la barra, se si vede);
+//!   il menu delle tracce (audio e sottotitoli) sopra il suo tasto.
 //! - Senza video: l'invito a trascinarne uno, o ad aprirlo.
 //! - Se qualcosa non va: perche', al centro.
 
 use fumetto_render::{Align, Face, Layer, Measure, Rect, Scene, Text};
 use nico_aspetto::lingua::t;
-use nico_stile::{Icon, button, draw_icon, fit, pal, panel, radius, size};
+use nico_stile::{Icon, button, caps, draw_icon, fit, pal, panel, radius, size};
 
 use crate::motore::{OpenError, Trouble};
 use crate::stato::{Action, Drag, Ui, clock_text};
@@ -36,6 +38,28 @@ pub struct Status<'a> {
     pub audio_only: bool,
     /// Cosa non va (un video che non si apre, FFmpeg che manca).
     pub problem: Option<&'a OpenError>,
+    /// Le righe dei sottotitoli a testo da mostrare adesso.
+    pub subtitles: Option<&'a str>,
+    /// Le tracce fra cui scegliere (`None`: niente da scegliere, e niente
+    /// tasto).
+    pub tracks: Option<Tracks<'a>>,
+}
+
+/// Le tracce fra cui scegliere nel menu, per nome, e quelle scelte.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tracks<'a> {
+    pub audio: &'a [String],
+    pub audio_on: Option<usize>,
+    pub subtitles: &'a [String],
+    pub subtitles_on: Option<usize>,
+}
+
+impl Tracks<'_> {
+    /// C'e' qualcosa da scegliere: piu' di una traccia audio, o dei
+    /// sottotitoli.
+    pub fn any(&self) -> bool {
+        self.audio.len() > 1 || !self.subtitles.is_empty()
+    }
 }
 
 /// Cio' che si e' disegnato, e dove.
@@ -47,6 +71,8 @@ pub struct Drawn {
     pub volume: Option<[f32; 4]>,
     /// La barra dei controlli, se si vede (il mouse sopra la tiene).
     pub controls: Option<[f32; 4]>,
+    /// Il menu delle tracce, se e' aperto (un clic fuori lo chiude).
+    pub menu: Option<[f32; 4]>,
 }
 
 impl Drawn {
@@ -55,9 +81,14 @@ impl Drawn {
         self.spots.iter().rev().find(|(r, _)| inside(*r, x, y)).map(|(_, a)| *a)
     }
 
-    /// Il mouse sta sopra i controlli.
+    /// Il mouse sta sopra i controlli (o sopra il menu).
     pub fn over_controls(&self, x: f32, y: f32) -> bool {
-        self.controls.is_some_and(|r| inside(r, x, y))
+        self.controls.is_some_and(|r| inside(r, x, y)) || self.over_menu(x, y)
+    }
+
+    /// Il punto sta dentro il menu delle tracce aperto.
+    pub fn over_menu(&self, x: f32, y: f32) -> bool {
+        self.menu.is_some_and(|r| inside(r, x, y))
     }
 }
 
@@ -79,8 +110,11 @@ const KEY: f32 = 40.0;
 
 /// Disegna l'interfaccia: i controlli se `controls`, sopra il video.
 pub fn draw(ui: &Ui, status: Status, view: View, controls: bool, m: &mut dyn Measure) -> Drawn {
-    let mut d = Drawn { scene: Scene::default(), spots: Vec::new(), seek: None, volume: None, controls: None };
+    let mut d =
+        Drawn { scene: Scene::default(), spots: Vec::new(), seek: None, volume: None, controls: None, menu: None };
     let mut l = Layer::default();
+    // il menu sta sopra tutto: in un altro strato
+    let mut top = Layer::default();
     if let Some(problem) = status.problem {
         trouble(&mut l, &mut d, problem, view, ui, m);
     } else if status.title.is_none() {
@@ -89,12 +123,22 @@ pub fn draw(ui: &Ui, status: Status, view: View, controls: bool, m: &mut dyn Mea
         if status.audio_only {
             listening(&mut l, status, view, m);
         }
+        if let Some(text) = status.subtitles {
+            captions(&mut l, text, view, controls, m);
+        }
         if controls {
-            bar(&mut l, &mut d, ui, status, view, m);
+            let tracks = status.tracks.filter(Tracks::any);
+            let key = bar(&mut l, &mut d, ui, status, tracks.is_some(), view, m);
             title(&mut l, status, view, m);
+            if ui.menu
+                && let (Some(tracks), Some(key)) = (tracks, key)
+            {
+                menu(&mut top, &mut d, ui, tracks, key, view, m);
+            }
         }
     }
     d.scene.layers.push(l);
+    d.scene.layers.push(top);
     d
 }
 
@@ -126,8 +170,11 @@ fn track(l: &mut Layer, rect: [f32; 4], done: f32, big: bool, s: f32) {
     l.rects.push(Rect::new(x + fill - knob / 2.0, mid - knob / 2.0, knob, knob, p.knob).radius(knob / 2.0));
 }
 
-/// La barra dei controlli, in basso al centro.
-fn bar(l: &mut Layer, d: &mut Drawn, ui: &Ui, status: Status, view: View, m: &mut dyn Measure) {
+/// La barra dei controlli, in basso al centro; con `tracks` anche il tasto
+/// del menu delle tracce, di cui torna il posto.
+fn bar(
+    l: &mut Layer, d: &mut Drawn, ui: &Ui, status: Status, tracks: bool, view: View, m: &mut dyn Measure,
+) -> Option<[f32; 4]> {
     let s = view.scale;
     let p = pal();
     let margin = (16.0 * s).round();
@@ -166,9 +213,19 @@ fn bar(l: &mut Layer, d: &mut Drawn, ui: &Ui, status: Status, view: View, m: &mu
     let sound = if ui.gain() == 0.0 { Icon::Mute } else { Icon::Sound };
     let mx = vx - 4.0 * s - side;
     key(l, d, ui, sound, [mx, top], s, Action::Mute);
+    // le tracce: audio e sottotitoli (acceso col menu aperto)
+    let menu_key = tracks.then(|| {
+        let kx = mx - 4.0 * s - side;
+        if ui.menu {
+            l.rects.push(Rect::new(kx, top, side, side, pal().fill_strong).radius(radius::MEDIUM * s));
+        }
+        key(l, d, ui, Icon::Subtitles, [kx, top], s, Action::Tracks);
+        [kx, top, side, side]
+    });
+    let right = menu_key.map_or(mx, |k| k[0]);
     // in mezzo, la barra del tempo
     let sx = (tx + tw + 18.0 * s).round();
-    let sw = (mx - 14.0 * s - sx).max(0.0);
+    let sw = (right - 14.0 * s - sx).max(0.0);
     if let Some(total) = status.duration.filter(|t| *t > 0.0)
         && sw > 24.0 * s
     {
@@ -181,6 +238,113 @@ fn bar(l: &mut Layer, d: &mut Drawn, ui: &Ui, status: Status, view: View, m: &mu
         if let Some((mx, _)) = ui.mouse.filter(|_| hovering) {
             let at = crate::ui::fraction(seek, mx) as f64 * total;
             tip(l, &clock_text(at, long), mx, y - 8.0 * s, view, m);
+        }
+    }
+    menu_key
+}
+
+/// Il bianco dei sottotitoli.
+const CAPTION: [u8; 4] = [255, 255, 255, 255];
+
+/// Il testo di una riga di sottotitoli, al suo corpo.
+fn caption(text: impl Into<String>, size: f32) -> Text {
+    Text::new(text, Face::Sans, size, CAPTION).weight(500)
+}
+
+/// Una riga troppo lunga, spezzata fra le parole perche' stia in `room`.
+fn wrap(m: &mut dyn Measure, line: &str, size: f32, room: f32) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut current = String::new();
+    for word in line.split_whitespace() {
+        let longer = if current.is_empty() { word.to_owned() } else { format!("{current} {word}") };
+        if !current.is_empty() && m.width(&caption(longer.as_str(), size)) > room {
+            out.push(std::mem::replace(&mut current, word.to_owned()));
+        } else {
+            current = longer;
+        }
+    }
+    if !current.is_empty() {
+        out.push(current);
+    }
+    out
+}
+
+/// I sottotitoli a testo: in basso al centro, sopra la barra se si vede,
+/// bianchi su una fascia scura che li fa leggere su ogni immagine. Grandi
+/// come nei lettori: un ventesimo dell'altezza circa, mai troppo piccoli.
+fn captions(l: &mut Layer, text: &str, view: View, controls: bool, m: &mut dyn Measure) {
+    let s = view.scale;
+    let (w, h) = view.size;
+    let size = (h * 0.045).clamp(16.0 * s, 64.0 * s).round();
+    let line_h = (size * 1.32).round();
+    let pad = (size * 0.4).round();
+    let room = w * 0.9 - 2.0 * pad;
+    let lines: Vec<String> = text.lines().flat_map(|line| wrap(m, line, size, room)).collect();
+    let bottom = if controls { h - (32.0 + BAR_H) * s - 10.0 * s } else { h - (h * 0.06).max(24.0 * s) };
+    let mut y = (bottom - lines.len() as f32 * line_h).round();
+    for line in lines {
+        let text = fit(m, caption(line, size), room);
+        let tw = m.width(&text).ceil();
+        let x = ((w - tw) / 2.0 - pad).round();
+        l.rects.push(Rect::new(x, y, tw + 2.0 * pad, line_h, [0.0, 0.0, 0.0, 0.62]).radius(4.0 * s));
+        l.texts.push(text.boxed(w, Align::Center).on_baseline(0.0, (y + (line_h + size * 0.68) / 2.0).round()));
+        y += line_h;
+    }
+}
+
+/// Una voce del menu delle tracce: il nome, se e' quella scelta, cosa fa.
+struct Choice<'a> {
+    label: &'a str,
+    on: bool,
+    action: Action,
+}
+
+/// Il menu delle tracce, sopra il suo tasto `key`: le tracce audio (se sono
+/// piu' d'una) e i sottotitoli, con il segno su quelle scelte.
+fn menu(l: &mut Layer, d: &mut Drawn, ui: &Ui, tracks: Tracks, key: [f32; 4], view: View, m: &mut dyn Measure) {
+    let s = view.scale;
+    let p = pal();
+    let (row, head, pad) = ((32.0 * s).round(), (30.0 * s).round(), (8.0 * s).round());
+    let mut sections: Vec<(&str, Vec<Choice>)> = Vec::new();
+    if tracks.audio.len() > 1 {
+        let rows = tracks.audio.iter().enumerate();
+        let rows = rows.map(|(i, n)| Choice { label: n, on: tracks.audio_on == Some(i), action: Action::Audio(i) });
+        sections.push((t("Audio", "Audio"), rows.collect()));
+    }
+    if !tracks.subtitles.is_empty() {
+        let none = t("Nessuno", "None");
+        let mut rows = vec![Choice { label: none, on: tracks.subtitles_on.is_none(), action: Action::Subtitles(None) }];
+        rows.extend(tracks.subtitles.iter().enumerate().map(|(i, n)| Choice {
+            label: n,
+            on: tracks.subtitles_on == Some(i),
+            action: Action::Subtitles(Some(i)),
+        }));
+        sections.push((t("Sottotitoli", "Subtitles"), rows));
+    }
+    let count: usize = sections.iter().map(|(_, rows)| rows.len()).sum();
+    let w = (280.0 * s).round().min(view.size.0 - 16.0 * s);
+    let h = 2.0 * pad + sections.len() as f32 * head + count as f32 * row;
+    let x = (key[0] + key[2] - w).clamp(8.0 * s, (view.size.0 - w - 8.0 * s).max(8.0 * s)).round();
+    let y = (key[1] - 14.0 * s - h).max(8.0 * s).round();
+    panel(l, [x, y, w, h], radius::LARGE * s, s);
+    d.menu = Some([x, y, w, h]);
+    let mut cy = y + pad;
+    for (name, rows) in sections {
+        l.texts.push(caps(name, size::MICRO * s, p.muted).on_baseline(x + 16.0 * s, cy + head - 10.0 * s));
+        cy += head;
+        for Choice { label, on, action } in rows {
+            let rect = [x + pad, cy, w - 2.0 * pad, row];
+            if ui.hover == Some(action) {
+                l.rects.push(Rect::new(rect[0], rect[1], rect[2], rect[3], p.fill_hover).radius(radius::MEDIUM * s));
+            }
+            if on {
+                draw_icon(l, Icon::Check, x + 24.0 * s, cy + row / 2.0, s * 0.85, p.accent);
+            }
+            let text = Text::new(label, Face::Sans, size::BODY * s, if on { p.ink } else { p.muted });
+            let text = fit(m, text, w - 56.0 * s);
+            l.texts.push(text.on_baseline(x + 40.0 * s, cy + row / 2.0 + 4.5 * s));
+            d.spots.push((rect, action));
+            cy += row;
         }
     }
 }
@@ -377,6 +541,56 @@ mod tests {
         assert!(texts(&d).iter().any(|t| t == words(&missing).0));
         assert!(!texts(&d).iter().any(|t| t.contains("libavutil")));
         assert!(d.spots.is_empty(), "niente da cliccare: {:?}", d.spots);
+    }
+
+    #[test]
+    fn i_sottotitoli_sopra_la_barra_e_a_capo() {
+        let ui = Ui::new(Aspetto::default(), Instant::now());
+        let long = "Una battuta molto lunga che in una finestra stretta non ci sta su una riga sola, davvero";
+        let text = format!("Prima riga\n{long}");
+        let status = Status { subtitles: Some(&text), ..playing() };
+        // con i controlli: sopra la barra
+        let d = draw(&ui, status, VIEW, true, &mut Estimate);
+        let shown = texts(&d);
+        assert!(shown.contains(&"Prima riga".to_owned()));
+        let bar = d.controls.unwrap();
+        let captions: Vec<_> = d.scene.layers[0].texts.iter().filter(|t| t.color == CAPTION).collect();
+        assert!(captions.iter().all(|t| t.y < bar[1]), "sopra la barra");
+        // in una finestra stretta la riga lunga va a capo, senza perdere parole
+        let narrow = View { size: (480.0, 720.0), scale: 1.0 };
+        let d = draw(&ui, status, narrow, false, &mut Estimate);
+        let lines: Vec<String> =
+            d.scene.layers[0].texts.iter().filter(|t| t.color == CAPTION).map(|t| t.text.clone()).collect();
+        assert!(lines.len() > 2, "a capo: {lines:?}");
+        assert_eq!(lines[1..].join(" "), long);
+    }
+
+    #[test]
+    fn il_menu_delle_tracce() {
+        let mut ui = Ui::new(Aspetto::default(), Instant::now());
+        let (audio, subtitles) = (["Italiano".to_owned(), "Inglese".to_owned()], ["Italiano".to_owned()]);
+        let tracks = Tracks { audio: &audio, audio_on: Some(0), subtitles: &subtitles, subtitles_on: None };
+        let status = Status { tracks: Some(tracks), ..playing() };
+        // il tasto c'e' se c'e' qualcosa da scegliere
+        let d = draw(&ui, status, VIEW, true, &mut Estimate);
+        let (x, y) = center(&d, Action::Tracks);
+        assert_eq!(d.hit(x, y), Some(Action::Tracks));
+        assert!(d.menu.is_none());
+        let one = ["Italiano".to_owned()];
+        let lonely = Tracks { audio: &one, audio_on: Some(0), subtitles: &[], subtitles_on: None };
+        let d = draw(&ui, Status { tracks: Some(lonely), ..playing() }, VIEW, true, &mut Estimate);
+        assert!(!d.spots.iter().any(|(_, a)| *a == Action::Tracks), "una traccia sola: niente tasto");
+        // aperto: le voci, e dentro il menu si resta
+        ui.menu = true;
+        let d = draw(&ui, status, VIEW, true, &mut Estimate);
+        for action in [Action::Audio(0), Action::Audio(1), Action::Subtitles(None), Action::Subtitles(Some(0))] {
+            let (x, y) = center(&d, action);
+            assert_eq!(d.hit(x, y), Some(action));
+            assert!(d.over_menu(x, y) && d.over_controls(x, y));
+        }
+        let menu = d.menu.unwrap();
+        assert!(menu[1] + menu[3] <= d.controls.unwrap()[1], "sopra la barra");
+        assert!(texts(&d).contains(&t("Nessuno", "None").to_owned()));
     }
 
     #[test]

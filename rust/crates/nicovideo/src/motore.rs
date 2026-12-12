@@ -27,9 +27,10 @@ use crate::av1::{Av1, Av1Picture};
 use crate::ffmpeg::{self, AVCodecID, AVMediaType, AvError, Ffmpeg};
 use crate::fotogramma::{Picture, Scaler};
 use crate::hardware::{self, Device};
-use crate::media::{Decoder, Frame, Got, Info, Input, Packet, Params, Stream, seconds};
+use crate::media::{Decoder, Frame, Got, Info, Input, Kind, Packet, Params, Stream, Track, seconds};
 use crate::orologio::Clock;
 use crate::ricampiona::Resampler;
+use crate::sottotitoli::{self, Cue, Cues};
 use crate::suono::{Chunk, Output, Sink};
 
 /// Pacchetti in viaggio verso ogni decodificatore.
@@ -91,12 +92,21 @@ impl std::error::Error for OpenError {}
 
 /// Cosa chiede la finestra a chi legge.
 enum Command {
-    Seek { to: f64, serial: u64 },
+    Seek {
+        to: f64,
+        serial: u64,
+    },
+    /// Un'altra traccia audio (il flusso).
+    Audio(i32),
+    /// I sottotitoli di un flusso del file, o nessuno.
+    Subtitles(Option<i32>),
 }
 
 /// Cosa arriva a un decodificatore.
 enum PacketMsg {
     Packet(Packet),
+    /// Un altro flusso (un'altra traccia audio): il suo decodificatore.
+    Switch(Decoder, Stream),
     /// Un salto: dimenticare tutto, mostrare da `to` (turno `serial`).
     Flush {
         serial: u64,
@@ -149,8 +159,64 @@ pub struct Player {
     serial: u64,
     video_done: bool,
     ended: bool,
+    /// Le tracce audio e di sottotitoli del file, e i file di sottotitoli
+    /// accanto al video.
+    tracks: Vec<Track>,
+    files: Vec<PathBuf>,
+    /// La traccia audio che si sente (il suo flusso).
+    audio: Option<i32>,
+    /// I sottotitoli scelti, e le loro battute (quelli dentro il file
+    /// arrivano da chi legge, man mano).
+    subtitles: Option<Chosen>,
+    cues: Cues,
+    cue_rx: Receiver<(i32, Cue)>,
+    /// Le battute mostrate all'ultimo giro (per sapere quando cambiano).
+    cues_shown: Vec<f64>,
     quit: Arc<AtomicBool>,
     threads: Vec<JoinHandle<()>>,
+}
+
+/// I sottotitoli scelti: un file accanto al video, o un flusso del file.
+#[derive(Clone, Debug, PartialEq)]
+enum Chosen {
+    File(usize),
+    Stream(i32),
+}
+
+/// I sottotitoli da mostrare all'apertura: un file accanto al video (quello
+/// nella lingua dell'interfaccia, se no quello senza lingua, se no il
+/// primo); se no una traccia del file segnata da mostrare (i forzati, poi
+/// i predefiniti), meglio se nella lingua dell'interfaccia.
+fn default_subtitles(video: &Path, files: &[PathBuf], tracks: &[Track], ours: &[&str]) -> Option<Chosen> {
+    let words = |f: &PathBuf| -> Vec<String> {
+        let stem = video.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+        let name = f.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+        let extra = name.strip_prefix(stem).unwrap_or(name);
+        extra.split('.').filter(|w| !w.is_empty()).map(str::to_ascii_lowercase).collect()
+    };
+    let in_ours = |w: &[String]| w.iter().any(|w| ours.contains(&w.as_str()));
+    if !files.is_empty() {
+        let pick = files
+            .iter()
+            .position(|f| in_ours(&words(f)))
+            .or_else(|| files.iter().position(|f| words(f).is_empty()))
+            .unwrap_or(0);
+        return Some(Chosen::File(pick));
+    }
+    let subs: Vec<&Track> = tracks.iter().filter(|t| t.kind == Kind::Subtitles).collect();
+    let ours_first = |list: Vec<&&Track>| {
+        list.iter()
+            .find(|t| t.language.as_deref().is_some_and(|l| ours.contains(&l.to_ascii_lowercase().as_str())))
+            .or(list.first())
+            .map(|t| Chosen::Stream(t.stream))
+    };
+    ours_first(subs.iter().filter(|t| t.forced).collect())
+        .or_else(|| ours_first(subs.iter().filter(|t| t.default).collect()))
+}
+
+/// I codici della lingua dell'interfaccia (per i sottotitoli da scegliere).
+fn our_languages() -> &'static [&'static str] {
+    if nico_aspetto::lingua::italian() { &["it", "ita"] } else { &["en", "eng"] }
 }
 
 impl Player {
@@ -184,6 +250,28 @@ impl Player {
         let quit = Arc::new(AtomicBool::new(false));
         let mut threads = Vec::new();
         let (commands, command_rx) = mpsc::channel();
+        // le tracce, e i sottotitoli da mostrare subito
+        let tracks = input.tracks();
+        let files = sottotitoli::beside(path);
+        let mut subtitles = default_subtitles(path, &files, &tracks, our_languages());
+        let mut cues = Cues::default();
+        if let Some(Chosen::File(i)) = subtitles {
+            match sottotitoli::load(&files[i]) {
+                Ok(list) => cues = Cues::new(list),
+                Err(e) => {
+                    eprintln!("sottotitoli {}: {e}", files[i].display());
+                    subtitles = None;
+                }
+            }
+        }
+        let (cue_tx, cue_rx) = mpsc::channel();
+        // i tempi si contano dall'inizio del file (che nei .ts non e' zero)
+        let origin = input.start();
+        let canvas = info.video.as_ref().map_or((1920, 1080), |v| (v.width, v.height));
+        let first_subtitles = match subtitles {
+            Some(Chosen::Stream(s)) => Some(s),
+            _ => None,
+        };
 
         let (pictures_tx, pictures) = mpsc::sync_channel(PICTURES);
         let video_route = match video {
@@ -193,7 +281,7 @@ impl Player {
                 let params = input.params(stream).map_err(other)?;
                 let decoder = Video::open(ff, &params, hardware::device(ff)).map_err(other)?;
                 let (tx, rx) = mpsc::sync_channel(PACKETS);
-                let work = move || decode_video(ff, decoder, params, rx, pictures_tx);
+                let work = move || decode_video(ff, decoder, params, origin, rx, pictures_tx);
                 threads.push(spawn("video", work).map_err(other)?);
                 Some((stream.index, tx))
             }
@@ -204,14 +292,16 @@ impl Player {
                 let decoder = input.decoder(stream, None).map_err(other)?;
                 let (tx, rx) = mpsc::sync_channel(PACKETS);
                 let (sink, quit) = (sink.clone(), quit.clone());
-                let work = move || decode_audio(ff, decoder, stream, rx, sink, quit);
+                let work = move || decode_audio(ff, decoder, stream, origin, rx, sink, quit);
                 threads.push(spawn("audio", work).map_err(other)?);
                 Some((stream.index, tx))
             }
             _ => None,
         };
+        let audio_stream = audio_route.as_ref().map(|(index, _)| *index);
+        let reader = Reader { video: video_route, audio: audio_route, cue_tx, canvas, origin, subtitles: None };
         let reader_quit = quit.clone();
-        let work = move || read(ff, input, video_route, audio_route, command_rx, reader_quit);
+        let work = move || read(ff, input, reader, first_subtitles, command_rx, reader_quit);
         threads.push(spawn("lettura", work).map_err(other)?);
         Ok(Player {
             info,
@@ -227,9 +317,128 @@ impl Player {
             serial: 0,
             video_done: video.is_none(),
             ended: false,
+            tracks,
+            files,
+            audio: audio_stream,
+            subtitles,
+            cues,
+            cue_rx,
+            cues_shown: Vec::new(),
             quit,
             threads,
         })
+    }
+
+    /// Le tracce audio fra cui scegliere, per nome, e quella che si sente.
+    pub fn audio_tracks(&self) -> (Vec<String>, Option<usize>) {
+        let audio: Vec<&Track> = self.tracks.iter().filter(|t| t.kind == Kind::Audio).collect();
+        let on = audio.iter().position(|t| Some(t.stream) == self.audio);
+        (audio.iter().enumerate().map(|(i, t)| t.label(i + 1)).collect(), on)
+    }
+
+    /// I sottotitoli fra cui scegliere (i file accanto al video, poi quelli
+    /// dentro), per nome, e quelli scelti.
+    pub fn subtitle_tracks(&self) -> (Vec<String>, Option<usize>) {
+        let options = self.subtitle_options();
+        let on = options.iter().position(|(_, c)| Some(c) == self.subtitles.as_ref());
+        (options.into_iter().map(|(label, _)| label).collect(), on)
+    }
+
+    fn subtitle_options(&self) -> Vec<(String, Chosen)> {
+        let files =
+            self.files.iter().enumerate().map(|(i, f)| (sottotitoli::file_label(&self.path, f), Chosen::File(i)));
+        let streams = self
+            .tracks
+            .iter()
+            .filter(|t| t.kind == Kind::Subtitles)
+            .enumerate()
+            .map(|(i, t)| (t.label(i + 1), Chosen::Stream(t.stream)));
+        files.chain(streams).collect()
+    }
+
+    /// Si sente la traccia audio `i` (di `audio_tracks`), dal punto di adesso.
+    pub fn choose_audio(&mut self, i: usize, now: Instant) {
+        let Some(track) = self.tracks.iter().filter(|t| t.kind == Kind::Audio).nth(i) else { return };
+        if self.sink.is_none() || self.audio == Some(track.stream) {
+            return;
+        }
+        self.audio = Some(track.stream);
+        let _ = self.commands.send(Command::Audio(track.stream));
+        // si rilegge da qui: l'audio nuovo comincia dove si era
+        let at = self.position(now);
+        self.seek(at, now);
+    }
+
+    /// Si mostrano i sottotitoli `i` (di `subtitle_tracks`), o nessuno.
+    pub fn choose_subtitles(&mut self, i: Option<usize>, now: Instant) {
+        let chosen = i.and_then(|i| self.subtitle_options().into_iter().nth(i)).map(|(_, c)| c);
+        if chosen == self.subtitles {
+            return;
+        }
+        self.cues.clear();
+        match &chosen {
+            Some(Chosen::File(f)) => match sottotitoli::load(&self.files[*f]) {
+                Ok(list) => self.cues = Cues::new(list),
+                Err(e) => {
+                    eprintln!("sottotitoli {}: {e}", self.files[*f].display());
+                    return;
+                }
+            },
+            Some(Chosen::Stream(_)) | None => {}
+        }
+        let stream = match chosen {
+            Some(Chosen::Stream(s)) => Some(s),
+            _ => None,
+        };
+        let embedded_before = matches!(self.subtitles, Some(Chosen::Stream(_)));
+        self.subtitles = chosen;
+        let _ = self.commands.send(Command::Subtitles(stream));
+        // quelli dentro il file si leggono con il resto: si rilegge da qui
+        if stream.is_some() || embedded_before {
+            let at = self.position(now);
+            self.seek(at, now);
+        }
+    }
+
+    /// Un file di sottotitoli scelto a mano (trascinato sulla finestra): si
+    /// aggiunge a quelli accanto al video, e si mostra.
+    pub fn add_subtitles(&mut self, file: &Path, now: Instant) {
+        let i = match self.files.iter().position(|f| f == file) {
+            Some(i) => i,
+            None => {
+                self.files.push(file.to_owned());
+                self.files.len() - 1
+            }
+        };
+        // nella lista i file vengono prima delle tracce del file
+        self.choose_subtitles(Some(i), now);
+    }
+
+    /// I sottotitoli dopo (o i primi), poi nessuno, poi di nuovo i primi.
+    pub fn next_subtitles(&mut self, now: Instant) {
+        let (list, on) = self.subtitle_tracks();
+        let next = match on {
+            None if !list.is_empty() => Some(0),
+            Some(i) if i + 1 < list.len() => Some(i + 1),
+            _ => None,
+        };
+        self.choose_subtitles(next, now);
+    }
+
+    /// La traccia audio dopo, in giro.
+    pub fn next_audio(&mut self, now: Instant) {
+        let (list, on) = self.audio_tracks();
+        if list.len() > 1 {
+            self.choose_audio(on.map_or(0, |i| (i + 1) % list.len()), now);
+        }
+    }
+
+    /// Le battute da mostrare adesso.
+    pub fn cues(&self, now: Instant) -> Vec<&Cue> {
+        if self.subtitles.is_none() {
+            return Vec::new();
+        }
+        self.cues.at(self.position(now))
     }
 
     pub fn playing(&self) -> bool {
@@ -290,6 +499,12 @@ impl Player {
     /// Un giro: prende i fotogrammi arrivati, mostra quello del momento,
     /// riconosce la fine.
     pub fn tick(&mut self, now: Instant) -> Tick {
+        // le battute dei sottotitoli dentro il file, di quelli scelti
+        while let Ok((stream, cue)) = self.cue_rx.try_recv() {
+            if self.subtitles == Some(Chosen::Stream(stream)) {
+                self.cues.push(cue);
+            }
+        }
         if let Some(rx) = &self.pictures {
             while self.queue.len() < PICTURES {
                 match rx.try_recv() {
@@ -342,6 +557,23 @@ impl Player {
                 None => Some(now + Duration::from_millis(10)),
             }
         };
+        // i sottotitoli cambiano anche senza un fotogramma nuovo (un
+        // fotogramma fermo, solo audio): si ridisegna, e si torna qui quando
+        // cambiano di nuovo
+        let cues: Vec<f64> = self.cues(now).iter().map(|c| c.start).collect();
+        if cues != self.cues_shown {
+            self.cues_shown = cues;
+            changed = true;
+        }
+        let next_cue = if self.clock.running() && self.subtitles.is_some() {
+            self.cues.next_change(t).and_then(|at| self.clock.when(at, now))
+        } else {
+            None
+        };
+        let wake = match (wake, next_cue) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
         Tick { changed, ended: self.ended, wake }
     }
 }
@@ -385,15 +617,30 @@ fn push(
     }
 }
 
-/// Chi legge: i pacchetti ai decodificatori, e i salti.
+/// Dove vanno i pacchetti letti: ai decodificatori video e audio (il flusso
+/// e la sua coda); quelli dei sottotitoli scelti si decodificano qui, che
+/// costano poco, e le battute vanno al Player.
+struct Reader {
+    video: Option<(i32, SyncSender<PacketMsg>)>,
+    audio: Option<(i32, SyncSender<PacketMsg>)>,
+    cue_tx: Sender<(i32, Cue)>,
+    /// La misura del video: la tela delle immagini dei sottotitoli, se il
+    /// file non la dice.
+    canvas: (u32, u32),
+    /// L'inizio del file: i tempi delle battute si contano da qui.
+    origin: f64,
+    subtitles: Option<(i32, Decoder)>,
+}
+
+/// Chi legge: i pacchetti ai decodificatori, i salti, le tracce.
 fn read(
-    ff: &'static Ffmpeg, mut input: Input, video: Option<(i32, SyncSender<PacketMsg>)>,
-    audio: Option<(i32, SyncSender<PacketMsg>)>, commands: Receiver<Command>, quit: Arc<AtomicBool>,
+    ff: &'static Ffmpeg, mut input: Input, mut r: Reader, first_subtitles: Option<i32>, commands: Receiver<Command>,
+    quit: Arc<AtomicBool>,
 ) {
-    let routes: Vec<_> = video.into_iter().chain(audio).collect();
     let mut packet = Packet::new(ff);
     let mut eof = false;
-    let mut pending = None;
+    // i sottotitoli di partenza si aprono come quelli scelti dopo
+    let mut pending = first_subtitles.map(|s| Command::Subtitles(Some(s)));
     while !quit.load(Ordering::Relaxed) {
         let cmd = match pending.take() {
             Some(cmd) => Some(cmd),
@@ -409,30 +656,79 @@ fn read(
                 Err(TryRecvError::Disconnected) => return,
             },
         };
-        if let Some(Command::Seek { to, serial }) = cmd {
-            if let Err(e) = input.seek(to) {
-                eprintln!("salto: {e}");
+        match cmd {
+            Some(Command::Seek { to, serial }) => {
+                if let Err(e) = input.seek(to) {
+                    eprintln!("salto: {e}");
+                }
+                eof = false;
+                if let Some((_, d)) = &mut r.subtitles {
+                    d.flush();
+                }
+                for (_, tx) in r.video.iter().chain(&r.audio) {
+                    pending = pending.or(push(tx, PacketMsg::Flush { serial, to }, &commands, &quit, false));
+                }
+                continue;
             }
-            eof = false;
-            for (_, tx) in &routes {
-                pending = pending.or(push(tx, PacketMsg::Flush { serial, to }, &commands, &quit, false));
+            Some(Command::Audio(index)) => {
+                if let Some((current, tx)) = &mut r.audio
+                    && let Some(stream) = input.stream_at(index)
+                {
+                    match input.decoder(stream, None) {
+                        Ok(d) => {
+                            *current = index;
+                            pending = pending.or(push(tx, PacketMsg::Switch(d, stream), &commands, &quit, false));
+                        }
+                        Err(e) => eprintln!("audio: {e}"),
+                    }
+                }
+                continue;
             }
-            continue;
+            Some(Command::Subtitles(index)) => {
+                let stream = index.and_then(|i| input.stream_at(i));
+                r.subtitles = stream.and_then(|stream| match input.decoder(stream, None) {
+                    Ok(d) => Some((stream.index, d)),
+                    Err(e) => {
+                        eprintln!("sottotitoli: {e}");
+                        None
+                    }
+                });
+                continue;
+            }
+            None => {}
         }
         if eof {
             continue;
         }
         match input.read(&mut packet) {
-            Ok(true) => match routes.iter().find(|(index, _)| *index == packet.stream()) {
-                Some((_, tx)) => {
-                    let full = std::mem::replace(&mut packet, Packet::new(ff));
-                    pending = push(tx, PacketMsg::Packet(full), &commands, &quit, true);
+            Ok(true) => {
+                let index = packet.stream();
+                if let Some((stream, d)) = &mut r.subtitles
+                    && *stream == index
+                {
+                    match d.subtitle(&packet, r.canvas) {
+                        Ok(Some(mut cue)) => {
+                            cue.start -= r.origin;
+                            cue.end = cue.end.map(|e| e - r.origin);
+                            let _ = r.cue_tx.send((index, cue));
+                        }
+                        Ok(None) => {}
+                        Err(e) => eprintln!("sottotitoli: {e}"),
+                    }
+                    packet.clear();
+                    continue;
                 }
-                None => packet.clear(),
-            },
+                match r.video.iter().chain(&r.audio).find(|(i, _)| *i == index) {
+                    Some((_, tx)) => {
+                        let full = std::mem::replace(&mut packet, Packet::new(ff));
+                        pending = push(tx, PacketMsg::Packet(full), &commands, &quit, true);
+                    }
+                    None => packet.clear(),
+                }
+            }
             Ok(false) | Err(_) => {
                 eof = true;
-                for (_, tx) in &routes {
+                for (_, tx) in r.video.iter().chain(&r.audio) {
                     pending = pending.or(push(tx, PacketMsg::End, &commands, &quit, true));
                 }
             }
@@ -546,7 +842,8 @@ fn resume(from: Option<f64>, shown: Option<f64>) -> Option<f64> {
 
 /// Chi decodifica il video: fotogrammi alla finestra, in ordine.
 fn decode_video(
-    ff: &'static Ffmpeg, mut decoder: Video, params: Params, packets: Receiver<PacketMsg>, out: SyncSender<VideoMsg>,
+    ff: &'static Ffmpeg, mut decoder: Video, params: Params, origin: f64, packets: Receiver<PacketMsg>,
+    out: SyncSender<VideoMsg>,
 ) {
     let base = params.time_base();
     let mut scaler = Scaler::new(ff);
@@ -604,6 +901,8 @@ fn decode_video(
                     }
                 }
             }
+            // le tracce si cambiano solo per l'audio
+            PacketMsg::Switch(..) => continue,
             PacketMsg::Flush { serial: s, to } => {
                 decoder.flush();
                 if let Some(t) = &mut trial {
@@ -653,7 +952,8 @@ fn decode_video(
                 Out::Frame(f) => f.time(base),
                 Out::Av1(pic) => seconds(pic.timestamp(), base),
                 _ => None,
-            };
+            }
+            .map(|t| t - origin);
             let time = stamp.unwrap_or(last + 0.04);
             last = time;
             // dopo un salto, dal punto esatto (mezzo millesimo di tolleranza)
@@ -704,8 +1004,8 @@ fn decode_video(
 /// Chi decodifica l'audio: campioni all'uscita, nel suo formato, mai troppo
 /// avanti.
 fn decode_audio(
-    ff: &'static Ffmpeg, mut decoder: Decoder, stream: Stream, packets: Receiver<PacketMsg>, sink: Sink,
-    quit: Arc<AtomicBool>,
+    ff: &'static Ffmpeg, mut decoder: Decoder, mut stream: Stream, origin: f64, packets: Receiver<PacketMsg>,
+    sink: Sink, quit: Arc<AtomicBool>,
 ) {
     let mut resampler = Resampler::new(ff, sink.format);
     let mut frame = Frame::new(ff);
@@ -723,6 +1023,11 @@ fn decode_audio(
                 (serial, from) = (s, Some(to));
                 continue;
             }
+            // un'altra traccia: il resampler si adatta da se' al formato
+            PacketMsg::Switch(d, s) => {
+                (decoder, stream) = (d, s);
+                continue;
+            }
             PacketMsg::End => {
                 let _ = decoder.send(None);
             }
@@ -730,7 +1035,7 @@ fn decode_audio(
         loop {
             match decoder.receive(&mut frame) {
                 Ok(Got::Frame) => {
-                    let time = frame.time(stream.time_base).unwrap_or(next);
+                    let time = frame.time(stream.time_base).map_or(next, |t| t - origin);
                     let mut samples = match resampler.convert(&frame) {
                         Ok(s) => s,
                         Err(e) => {
@@ -834,6 +1139,32 @@ mod tests {
     }
 
     #[test]
+    fn i_tempi_partono_da_zero_anche_se_il_file_no() {
+        // in un .ts (come quelli della TV: senza indice, un fotogramma chiave
+        // ogni 12) i tempi partono da 1,47 s: si contano dall'inizio del
+        // file, e il video comincia subito
+        let Some(_) = crate::ffmpeg::tests::ffmpeg() else { return };
+        let t0 = Instant::now();
+        let mut p = Player::open(&sample("prova.ts"), Sound::Off).unwrap();
+        until(&mut p, t0, |p, _| p.picture().is_some());
+        let first = p.picture().unwrap().time;
+        assert!((0.0..0.05).contains(&first), "il primo quasi a zero: {first}");
+        assert!((p.info.duration.unwrap() - 2.0).abs() < 0.05);
+        p.play(true, t0);
+        // a un secondo, l'ultimo fotogramma prima del secondo
+        let half = t0 + Duration::from_millis(1000);
+        until(&mut p, half, |p, _| p.picture().is_some_and(|f| f.time >= 0.95));
+        let time = p.picture().unwrap().time;
+        assert!((0.95..=1.0).contains(&time), "a un secondo, non un secondo e mezzo dopo: {time}");
+        // il salto al punto esatto anche senza indice: non al fotogramma
+        // chiave dopo (1,93)
+        p.seek(1.5, half);
+        until(&mut p, half, |p, t| t.changed && p.picture().is_some());
+        let time = p.picture().unwrap().time;
+        assert!((1.5..1.54).contains(&time), "il salto dove si e' chiesto: {time}");
+    }
+
+    #[test]
     fn un_salto_mostra_il_punto_esatto() {
         let Some(_) = crate::ffmpeg::tests::ffmpeg() else { return };
         let now = Instant::now();
@@ -894,6 +1225,108 @@ mod tests {
         let tick = until(&mut p, now + Duration::from_secs(3), |_, t| t.ended);
         assert!(tick.ended);
         assert!((p.picture().unwrap().time - 1.96).abs() < 0.001);
+    }
+
+    /// Il testo delle battute da mostrare adesso.
+    fn cue_text(p: &Player, now: Instant) -> Vec<String> {
+        use crate::sottotitoli::Content;
+        p.cues(now)
+            .iter()
+            .filter_map(|c| match &c.content {
+                Content::Text(t) => Some(t.clone()),
+                Content::Bitmaps(_) => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn le_tracce_audio_e_i_sottotitoli_dentro_il_file() {
+        use crate::sottotitoli::language_name;
+        let Some(_) = crate::ffmpeg::tests::ffmpeg() else { return };
+        let now = Instant::now();
+        let sink = crate::suono::tests::sink(48_000, 2);
+        let mut p = Player::open(&sample("prova-tracce.mkv"), Sound::Sink(sink.clone())).unwrap();
+        let (ita, eng) = (language_name("ita").unwrap(), language_name("eng").unwrap());
+        let (audio, on) = p.audio_tracks();
+        assert_eq!(audio, [ita.to_owned(), format!("{eng} · Originale")]);
+        assert_eq!(on, Some(0), "quella predefinita");
+        let (subs, on) = p.subtitle_tracks();
+        assert_eq!(subs, [ita, eng]);
+        assert_eq!(on, Some(1), "quelli segnati come predefiniti");
+        // le battute arrivano con il resto, e si vedono al loro momento
+        p.seek(0.5, now);
+        until(&mut p, now, |p, _| !p.cues(now).is_empty());
+        assert_eq!(cue_text(&p, now), ["Hello, world"], "senza gli stili di ASS");
+        // gli altri: si rilegge da dove si era
+        p.choose_subtitles(Some(0), now);
+        assert_eq!(p.subtitle_tracks().1, Some(0));
+        until(&mut p, now, |p, _| !p.cues(now).is_empty());
+        assert_eq!(cue_text(&p, now), ["Ciao, sono un sottotitolo"]);
+        // nessuno
+        p.choose_subtitles(None, now);
+        p.tick(now);
+        assert!(p.cues(now).is_empty());
+        // l'altra traccia audio: si sente da qui
+        p.choose_audio(1, now);
+        assert_eq!(p.audio_tracks().1, Some(1));
+        until(&mut p, now, |_, _| sink.queued() > Duration::ZERO);
+    }
+
+    #[test]
+    fn i_sottotitoli_in_un_file_accanto_si_mostrano_subito() {
+        use crate::sottotitoli::language_name;
+        let Some(_) = crate::ffmpeg::tests::ffmpeg() else { return };
+        let dir = std::env::temp_dir().join(format!("nicovideo-accanto-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::copy(sample("prova.mp4"), dir.join("Film.mp4")).unwrap();
+        std::fs::write(dir.join("Film.it.srt"), "1\n00:00:00,500 --> 00:00:01,500\nDal file\n").unwrap();
+        let now = Instant::now();
+        let mut p = Player::open(&dir.join("Film.mp4"), Sound::Off).unwrap();
+        assert_eq!(p.subtitle_tracks(), (vec![language_name("it").unwrap().to_owned()], Some(0)));
+        p.seek(1.0, now);
+        assert_eq!(cue_text(&p, now), ["Dal file"]);
+        // il tasto dei sottotitoli: nessuno, poi di nuovo il file
+        p.next_subtitles(now);
+        assert_eq!(p.subtitle_tracks().1, None);
+        assert!(p.cues(now).is_empty());
+        p.next_subtitles(now);
+        assert_eq!(p.subtitle_tracks().1, Some(0));
+        assert_eq!(cue_text(&p, now), ["Dal file"]);
+        // uno trascinato, con un altro nome: si aggiunge e si mostra
+        std::fs::write(dir.join("altro.srt"), "1\n00:00:00,000 --> 00:00:05,000\nTrascinato\n").unwrap();
+        p.add_subtitles(&dir.join("altro.srt"), now);
+        assert_eq!(p.subtitle_tracks().0.len(), 2);
+        assert_eq!(p.subtitle_tracks().1, Some(1));
+        assert_eq!(cue_text(&p, now), ["Trascinato"]);
+        drop(p);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn quali_sottotitoli_all_apertura() {
+        let track = |stream, language: &str, default, forced| Track {
+            stream,
+            kind: Kind::Subtitles,
+            language: Some(language.into()),
+            title: None,
+            codec: "subrip".into(),
+            default,
+            forced,
+        };
+        let video = Path::new("/v/Film.mkv");
+        let ours = ["it", "ita"];
+        // niente da mostrare
+        assert_eq!(default_subtitles(video, &[], &[track(2, "eng", false, false)], &ours), None);
+        // i forzati prima dei predefiniti, meglio se nella nostra lingua
+        let tracks = [track(2, "eng", true, false), track(3, "eng", false, true), track(4, "ita", false, true)];
+        assert_eq!(default_subtitles(video, &[], &tracks, &ours), Some(Chosen::Stream(4)));
+        assert_eq!(default_subtitles(video, &[], &tracks[..2], &ours), Some(Chosen::Stream(3)));
+        assert_eq!(default_subtitles(video, &[], &tracks[..1], &ours), Some(Chosen::Stream(2)));
+        // un file accanto vince: quello nella nostra lingua, o quello senza lingua
+        let files = [PathBuf::from("/v/Film.en.srt"), PathBuf::from("/v/Film.it.srt"), PathBuf::from("/v/Film.srt")];
+        assert_eq!(default_subtitles(video, &files, &tracks, &ours), Some(Chosen::File(1)));
+        assert_eq!(default_subtitles(video, &files, &tracks, &["xx"]), Some(Chosen::File(2)));
+        assert_eq!(default_subtitles(video, &files[..1], &tracks, &["xx"]), Some(Chosen::File(0)));
     }
 
     #[test]

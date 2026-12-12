@@ -9,11 +9,16 @@
 //! riducono a 8 bit qui. Con U e V alternati in un piano solo (NV12 e P010,
 //! dalla decodifica sulla scheda) il secondo piano e' una texture a due
 //! canali, e il terzo non serve.
+//!
+//! Sopra il video, i sottotitoli a immagini (Blu-ray, DVD, TV): texture RGBA
+//! con la trasparenza, al loro posto sulla tela del video (che si allarga e
+//! si sposta con lui).
 
 use bytemuck::{Pod, Zeroable};
 use fumetto_render::wgpu;
 
 use crate::fotogramma::{Color, Matrix, Picture};
+use crate::sottotitoli::Bitmap;
 
 const SHADER: &str = r#"
 struct Params {
@@ -59,6 +64,62 @@ fn fs(i: Out) -> @location(0) vec4<f32> {
     return vec4<f32>(clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }
 "#;
+
+/// Le immagini dei sottotitoli: un rettangolo con la sua texture, sopra.
+const IMAGE_SHADER: &str = r#"
+struct Params {
+    // dove va l'immagine, in pixel: x, y, larghezza, altezza
+    rect: vec4<f32>,
+    canvas: vec4<f32>,
+};
+
+@group(0) @binding(0) var<uniform> p: Params;
+@group(0) @binding(1) var smp: sampler;
+@group(0) @binding(2) var tex: texture_2d<f32>;
+
+struct Out {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+};
+
+@vertex
+fn vs(@builtin(vertex_index) i: u32) -> Out {
+    let corner = vec2<f32>(f32(i & 1u), f32(i >> 1u));
+    let px = p.rect.xy + corner * p.rect.zw;
+    var o: Out;
+    o.pos = vec4<f32>(px.x / p.canvas.x * 2.0 - 1.0, 1.0 - px.y / p.canvas.y * 2.0, 0.0, 1.0);
+    o.uv = corner;
+    return o;
+}
+
+@fragment
+fn fs(i: Out) -> @location(0) vec4<f32> {
+    return textureSample(tex, smp, i.uv);
+}
+"#;
+
+/// Dove va un'immagine dei sottotitoli: posta su `canvas` (la tela del
+/// video) in `[x, y, w, h]`, sul video disegnato in `video`.
+pub fn image_rect([x, y, w, h]: [f32; 4], canvas: (u32, u32), video: [f32; 4]) -> [f32; 4] {
+    let (sx, sy) = (video[2] / canvas.0.max(1) as f32, video[3] / canvas.1.max(1) as f32);
+    [video[0] + x * sx, video[1] + y * sy, w * sx, h * sy]
+}
+
+/// Un'immagine dei sottotitoli sulla scheda video.
+struct Image {
+    bind: wgpu::BindGroup,
+    params: wgpu::Buffer,
+    /// Dove sta sulla tela, e la tela.
+    rect: [f32; 4],
+    canvas: (u32, u32),
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct ImageParams {
+    rect: [f32; 4],
+    canvas: [f32; 4],
+}
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -131,6 +192,9 @@ pub struct Screen {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
+    image_pipeline: wgpu::RenderPipeline,
+    image_layout: wgpu::BindGroupLayout,
+    images: Vec<Image>,
     params: wgpu::Buffer,
     planes: Option<Planes>,
     /// Le texture a 16 bit ci sono.
@@ -223,10 +287,14 @@ impl Screen {
             mapped_at_creation: false,
         });
         let sixteen = device.features().contains(wgpu::Features::TEXTURE_FORMAT_16BIT_NORM);
+        let (image_pipeline, image_layout) = image_pipeline(device, format);
         Screen {
             pipeline,
             layout,
             sampler,
+            image_pipeline,
+            image_layout,
+            images: Vec::new(),
             params,
             planes: None,
             sixteen,
@@ -244,6 +312,48 @@ impl Screen {
     /// Dimentica il fotogramma (un altro video, o nessuno).
     pub fn clear(&mut self) {
         self.planes = None;
+        self.images.clear();
+    }
+
+    /// Le immagini dei sottotitoli da mostrare sopra il video (nessuna: via
+    /// quelle di prima).
+    pub fn set_images(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, bitmaps: &[&Bitmap]) {
+        self.images = bitmaps
+            .iter()
+            .filter(|b| b.width > 0 && b.height > 0 && b.rgba.len() == (b.width * b.height * 4) as usize)
+            .map(|b| {
+                let size = wgpu::Extent3d { width: b.width, height: b.height, depth_or_array_layers: 1 };
+                let texture = device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some("sottotitolo"),
+                    size,
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                    view_formats: &[],
+                });
+                write(queue, &texture, &b.rgba, b.width * 4, size);
+                let params = device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("sottotitolo"),
+                    size: std::mem::size_of::<ImageParams>() as u64,
+                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                });
+                let view = texture.create_view(&Default::default());
+                let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("sottotitolo"),
+                    layout: &self.image_layout,
+                    entries: &[
+                        wgpu::BindGroupEntry { binding: 0, resource: params.as_entire_binding() },
+                        wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                        wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&view) },
+                    ],
+                });
+                let rect = [b.x as f32, b.y as f32, b.width as f32, b.height as f32];
+                Image { bind, params, rect, canvas: b.canvas }
+            })
+            .collect();
     }
 
     /// Carica il fotogramma sulla scheda video.
@@ -346,7 +456,87 @@ impl Screen {
             pass.set_bind_group(0, &planes.bind, &[]);
             pass.draw(0..4, 0..1);
         }
+        // i sottotitoli a immagini, sopra, al loro posto sul video
+        for image in &self.images {
+            let rect = image_rect(image.rect, image.canvas, params.rect);
+            let p = ImageParams { rect, canvas: params.canvas };
+            queue.write_buffer(&image.params, 0, bytemuck::bytes_of(&p));
+            pass.set_pipeline(&self.image_pipeline);
+            pass.set_bind_group(0, &image.bind, &[]);
+            pass.draw(0..4, 0..1);
+        }
     }
+}
+
+/// Il programma delle immagini dei sottotitoli: con la trasparenza (alfa
+/// non premoltiplicata).
+fn image_pipeline(device: &wgpu::Device, format: wgpu::TextureFormat) -> (wgpu::RenderPipeline, wgpu::BindGroupLayout) {
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("sottotitoli"),
+        source: wgpu::ShaderSource::Wgsl(IMAGE_SHADER.into()),
+    });
+    let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("sottotitoli"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 2,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
+        ],
+    });
+    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("sottotitoli"),
+        bind_group_layouts: &[Some(&layout)],
+        immediate_size: 0,
+    });
+    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("sottotitoli"),
+        layout: Some(&pipeline_layout),
+        vertex: wgpu::VertexState {
+            module: &shader,
+            entry_point: Some("vs"),
+            compilation_options: Default::default(),
+            buffers: &[],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &shader,
+            entry_point: Some("fs"),
+            compilation_options: Default::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format,
+                blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::TriangleStrip, ..Default::default() },
+        depth_stencil: None,
+        multisample: Default::default(),
+        multiview_mask: None,
+        cache: None,
+    });
+    (pipeline, layout)
 }
 
 fn write(queue: &wgpu::Queue, texture: &wgpu::Texture, data: &[u8], bytes_per_row: u32, size: wgpu::Extent3d) {
@@ -404,12 +594,24 @@ mod tests {
     }
 
     #[test]
-    fn il_programma_della_scheda_video_e_valido() {
-        let module = naga::front::wgsl::parse_str(SHADER).expect("WGSL che si legge");
-        naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::empty())
-            .validate(&module)
-            .expect("WGSL valido");
+    fn i_programmi_della_scheda_video_sono_validi() {
+        for source in [SHADER, IMAGE_SHADER] {
+            let module = naga::front::wgsl::parse_str(source).expect("WGSL che si legge");
+            naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::empty())
+                .validate(&module)
+                .expect("WGSL valido");
+        }
         assert_eq!(std::mem::size_of::<Params>(), 96, "come la struttura del programma");
+        assert_eq!(std::mem::size_of::<ImageParams>(), 32);
+    }
+
+    #[test]
+    fn le_immagini_dei_sottotitoli_seguono_il_video() {
+        // una tela 1920x1080 sul video disegnato a meta', spostato di 100 in basso
+        let video = [0.0, 100.0, 960.0, 540.0];
+        assert_eq!(image_rect([960.0, 900.0, 400.0, 80.0], (1920, 1080), video), [480.0, 550.0, 200.0, 40.0]);
+        // una tela vuota non divide per zero
+        assert!(image_rect([1.0, 1.0, 1.0, 1.0], (0, 0), video).iter().all(|v| v.is_finite()));
     }
 
     #[test]

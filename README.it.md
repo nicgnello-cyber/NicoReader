@@ -42,7 +42,10 @@ Vulkan su Linux; se no il processore, anche se la scheda si arrende a meta'),
 poi converte e ridimensiona i fotogrammi. I controlli sono quelli di
 sempre: un clic o Spazio avanti e pausa, le frecce saltano di 5 secondi e
 cambiano il volume, F o un doppio clic lo schermo intero, e un video si apre
-trascinandolo nella finestra.
+trascinandolo nella finestra. I sottotitoli: quelli dentro il file (a testo, e
+le immagini dei Blu-ray e dei DVD) e i file .srt, .ass e .vtt accanto al video,
+o trascinati nella finestra; V li fa girare e B le tracce audio, o si scelgono
+dal menu accanto al volume.
 
 | Sistema | NicoHub |
 |---|---|

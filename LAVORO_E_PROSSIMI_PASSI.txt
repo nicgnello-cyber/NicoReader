@@ -1364,7 +1364,23 @@ Il capitolo 7 ne tiene la memoria e i numeri.
           VideoToolbox sui Mac M3 e dopo, Vulkan). Se la scheda non sa AV1
           la prova se ne accorge e rav1d riparte dall'ultimo fotogramma
           chiave. Le intestazioni (av1C) si ridanno a rav1d dopo ogni salto.
-        - [ ] I sottotitoli, interni ed esterni, e la scelta delle tracce.
+        - [x] I sottotitoli e la scelta delle tracce (sottotitoli.rs):
+          dentro il file a testo (SubRip, ASS, mov_text, WebVTT) e a
+          immagini (PGS dei Blu-ray, DVD, DVB), decodificati da chi legge e
+          mandati al Player come battute; i file accanto al video (.srt,
+          .vtt, .ass, .ssa, anche "Film.it.srt"), letti in Rust, in UTF-8,
+          UTF-16 o Windows-1252; uno trascinato nella finestra si aggiunge.
+          All'apertura: un file accanto (nella lingua dell'interfaccia, se
+          c'e'), se no i forzati, poi i predefiniti. Il testo in basso, su
+          una fascia scura, a capo se serve, sopra la barra se si vede; le
+          immagini sulla scheda video, al loro posto sul video. Il menu
+          delle tracce accanto al volume; V e B come in VLC. Cambiare
+          traccia audio rifa' il suo decodificatore e rilegge da li'.
+        - [x] I tempi: si contano dall'inizio del file (nei .ts della TV
+          partono da 1,4 s o piu': prima il video restava fermo tanto); nei
+          file senza indice (.ts) il salto chiede 1,5 s prima, e il punto
+          esatto lo trova chi decodifica (prima finiva al fotogramma chiave
+          dopo).
         - [ ] Velocita', riprendere dov'eri, capitoli, la cartella come
           playlist; aprire dal Finder (application:openURLs:) e con il
           doppio clic su Windows; ricordare il volume.

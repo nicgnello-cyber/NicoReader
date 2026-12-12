@@ -18,8 +18,26 @@ use nicovideo::fotogramma::{Picture, Scaler, convert};
 use nicovideo::media::first_frame;
 use nicovideo::motore::{OpenError, Player, Sound, Trouble};
 use nicovideo::schermo::Screen;
+use nicovideo::sottotitoli::{Bitmap, language_name};
 use nicovideo::stato::{Action, Ui};
-use nicovideo::ui::{self, Status, View};
+use nicovideo::ui::{self, Status, Tracks, View};
+
+/// Un sottotitolo a immagini finto, come quelli dei Blu-ray: una fascia
+/// scura mezza trasparente con due "righe" bianche, in basso al centro di
+/// una tela `w` x `h`.
+fn subtitle_image(w: u32, h: u32) -> Bitmap {
+    let (bw, bh) = (w * 5 / 8, h / 6);
+    let mut rgba = Vec::with_capacity((bw * bh * 4) as usize);
+    for y in 0..bh {
+        for x in 0..bw {
+            let line = (y == bh / 3 || y == bh / 3 + 1 || y == 2 * bh / 3 || y == 2 * bh / 3 + 1)
+                && x > bw / 10
+                && x < bw - bw / 10;
+            rgba.extend_from_slice(if line { &[255, 255, 255, 255] } else { &[0, 0, 0, 150] });
+        }
+    }
+    Bitmap { x: (w - bw) / 2, y: h - bh - h / 12, width: bw, height: bh, rgba, canvas: (w, h) }
+}
 
 /// Un video di prova.
 fn sample(name: &str) -> PathBuf {
@@ -160,6 +178,24 @@ pub fn video(out: &Path, size: (u32, u32), scale: f32, power: wgpu::PowerPrefere
     u.muted = true;
     u.look.ui_size = 130;
     studio.shot("video-130", &u, paused, true)?;
+    // i sottotitoli a testo, guardando: in basso, senza controlli
+    let said = "Ciao, sono un sottotitolo\nsu due righe";
+    studio.shot("video-sottotitoli", &ui(now), Status { subtitles: Some(said), ..playing }, false)?;
+    // il menu delle tracce, aperto sopra il suo tasto, coi sottotitoli sopra la barra
+    let (ita, eng) = (language_name("ita").unwrap_or("ita"), language_name("eng").unwrap_or("eng"));
+    let audio = [ita.to_owned(), format!("{eng} · Originale")];
+    let subtitles = [ita.to_owned(), format!("{eng} · {}", language_name("forced").unwrap_or("forced"))];
+    let tracks = Tracks { audio: &audio, audio_on: Some(1), subtitles: &subtitles, subtitles_on: Some(0) };
+    let mut u = ui(now);
+    u.menu = true;
+    u.hover = Some(Action::Subtitles(Some(1)));
+    let open = Status { tracks: Some(tracks), subtitles: Some(said), ..paused };
+    studio.shot("video-tracce", &u, open, true)?;
+    // a immagini (Blu-ray, DVD): sulla tela del video, con la trasparenza
+    let image = subtitle_image(320, 180);
+    studio.screen.set_images(&studio.device, &studio.queue, &[&image]);
+    studio.shot("video-sottotitoli-immagine", &ui(now), playing, false)?;
+    studio.screen.set_images(&studio.device, &studio.queue, &[]);
     // HEVC a 10 bit (le texture a 16 bit)
     let duration = studio.frame("prova-10bit.mkv", 0.5)?;
     let ten = Status { title: Some("prova-10bit.mkv"), position: 0.5, duration, ..Status::default() };

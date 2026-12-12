@@ -30,6 +30,25 @@ pub const AV_FRAME_FLAG_DISCARD: i32 = 4;
 pub const AV_FRAME_FLAG_INTERLACED: i32 = 8;
 pub const AV_FRAME_FLAG_TOP_FIELD_FIRST: i32 = 16;
 pub const AV_FRAME_FLAG_LOSSLESS: i32 = 32;
+pub const AV_DISPOSITION_DEFAULT: i32 = 1;
+pub const AV_DISPOSITION_DUB: i32 = 2;
+pub const AV_DISPOSITION_ORIGINAL: i32 = 4;
+pub const AV_DISPOSITION_COMMENT: i32 = 8;
+pub const AV_DISPOSITION_LYRICS: i32 = 16;
+pub const AV_DISPOSITION_KARAOKE: i32 = 32;
+pub const AV_DISPOSITION_FORCED: i32 = 64;
+pub const AV_DISPOSITION_HEARING_IMPAIRED: i32 = 128;
+pub const AV_DISPOSITION_VISUAL_IMPAIRED: i32 = 256;
+pub const AV_DISPOSITION_CLEAN_EFFECTS: i32 = 512;
+pub const AV_DISPOSITION_ATTACHED_PIC: i32 = 1024;
+pub const AV_DISPOSITION_TIMED_THUMBNAILS: i32 = 2048;
+pub const AV_DISPOSITION_NON_DIEGETIC: i32 = 4096;
+pub const AV_DISPOSITION_CAPTIONS: i32 = 65536;
+pub const AV_DISPOSITION_DESCRIPTIONS: i32 = 131072;
+pub const AV_DISPOSITION_METADATA: i32 = 262144;
+pub const AV_DISPOSITION_DEPENDENT: i32 = 524288;
+pub const AV_DISPOSITION_STILL_IMAGE: i32 = 1048576;
+pub const AV_DISPOSITION_MULTILAYER: i32 = 2097152;
 pub const AVSEEK_FLAG_BACKWARD: i32 = 1;
 pub const AVSEEK_FLAG_BYTE: i32 = 2;
 pub const AVSEEK_FLAG_ANY: i32 = 4;
@@ -3080,6 +3099,7 @@ pub struct Avformat {
         flags: ::std::os::raw::c_int,
     ) -> ::std::os::raw::c_int,
     pub avformat_close_input: unsafe extern "C" fn(s: *mut *mut AVFormatContext),
+    pub avformat_index_get_entries_count: unsafe extern "C" fn(st: *const AVStream) -> ::std::os::raw::c_int,
 }
 impl Avformat {
     pub unsafe fn new<P>(path: P) -> Result<Self, ::libloading::Error>
@@ -3101,6 +3121,7 @@ impl Avformat {
         let av_read_frame = __library.get(b"av_read_frame\0").map(|sym| *sym)?;
         let avformat_seek_file = __library.get(b"avformat_seek_file\0").map(|sym| *sym)?;
         let avformat_close_input = __library.get(b"avformat_close_input\0").map(|sym| *sym)?;
+        let avformat_index_get_entries_count = __library.get(b"avformat_index_get_entries_count\0").map(|sym| *sym)?;
         Ok(Avformat {
             __library,
             avformat_version,
@@ -3110,6 +3131,7 @@ impl Avformat {
             av_read_frame,
             avformat_seek_file,
             avformat_close_input,
+            avformat_index_get_entries_count,
         })
     }
     pub unsafe fn avformat_version(&self) -> ::std::os::raw::c_uint {
@@ -3143,6 +3165,9 @@ impl Avformat {
     }
     pub unsafe fn avformat_close_input(&self, s: *mut *mut AVFormatContext) {
         (self.avformat_close_input)(s)
+    }
+    pub unsafe fn avformat_index_get_entries_count(&self, st: *const AVStream) -> ::std::os::raw::c_int {
+        (self.avformat_index_get_entries_count)(st)
     }
 }
 

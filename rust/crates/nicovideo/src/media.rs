@@ -9,6 +9,8 @@ use std::ptr;
 
 use crate::ffmpeg::{self, AVMediaType, AVRational, AvError, Ffmpeg};
 use crate::hardware::{self, Device};
+use crate::sottotitoli::{self, Bitmap, Content, Cue};
+use nico_aspetto::lingua::t;
 
 /// Quanto dura e cosa c'e' dentro.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -19,6 +21,46 @@ pub struct Info {
     pub audio: Option<AudioInfo>,
     /// Il titolo scritto nel file, se c'e'.
     pub title: Option<String>,
+}
+
+/// Di che tipo e' una traccia fra cui scegliere.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Audio,
+    Subtitles,
+}
+
+/// Una traccia audio o di sottotitoli del file.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Track {
+    /// Il flusso nel file.
+    pub stream: i32,
+    pub kind: Kind,
+    /// Il codice della lingua, se il file lo dice ("ita", "eng").
+    pub language: Option<String>,
+    pub title: Option<String>,
+    pub codec: String,
+    /// Segnata come quella da scegliere.
+    pub default: bool,
+    /// Sottotitoli da mostrare sempre (le scritte in un'altra lingua).
+    pub forced: bool,
+}
+
+impl Track {
+    /// Il nome nel menu: la lingua per esteso (se la si riconosce) e il
+    /// titolo; senza niente dei due, "Traccia n".
+    pub fn label(&self, n: usize) -> String {
+        let language = self.language.as_deref().map(|l| sottotitoli::language_name(l).unwrap_or(l).to_owned());
+        let mut parts: Vec<String> = language.into_iter().chain(self.title.clone()).collect();
+        if self.forced && self.kind == Kind::Subtitles {
+            parts.push(t("forzati", "forced").into());
+        }
+        if parts.is_empty() {
+            return format!("{} {n}", t("Traccia", "Track"));
+        }
+        parts.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+        parts.join(" · ")
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -84,6 +126,67 @@ impl Input {
             return Err(AvError::new(ff, err));
         }
         Ok(input)
+    }
+
+    /// Il file ha l'indice dei fotogrammi chiave (MP4, MKV, AVI: si salta
+    /// dritti al fotogramma chiave giusto).
+    fn indexed(&self) -> bool {
+        // SAFETY: contesto aperto, flussi suoi
+        unsafe {
+            (0..(*self.ctx).nb_streams as i32)
+                .filter_map(|i| self.stream(i))
+                .any(|st| self.ff.format.avformat_index_get_entries_count(st) > 0)
+        }
+    }
+
+    /// Quando comincia il file, nei tempi dei suoi pacchetti (0 di solito;
+    /// nei .ts della TV, e in qualche MP4, piu' avanti): i tempi di NicoVideo
+    /// si contano da qui.
+    pub fn start(&self) -> f64 {
+        // SAFETY: contesto aperto
+        let start = unsafe { (*self.ctx).start_time };
+        seconds(start, AVRational { num: 1, den: ffmpeg::AV_TIME_BASE }).unwrap_or(0.0)
+    }
+
+    /// Le tracce audio e di sottotitoli che si sanno decodificare, in
+    /// ordine (senza le copertine, che per FFmpeg sono video).
+    pub fn tracks(&self) -> Vec<Track> {
+        let ff = self.ff;
+        // SAFETY: contesto aperto; flussi e loro parametri letti senza cambiarli
+        unsafe {
+            (0..(*self.ctx).nb_streams as i32)
+                .filter_map(|index| {
+                    let st = self.stream(index)?;
+                    let par = (*st).codecpar;
+                    let kind = match (*par).codec_type {
+                        AVMediaType::AVMEDIA_TYPE_AUDIO => Kind::Audio,
+                        AVMediaType::AVMEDIA_TYPE_SUBTITLE => Kind::Subtitles,
+                        _ => return None,
+                    };
+                    let codec = ff.codec.avcodec_find_decoder((*par).codec_id);
+                    if codec.is_null() || (*st).disposition & ffmpeg::AV_DISPOSITION_ATTACHED_PIC != 0 {
+                        return None;
+                    }
+                    let meta = (*st).metadata;
+                    Some(Track {
+                        stream: index,
+                        kind,
+                        language: dict(ff, meta, c"language").filter(|l| !l.is_empty() && l != "und"),
+                        title: dict(ff, meta, c"title").filter(|t| !t.trim().is_empty()),
+                        codec: cstr((*codec).name),
+                        default: (*st).disposition & ffmpeg::AV_DISPOSITION_DEFAULT != 0,
+                        forced: (*st).disposition & ffmpeg::AV_DISPOSITION_FORCED != 0,
+                    })
+                })
+                .collect()
+        }
+    }
+
+    /// Il flusso `index`, con la sua base dei tempi.
+    pub fn stream_at(&self, index: i32) -> Option<Stream> {
+        let st = self.stream(index)?;
+        // SAFETY: flusso del contesto
+        Some(Stream { index, time_base: unsafe { (*st).time_base } })
     }
 
     /// C'e' un flusso di questo tipo, che si sappia decodificare o no.
@@ -178,12 +281,21 @@ impl Input {
     /// Va al fotogramma chiave prima di `at` secondi (poi si decodifica fino
     /// al punto esatto).
     pub fn seek(&mut self, at: f64) -> Result<(), String> {
-        let ts = (at.max(0.0) * ffmpeg::AV_TIME_BASE as f64) as i64;
+        // senza indice dei fotogrammi chiave (i .ts della TV) FFmpeg cerca
+        // per tempo dentro il file, e atterra dopo il fotogramma chiave: si
+        // chiede un po' prima, e fino al punto esatto salta chi decodifica.
+        // I tempi del file partono da start()
+        let margin = if self.indexed() { 0.0 } else { SEEK_MARGIN };
+        let ts = (((at - margin).max(0.0) + self.start()) * ffmpeg::AV_TIME_BASE as f64) as i64;
         // SAFETY: contesto aperto; -1: tempi in AV_TIME_BASE
         let err = unsafe { self.ff.format.avformat_seek_file(self.ctx, -1, i64::MIN, ts, ts, 0) };
         if err < 0 { Err(ffmpeg::error_text(self.ff, err)) } else { Ok(()) }
     }
 }
+
+/// Quanto prima del punto chiesto si salta, nei file senza indice: piu' di
+/// un gruppo di fotogrammi della TV (mezzo secondo, di solito).
+const SEEK_MARGIN: f64 = 1.5;
 
 /// Una voce del dizionario di FFmpeg.
 unsafe fn dict(ff: &Ffmpeg, dict: *const ffmpeg::AVDictionary, key: &CStr) -> Option<String> {
@@ -334,6 +446,36 @@ impl Decoder {
                 return Err(ffmpeg::error_text(ff, err));
             }
             Ok(decoder)
+        }
+    }
+
+    /// La battuta del pacchetto di sottotitoli `packet`, se ce n'e' una. Le
+    /// immagini stanno su una tela grande quanto dice il decodificatore, o
+    /// `canvas` (la misura del video) se non lo dice.
+    pub fn subtitle(&mut self, packet: &Packet, canvas: (u32, u32)) -> Result<Option<Cue>, String> {
+        let ff = self.ff;
+        // SAFETY: decodificatore di sottotitoli aperto; `sub` la riempie
+        // FFmpeg e la si libera con avsubtitle_free
+        unsafe {
+            let mut sub: ffmpeg::AVSubtitle = std::mem::zeroed();
+            let mut got = 0;
+            let err = ff.codec.avcodec_decode_subtitle2(self.ctx, &mut sub, &mut got, packet.ptr);
+            if err < 0 {
+                return Err(ffmpeg::error_text(ff, err));
+            }
+            if got == 0 {
+                return Ok(None);
+            }
+            let canvas = match ((*self.ctx).width, (*self.ctx).height) {
+                (w, h) if w > 0 && h > 0 => (w as u32, h as u32),
+                _ => canvas,
+            };
+            let base = seconds(sub.pts, AVRational { num: 1, den: ffmpeg::AV_TIME_BASE })
+                .or_else(|| seconds(packet.pts(), (*self.ctx).pkt_timebase))
+                .unwrap_or(0.0);
+            let cue = cue(&sub, base, canvas);
+            ff.codec.avsubtitle_free(&mut sub);
+            Ok(cue)
         }
     }
 
@@ -493,6 +635,70 @@ impl Frame {
     }
 }
 
+/// La battuta di un AVSubtitle (cominciato al secondo `base`): le immagini
+/// in RGBA, o il testo senza le istruzioni di stile. Nessuna immagine e
+/// nessun testo: si pulisce lo schermo (i Blu-ray chiudono cosi').
+///
+/// # Safety
+/// `sub` l'ha appena riempita avcodec_decode_subtitle2.
+unsafe fn cue(sub: &ffmpeg::AVSubtitle, base: f64, canvas: (u32, u32)) -> Option<Cue> {
+    use ffmpeg::AVSubtitleType::*;
+    let start = base + sub.start_display_time as f64 / 1000.0;
+    let end = (sub.end_display_time > sub.start_display_time && sub.end_display_time != u32::MAX)
+        .then(|| base + sub.end_display_time as f64 / 1000.0);
+    let mut bitmaps = Vec::new();
+    let mut lines = Vec::new();
+    for i in 0..sub.num_rects as usize {
+        // SAFETY: num_rects rettangoli validi
+        let r = unsafe { &**sub.rects.add(i) };
+        match r.type_ {
+            // SAFETY: indici w x h (con il loro passo) e tavolozza di nb_colors colori
+            SUBTITLE_BITMAP => bitmaps.extend(unsafe { bitmap(r, canvas) }),
+            // SAFETY: stringhe C di FFmpeg (o nulle)
+            SUBTITLE_TEXT => lines.push(sottotitoli::clean_markup(&unsafe { cstr(r.text) })),
+            SUBTITLE_ASS => lines.push(sottotitoli::ass_event_text(&unsafe { cstr(r.ass) })),
+            _ => {}
+        }
+    }
+    let text = lines.join("\n");
+    let content = if !bitmaps.is_empty() || (text.trim().is_empty() && sub.num_rects == 0) {
+        Content::Bitmaps(bitmaps)
+    } else if !text.trim().is_empty() {
+        Content::Text(text.trim().to_owned())
+    } else {
+        return None;
+    };
+    Some(Cue { start, end, content })
+}
+
+/// Un rettangolo a immagine: gli indici nella tavolozza diventano RGBA.
+///
+/// # Safety
+/// `r` e' un rettangolo SUBTITLE_BITMAP valido.
+unsafe fn bitmap(r: &ffmpeg::AVSubtitleRect, canvas: (u32, u32)) -> Option<Bitmap> {
+    let (w, h, colors) = (r.w.max(0) as usize, r.h.max(0) as usize, r.nb_colors.clamp(0, 256) as usize);
+    let stride = r.linesize[0].max(0) as usize;
+    if w == 0 || h == 0 || stride < w || r.data[0].is_null() || r.data[1].is_null() {
+        return None;
+    }
+    // SAFETY: la tavolozza ha nb_colors colori a 32 bit (0xAARRGGBB), gli
+    // indici h righe di `stride` byte
+    let (palette, indices) = unsafe {
+        (
+            std::slice::from_raw_parts(r.data[1] as *const u32, colors),
+            std::slice::from_raw_parts(r.data[0], stride * (h - 1) + w),
+        )
+    };
+    let mut rgba = Vec::with_capacity(w * h * 4);
+    for y in 0..h {
+        for &i in &indices[y * stride..][..w] {
+            let c = palette.get(i as usize).copied().unwrap_or(0);
+            rgba.extend_from_slice(&[(c >> 16) as u8, (c >> 8) as u8, c as u8, (c >> 24) as u8]);
+        }
+    }
+    Some(Bitmap { x: r.x.max(0) as u32, y: r.y.max(0) as u32, width: w as u32, height: h as u32, rgba, canvas })
+}
+
 /// Il primo fotogramma video di `path`, decodificato dal processore, con il
 /// suo tempo in secondi (per le prove e il probe).
 pub fn first_frame(ff: &'static Ffmpeg, path: &Path) -> Result<(Frame, f64), String> {
@@ -531,6 +737,30 @@ pub(crate) mod tests {
     /// Un video di prova (crates/nicovideo/prove).
     pub(crate) fn sample(name: &str) -> std::path::PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("prove").join(name)
+    }
+
+    #[test]
+    fn le_immagini_dei_sottotitoli_in_rgba() {
+        // due colori (trasparente, e un blu opaco 0xAARRGGBB), 2 x 2 con il
+        // passo di 4 (gli indici 9 sono il margine della riga)
+        let palette: [u32; 2] = [0x0000_0000, 0xFF10_2030];
+        let indices: [u8; 8] = [0, 1, 9, 9, 1, 0, 9, 9];
+        // SAFETY: rettangolo tutto a zero, poi i campi che servono
+        let mut r: ffmpeg::AVSubtitleRect = unsafe { std::mem::zeroed() };
+        (r.x, r.y, r.w, r.h, r.nb_colors) = (5, 6, 2, 2, 2);
+        r.linesize[0] = 4;
+        r.data[0] = indices.as_ptr().cast_mut();
+        r.data[1] = palette.as_ptr().cast::<u8>().cast_mut();
+        r.type_ = ffmpeg::AVSubtitleType::SUBTITLE_BITMAP;
+        // SAFETY: indici e tavolozza veri, qui sopra
+        let b = unsafe { bitmap(&r, (720, 576)) }.unwrap();
+        assert_eq!((b.x, b.y, b.width, b.height, b.canvas), (5, 6, 2, 2, (720, 576)));
+        assert_eq!(b.rgba, [0, 0, 0, 0, 0x10, 0x20, 0x30, 0xFF, 0x10, 0x20, 0x30, 0xFF, 0, 0, 0, 0]);
+        // una battuta senza niente: si pulisce lo schermo (i Blu-ray)
+        // SAFETY: nessun rettangolo
+        let empty: ffmpeg::AVSubtitle = unsafe { std::mem::zeroed() };
+        let clear = unsafe { cue(&empty, 3.0, (720, 576)) }.unwrap();
+        assert_eq!((clear.start, clear.end, clear.content), (3.0, None, Content::Bitmaps(Vec::new())));
     }
 
     #[test]

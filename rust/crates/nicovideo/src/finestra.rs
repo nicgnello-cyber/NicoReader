@@ -18,8 +18,9 @@ use nico_aspetto::Aspetto;
 use nico_aspetto::lingua::t;
 use nicovideo::motore::{OpenError, Player, Sound, Trouble};
 use nicovideo::schermo::Screen;
+use nicovideo::sottotitoli::{Bitmap, Content};
 use nicovideo::stato::{Action, Drag, Ui, VOLUME_STEP};
-use nicovideo::ui::{self, Drawn, Status, View, fraction};
+use nicovideo::ui::{self, Drawn, Status, Tracks, View, fraction};
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, StartCause, WindowEvent};
@@ -38,6 +39,13 @@ const EXTENSIONS: &[&str] = &[
     "mp4", "m4v", "mkv", "webm", "mov", "avi", "wmv", "asf", "flv", "ts", "m2ts", "mts", "mpg", "mpeg", "vob", "ogv",
     "3gp", "mp3", "m4a", "aac", "flac", "ogg", "opus", "wav", "wma",
 ];
+
+/// I file di sottotitoli: aperti mentre c'e' un video, vanno con lui.
+const SUBTITLES: &[&str] = &["srt", "vtt", "ass", "ssa"];
+
+fn is_subtitles(path: &Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| SUBTITLES.contains(&e.to_ascii_lowercase().as_str()))
+}
 
 /// La finestra e cio' che serve per disegnarci.
 struct Gfx {
@@ -65,6 +73,9 @@ pub struct VideoApp {
     last_click: Option<Instant>,
     /// Quando richiamare il video.
     wake: Option<Instant>,
+    /// I sottotitoli a immagini sulla scheda video (l'inizio delle loro
+    /// battute): si ricaricano solo quando cambiano.
+    images: Vec<f64>,
 }
 
 impl VideoApp {
@@ -79,6 +90,7 @@ impl VideoApp {
             problem: None,
             first,
             look,
+            images: Vec::new(),
             drawn: None,
             cursor: (0.0, 0.0),
             modifiers: ModifiersState::empty(),
@@ -102,6 +114,8 @@ impl VideoApp {
     fn open(&mut self, path: &Path) {
         let now = Instant::now();
         self.player = None;
+        self.ui.menu = false;
+        self.images.clear();
         if let Some(g) = &mut self.gfx {
             g.screen.clear();
         }
@@ -128,6 +142,9 @@ impl VideoApp {
     /// Sceglie un video da aprire.
     fn choose(&mut self) {
         let mut dialog = rfd::FileDialog::new().add_filter(t("Video e audio", "Video and audio"), EXTENSIONS);
+        if self.player.is_some() {
+            dialog = dialog.add_filter(t("Sottotitoli", "Subtitles"), SUBTITLES);
+        }
         if let Some(dir) = self.player.as_ref().and_then(|p| p.path.parent()) {
             dialog = dialog.set_directory(dir);
         }
@@ -135,7 +152,19 @@ impl VideoApp {
             dialog = dialog.set_parent(&*g.window);
         }
         if let Some(path) = dialog.pick_file() {
-            self.open(&path);
+            self.take(&path);
+        }
+    }
+
+    /// Un file scelto o trascinato: un video da aprire, o i sottotitoli per
+    /// quello che si sta guardando.
+    fn take(&mut self, path: &Path) {
+        match &mut self.player {
+            Some(p) if is_subtitles(path) => {
+                p.add_subtitles(path, Instant::now());
+                self.request_redraw();
+            }
+            _ => self.open(path),
         }
     }
 
@@ -207,9 +236,23 @@ impl VideoApp {
                 self.apply_volume();
             }
             Action::Fullscreen => self.toggle_fullscreen(),
+            Action::Tracks => self.ui.menu = !self.ui.menu,
+            Action::Audio(i) => {
+                self.ui.menu = false;
+                if let Some(p) = &mut self.player {
+                    p.choose_audio(i, Instant::now());
+                }
+            }
+            Action::Subtitles(i) => {
+                self.ui.menu = false;
+                if let Some(p) = &mut self.player {
+                    p.choose_subtitles(i, Instant::now());
+                }
+            }
             // si trascinano: le fa il mouse premuto
             Action::Seek | Action::Volume => {}
         }
+        self.request_redraw();
     }
 
     fn press(&mut self) {
@@ -234,6 +277,14 @@ impl VideoApp {
         }
         let (x, y) = self.cursor;
         let Some(drawn) = &self.drawn else { return };
+        // col menu aperto, un clic fuori lo chiude e basta
+        if self.ui.menu && drawn.hit(x, y).is_none() {
+            if !drawn.over_menu(x, y) {
+                self.ui.menu = false;
+                self.request_redraw();
+            }
+            return;
+        }
         match drawn.hit(x, y) {
             Some(action) => self.act(action),
             // sul video: un clic avanti o pausa, due lo schermo intero
@@ -260,6 +311,10 @@ impl VideoApp {
             Key::Named(NamedKey::ArrowUp) => self.change_volume(VOLUME_STEP),
             Key::Named(NamedKey::ArrowDown) => self.change_volume(-VOLUME_STEP),
             Key::Named(NamedKey::Home) => self.seek_by(-f64::MAX),
+            Key::Named(NamedKey::Escape) if self.ui.menu => {
+                self.ui.menu = false;
+                self.request_redraw();
+            }
             Key::Named(NamedKey::Escape) if self.ui.fullscreen => self.toggle_fullscreen(),
             Key::Character(c) => match c.to_lowercase().as_str() {
                 "o" if command => self.choose(),
@@ -269,6 +324,19 @@ impl VideoApp {
                 "j" => self.seek_by(-BIG_STEP),
                 "m" => self.act(Action::Mute),
                 "f" => self.toggle_fullscreen(),
+                // come in VLC: V i sottotitoli, B la traccia audio, in giro
+                "v" => {
+                    if let Some(p) = &mut self.player {
+                        p.next_subtitles(Instant::now());
+                    }
+                    self.request_redraw();
+                }
+                "b" => {
+                    if let Some(p) = &mut self.player {
+                        p.next_audio(Instant::now());
+                    }
+                    self.request_redraw();
+                }
                 _ => {}
             },
             _ => {}
@@ -317,6 +385,32 @@ impl VideoApp {
                 .clone()
                 .unwrap_or_else(|| p.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
         });
+        // le tracce, e i sottotitoli di adesso: il testo all'interfaccia, le
+        // immagini alla scheda video (solo quando cambiano)
+        let (audio, audio_on) = self.player.as_ref().map(Player::audio_tracks).unwrap_or_default();
+        let (subtitles, subtitles_on) = self.player.as_ref().map(Player::subtitle_tracks).unwrap_or_default();
+        let cues = self.player.as_ref().map(|p| p.cues(now)).unwrap_or_default();
+        let lines: Vec<&str> = cues
+            .iter()
+            .filter_map(|c| match &c.content {
+                Content::Text(t) => Some(t.as_str()),
+                Content::Bitmaps(_) => None,
+            })
+            .collect();
+        let text = (!lines.is_empty()).then(|| lines.join("\n"));
+        let images: Vec<f64> =
+            cues.iter().filter(|c| matches!(c.content, Content::Bitmaps(_))).map(|c| c.start).collect();
+        if images != self.images {
+            let bitmaps: Vec<&Bitmap> = cues
+                .iter()
+                .flat_map(|c| match &c.content {
+                    Content::Bitmaps(b) => b.iter().collect(),
+                    Content::Text(_) => Vec::new(),
+                })
+                .collect();
+            g.screen.set_images(&g.gpu.device, &g.gpu.queue, &bitmaps);
+            self.images = images;
+        }
         let status = Status {
             title: title.as_deref(),
             position: self.player.as_ref().map_or(0.0, |p| p.position(now)),
@@ -324,6 +418,13 @@ impl VideoApp {
             playing: self.player.as_ref().is_some_and(Player::playing),
             audio_only: self.player.as_ref().is_some_and(|p| p.info.video.is_none()),
             problem: self.problem.as_ref(),
+            subtitles: text.as_deref(),
+            tracks: self.player.is_some().then_some(Tracks {
+                audio: &audio,
+                audio_on,
+                subtitles: &subtitles,
+                subtitles_on,
+            }),
         };
         let over = self.drawn.as_ref().is_some_and(|d| d.over_controls(self.cursor.0, self.cursor.1));
         let controls = self.ui.controls(status.playing, over, now);
@@ -444,7 +545,7 @@ impl ApplicationHandler for VideoApp {
             WindowEvent::ScaleFactorChanged { .. } => self.request_redraw(),
             WindowEvent::RedrawRequested => self.redraw(),
             WindowEvent::Focused(true) => self.refresh_look(),
-            WindowEvent::DroppedFile(path) => self.open(&path),
+            WindowEvent::DroppedFile(path) => self.take(&path),
             WindowEvent::ModifiersChanged(m) => self.modifiers = m.state(),
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor = (position.x as f32, position.y as f32);

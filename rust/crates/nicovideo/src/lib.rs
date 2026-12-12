@@ -14,6 +14,7 @@
 //! - orologio: il tempo del video, che segue l'audio;
 //! - suono e ricampiona: l'uscita audio e il formato che vuole;
 //! - schermo: il video sulla scheda video (YUV in RGB, in WGSL);
+//! - sottotitoli: le battute, dentro il file o in un file accanto;
 //! - stato e ui: i controlli, e dove si clicca.
 //!
 //! La finestra (winit e la scheda video) sta nell'eseguibile, in finestra.rs.
@@ -27,6 +28,7 @@ pub mod motore;
 pub mod orologio;
 pub mod ricampiona;
 pub mod schermo;
+pub mod sottotitoli;
 pub mod stato;
 pub mod suono;
 pub mod ui;
